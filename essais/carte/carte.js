@@ -2,7 +2,7 @@
 // couche WebGL de segments, et projet ZIP eTransmit importé par le worker wasm puis dessiné par
 // une couche WebGL de scène. SDK ArcGIS 5.x chargé par CDN, modules obtenus par $arcgis.import.
 
-import { echelleMini, lireLignes, genererSegments, contourMercator, anneauxContrainte, anneauxVoile } from "./outils.js";
+import { echelleMini, genererSegments, contourMercator, anneauxContrainte, anneauxVoile } from "./outils.js";
 import { creerCoucheLignes } from "./couche-lignes.js";
 import { creerCoucheScene } from "./couche-scene.js";
 import { empriseACadrer } from "../commun/rendu-scene.js";
@@ -380,17 +380,6 @@ async function demarrer() {
     cadrer([e.xmin, e.ymin, e.xmax, e.ymax]);
   }
 
-  async function ouvrirLignes(f) {
-    // La liste des dessins maîtres d'un ZIP précédent réimporterait ce ZIP : on la masque.
-    $("maitres").hidden = true;
-    message("plan", `Lecture de ${f.name}…`);
-    try {
-      definirPlan(lireLignes(await f.arrayBuffer()), f.name);
-    } catch (e) {
-      message("plan", `${f.name} : ${e.message}`, true);
-    }
-  }
-
   // ------------------------------------------------------------ projet (ZIP eTransmit)
   const importer = creerImporteur({
     repere: "mercator",
@@ -418,23 +407,18 @@ async function demarrer() {
   }
 
   // ------------------------------------------------------------ ouverture d'un fichier (bouton ou dépôt)
-  // ZIP ou .lignes, reconnu à l'extension, au type, ou à défaut à la signature.
-  async function nature(f) {
-    if (estZip(f)) return "zip";
-    if (/\.lignes$/i.test(f.name)) return "lignes";
+  // Projet ZIP seulement, reconnu à l'extension, au type, ou à défaut à la signature.
+  async function estProjetZip(f) {
+    if (estZip(f)) return true;
     try {
-      const o = new Uint8Array(await f.slice(0, 4).arrayBuffer());
-      if (o[0] === 0x50 && o[1] === 0x4b) return "zip"; // PK
-      if (o[0] === 0x4c && o[1] === 0x49 && o[2] === 0x47 && o[3] === 0x30) return "lignes"; // LIG0
-    } catch { /* illisible : format inconnu */ }
-    return null;
+      const o = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+      return o[0] === 0x50 && o[1] === 0x4b; // PK
+    } catch { return false; /* illisible */ }
   }
 
   ouvrirFichier = async f => {
-    const n = await nature(f);
-    if (n === "zip") importer(f);
-    else if (n === "lignes") ouvrirLignes(f);
-    else message("plan", `${f.name} : format non reconnu, projet .zip ou fichier .lignes attendu`, true);
+    if (await estProjetZip(f)) importer(f);
+    else message("plan", `${f.name} : format non reconnu, projet .zip attendu`, true);
   };
 
   const fichier = $("fichier");
