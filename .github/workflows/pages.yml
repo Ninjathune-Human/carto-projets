@@ -51,6 +51,7 @@ jobs:
           mkdir -p _site/essais
           cp index.html banniere.svg catalogue.json _site/
           if [ -d data ]; then cp -r data _site/data; fi
+          mkdir -p _site/data && python3 tools/contour_metropole.py _site/data/limite_metropole.geojson || echo "Contour non téléchargé : la carte affichera Contour absent"
           cp -r essais/banc essais/carte essais/sources essais/visionneuse essais/commun _site/essais/
           rm -rf _site/essais/banc/test _site/essais/carte/test _site/essais/sources/test _site/essais/commun/test _site/essais/visionneuse/test
           python3 -c 'import json, os; print("export const CLE_ESRI = %s;" % json.dumps(os.environ.get("CLE_ESRI", "").strip()))' > _site/essais/carte/config.js
