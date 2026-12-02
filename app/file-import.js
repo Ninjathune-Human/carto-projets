@@ -44,7 +44,7 @@ export function creerFile({ importer, message }) {
       return;
     }
     if (alerte) alertes.push(texte);
-    else avancement = texte;
+    else if (total === 1) avancement = texte; // lot de plusieurs fichiers : « Import i sur n » reste
     afficher();
   }
 

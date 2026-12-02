@@ -166,3 +166,22 @@ test("depot_vide_est_un_lot_a_lui_seul", () => {
   file.ajouter([]);
   assert.deepEqual(messages.at(-1), { texte: VIDE, alerte: true });
 });
+
+test("avancement_garde_le_rang", async () => {
+  const { file, appels, messages } = banc();
+  file.ajouter([zip("a.zip"), zip("b.zip")]);
+  await rien();
+  file.noter("Import de a.zip…");
+  assert.ok(messages.at(-1).texte.includes("Import 1 sur 2 : a.zip"));
+  appels[0].finir();
+  await rien();
+  assert.ok(messages.at(-1).texte.includes("Import 2 sur 2 : b.zip"));
+});
+
+test("lot_d_un_fichier_montre_le_texte_de_l_importeur", async () => {
+  const { file, messages } = banc();
+  file.ajouter([zip("a.zip")]);
+  await rien();
+  file.noter("Import de a.zip…");
+  assert.deepEqual(messages.at(-1), { texte: "Import de a.zip…", alerte: false });
+});
