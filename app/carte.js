@@ -309,8 +309,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   // ------------------------------------------------------------ cadrage et couches
-  // Emprise [xmin, ymin, xmax, ymax] en Lambert 93, avec 10 % de marge, dans la partie de la vue hors
-  // de ses marges (vue.padding, réglées par l'appli selon le panneau).
+  // Emprise [xmin, ymin, xmax, ymax] en Lambert 93, avec 10 % de marge.
   function cadrer([xmin, ymin, xmax, ymax]) {
     const marge = 0.1 * Math.max(xmax - xmin, ymax - ymin) || 50;
     vue.goTo(new Extent({

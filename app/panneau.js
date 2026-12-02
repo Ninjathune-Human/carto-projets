@@ -1,7 +1,6 @@
 // Panneau de l'appli : texte des lignes de la liste des projets, bandeau d'annulation et zone de
-// message, règle de restauration de la liste, marges de la carte sous le panneau. Sans ArcGIS. Les
-// éléments sont créés par le document du conteneur (ownerDocument), ce qui permet de tester ces
-// fonctions en Node avec un DOM factice.
+// message, règle de restauration de la liste. Sans ArcGIS. Les éléments sont créés par le document du
+// conteneur (ownerDocument), ce qui permet de tester ces fonctions en Node avec un DOM factice.
 
 import { comparerFiches } from "./stock.js";
 
@@ -99,21 +98,4 @@ export function appliquerRestauration(projets, entree) {
   const aSupprimer = projets.filter(p => p !== entree && p.fiche.cle === entree.fiche.cle);
   const reste = projets.filter(p => p !== entree && !aSupprimer.includes(p));
   return { projets: [...reste, entree].sort((a, b) => comparerFiches(a.fiche, b.fiche)), aSupprimer };
-}
-
-/** Largeur d'écran (px CSS) à partir de laquelle le panneau flotte à gauche (app.css, @media 600 px). */
-export const LARGEUR_PANNEAU_A_GAUCHE = 600;
-
-/**
- * Marges de la vue de la carte laissées au panneau (padding ArcGIS) : { top, right, bottom, left } en
- * px CSS, arrondies vers le haut. `rect` : rectangle du panneau (getBoundingClientRect) ; `largeur` :
- * largeur de l'écran ; `deplie` : panneau ouvert. À LARGEUR_PANNEAU_A_GAUCHE et plus, le panneau flotte
- * à gauche : left = son bord droit. En dessous, il occupe le haut : top = son bord bas. Replié : 0.
- */
-export function margesVue(rect, largeur, deplie) {
-  const marges = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (!deplie) return marges;
-  if (largeur >= LARGEUR_PANNEAU_A_GAUCHE) marges.left = Math.max(0, Math.ceil(rect.right));
-  else marges.top = Math.max(0, Math.ceil(rect.bottom));
-  return marges;
 }
