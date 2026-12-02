@@ -26,7 +26,7 @@
   --fond: #f7f6f2; --encre: #1c1c1a; --gris: #6f6d66; --filet: #d9d6cc; --alerte: #9b2c2c;
   /* Variables du cahier des charges, reliées à celles de l'appli */
   --accent: var(--encre); --on-accent: var(--fond); --surface: var(--fond); --text: var(--encre);
-  --line: var(--filet); --danger: var(--alerte); --on-danger: var(--fond); --focus: var(--encre);
+  --line: var(--gris); --danger: var(--alerte); --on-danger: var(--fond); --focus: var(--encre);
 
   --marge: 0.75rem;   /* du panneau aux bords de l'écran */
   --pas: 0.75rem;     /* marge intérieure du panneau et écart entre ses blocs */
