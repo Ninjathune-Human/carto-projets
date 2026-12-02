@@ -1,0 +1,24 @@
+{
+  "slug": "limite-de-la-metropole-nice-cote-d-azur",
+  "title": "Limite de la Métropole (extrait synthétique)",
+  "resources": [
+    {
+      "title": "Limite 2014",
+      "url": "https://exemple.invalid/fichiers/limite_2014.geojson",
+      "format": "geojson",
+      "last_modified": "2014-06-30T09:00:00.000000+00:00"
+    },
+    {
+      "title": "Limite 2022",
+      "url": "https://exemple.invalid/fichiers/limite_2022.geojson",
+      "format": "GeoJSON",
+      "last_modified": "2022-03-15T10:30:00.000000+00:00"
+    },
+    {
+      "title": "Limite (tableau)",
+      "url": "https://exemple.invalid/fichiers/limite_2024.csv",
+      "format": "csv",
+      "last_modified": "2024-01-10T08:00:00.000000+00:00"
+    }
+  ]
+}

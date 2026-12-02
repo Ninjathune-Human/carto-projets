@@ -1,0 +1,94 @@
+/* Boutons (cahier des charges design §2.7) */
+.btn {
+  /* Réglages */
+  --btn-h: 2.25rem;        /* 36 px */
+  --btn-icon: 1.25rem;     /* 20 px */
+  --btn-pad: 0.75rem;      /* 12 px : marge du texte à angles vifs */
+  --btn-k: 1;              /* rondeur : 0 angles vifs, 1 pilule */
+  --btn-bg: var(--accent);
+  --btn-fg: var(--on-accent);
+
+  /* Géométrie dérivée : ne pas modifier */
+  --btn-r: calc(var(--btn-k) * var(--btn-h) / 2);
+  --btn-pad-icon: calc((var(--btn-h) - var(--btn-icon)) / 2);
+  --btn-pad-text: calc(var(--btn-pad) + var(--btn-k) * var(--btn-k) * var(--btn-h) / 2 * (1 - pi / 4));
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  block-size: var(--btn-h);
+  min-inline-size: var(--btn-h);
+  padding: 0 var(--btn-pad-text);
+  border: 0;
+  border-radius: var(--btn-r);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s, box-shadow .15s, scale .1s;
+}
+@media (pointer: coarse) { .btn { --btn-h: 2.75rem; } }
+
+/* Zone de clic >= 44 px, coins arrondis compris */
+.btn::before { content: ""; position: absolute; inset: min(0px, (var(--btn-h) - 44px) / 2); }
+
+/* Icône ou élément de tête / de fin (avatar, case à cocher...) */
+.btn > :is(svg, img, .btn-icon) { inline-size: var(--btn-icon); block-size: var(--btn-icon); flex: none; }
+.btn:has(> :is(svg, img, .btn-icon):first-child) { padding-inline-start: var(--btn-pad-icon); }
+.btn:has(> :is(svg, img, .btn-icon):last-child)  { padding-inline-end: var(--btn-pad-icon); }
+
+/* Variantes */
+.btn[data-variant="secondaire"] { --btn-bg: var(--surface); --btn-fg: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.btn[data-variant="discret"]    { --btn-bg: transparent; --btn-fg: var(--text); }
+.btn[data-variant="destructif"] { --btn-bg: var(--danger); --btn-fg: var(--on-danger); }
+
+/* États */
+@media (hover: hover) {
+  .btn:not([aria-disabled="true"]):hover { background: color-mix(in oklab, var(--btn-bg), var(--btn-fg) 8%); }
+}
+.btn:active { scale: .97; }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; scale: none; }
+.btn > .chevron { transition: rotate .2s; }
+.btn[aria-expanded="true"] > .chevron { rotate: 180deg; }
+
+/* Chargement : la largeur ne bouge pas */
+.btn[aria-busy="true"] > * { visibility: hidden; }
+.btn[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; box-sizing: border-box;
+  inline-size: var(--btn-icon); block-size: var(--btn-icon); border-radius: 50%;
+  border: 2px solid currentColor; border-inline-end-color: transparent;
+  animation: btn-spin .8s linear infinite;
+}
+@keyframes btn-spin { to { rotate: 1turn; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn > .chevron { transition: none; }
+  .btn:active { scale: none; }
+}
+
+/* Bouton d'import élastique (§2.9) */
+.btn-import { position: relative; display: inline-flex; }
+.btn-import > .btn,
+.btn-import > .btn:hover:not([aria-disabled="true"]) { position: relative; z-index: 1; background: transparent; }
+.btn-import > .btn > svg { transition: opacity .2s; }
+.btn-import-membrane { position: absolute; left: -64px; top: -64px; width: calc(100% + 128px); height: calc(100% + 128px); overflow: visible; pointer-events: none; transition: scale .1s; }
+.btn-import-membrane .membrane, .btn-import-membrane .goutte { fill: var(--accent); transition: fill .15s; }
+.btn-import-membrane .glyphe { fill: none; stroke: var(--on-accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+@media (hover: hover) {
+  .btn-import:has(> .btn:hover:not([aria-disabled="true"])) .membrane { fill: color-mix(in oklab, var(--accent), var(--on-accent) 8%); }
+}
+.btn-import.depot-survol .membrane { fill: color-mix(in oklab, var(--accent), var(--on-accent) 16%); }
+.btn-import:has(> .btn:active:not([aria-disabled="true"])) .btn-import-membrane { scale: .97; }
+.btn-import:has(> .btn[aria-disabled="true"]) .btn-import-membrane { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .btn-import-membrane { transition: none; } }
+.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

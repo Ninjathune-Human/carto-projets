@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai du bouton d'import</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bouton-import.css">
+<style>
+  :root {
+    --fond: #f7f6f2; --encre: #1c1c1a; --gris: #6f6d66; --filet: #d9d6cc; --alerte: #9b2c2c;
+    --accent: var(--encre); --on-accent: var(--fond); --surface: var(--fond); --text: var(--encre);
+    --line: var(--filet); --danger: var(--alerte); --on-danger: var(--fond); --focus: var(--encre);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fond: #161614; --encre: #ecebe6; --gris: #9a978e; --filet: #34332f; --alerte: #e08a8a; }
+  }
+  body { margin: 0; padding: 96px 48px; background: var(--fond); color: var(--text); font: 400 16px/1.4 system-ui, sans-serif; min-height: 100vh; box-sizing: border-box; }
+  #journal { margin-top: 48px; padding: 0; list-style: none; font-size: 14px; color: var(--gris); }
+</style>
+</head>
+<body>
+<span class="btn-import" id="imp">
+  <svg class="btn-import-membrane" aria-hidden="true">
+    <path class="membrane"/>
+    <g class="fichier" opacity="0">
+      <circle class="goutte" r="14" opacity="0"/>
+      <path class="glyphe" d="M-4.5 -6.5h6l3 3v10h-9z M1.5 -6.5v3h3"/>
+    </g>
+  </svg>
+  <button class="btn" type="button" aria-describedby="import-aide">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m-4 4 4-4 4 4M4 13v3h12v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Importer un projet</span>
+  </button>
+  <input type="file" multiple accept=".zip,application/zip" hidden>
+  <span id="import-aide" class="visuellement-cache">ou déposez un ZIP eTransmit sur le bouton</span>
+</span>
+<ul id="journal" aria-live="polite"></ul>
+<script type="module">
+  import { boutonImport } from '../bouton-import.js';
+  const imp = document.getElementById('imp');
+  window.boutonTest = boutonImport(imp);
+  window.journal = [];
+  const note = (nom, detail) => {
+    window.journal.push({ nom, detail });
+    const li = document.createElement('li');
+    li.textContent = nom + (detail ? ' : ' + detail.map(f => f.name).join(', ') : '');
+    document.getElementById('journal').append(li);
+  };
+  imp.addEventListener('fichiers', e => note('fichiers', e.detail));
+  imp.addEventListener('survol-fichier', () => note('survol-fichier'));
+  imp.addEventListener('depot-hors-bouton', () => note('depot-hors-bouton'));
+</script>
+</body>
+</html>

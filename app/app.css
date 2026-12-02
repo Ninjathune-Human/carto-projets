@@ -1,0 +1,188 @@
+/* Appli : carte plein écran et panneau flottant (cahier des charges design, chapitre 2 ; HIG pour le reste). */
+
+/* Inter 400 et 600, sous-ensembles latin et latin-ext (paquet @fontsource/inter, licence : polices/OFL.txt). */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("polices/inter-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("polices/inter-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("polices/inter-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("polices/inter-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --fond: #f7f6f2; --encre: #1c1c1a; --gris: #6f6d66; --filet: #d9d6cc; --alerte: #9b2c2c;
+  /* Variables du cahier des charges, reliées à celles de l'appli */
+  --accent: var(--encre); --on-accent: var(--fond); --surface: var(--fond); --text: var(--encre);
+  --line: var(--gris); --danger: var(--alerte); --on-danger: var(--fond); --focus: var(--encre);
+
+  --marge: 0.75rem;   /* du panneau aux bords de l'écran */
+  --pas: 0.75rem;     /* marge intérieure du panneau et écart entre ses blocs */
+  --h: 2.25rem;       /* hauteur des commandes : celle des boutons (§2.3, --btn-h) */
+  --pad-texte: calc(0.75rem + var(--h) / 2 * (1 - pi / 4));   /* marge du texte d'une pilule (§2.3 B) */
+}
+@media (pointer: coarse) { :root { --h: 2.75rem; } }
+@media (prefers-color-scheme: dark) {
+  :root { --fond: #161614; --encre: #ecebe6; --gris: #9a978e; --filet: #34332f; --alerte: #e08a8a; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  background: var(--fond); color: var(--encre);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.9375rem; line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+#carte { position: fixed; inset: 0; background: var(--fond); }
+
+/* ---------------------------------------------------------------- panneau */
+
+.panneau {
+  position: fixed; z-index: 10;
+  top: calc(env(safe-area-inset-top, 0px) + var(--marge));
+  left: calc(env(safe-area-inset-left, 0px) + var(--marge));
+  inline-size: min(22rem, 100vw - 2 * var(--marge) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-block-size: calc(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: var(--pas);
+  padding: var(--pas);
+  border-radius: calc(var(--h) / 2 + var(--pas));   /* concentrique aux commandes en pilule */
+  background: var(--fond);
+  box-shadow: 0 0 0 1px var(--filet), 0 8px 24px rgb(0 0 0 / .12);
+}
+/* iPhone : pleine largeur en haut ; replié, il ne garde que la barre de titre. */
+@media (max-width: 599.98px) {
+  .panneau { inline-size: auto; right: calc(env(safe-area-inset-right, 0px) + var(--marge)); }
+}
+@media (prefers-color-scheme: dark) {
+  .panneau { box-shadow: 0 0 0 1px var(--filet), 0 8px 24px rgb(0 0 0 / .5); }
+}
+
+.titre { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+.titre > .btn { inline-size: 100%; justify-content: space-between; }
+
+.corps {
+  display: flex; flex-direction: column; gap: var(--pas);
+  flex: 1 1 auto; min-block-size: 0;
+}
+.corps > * { flex: none; }
+
+/* ---------------------------------------------------------------- sélecteur de fond (contrôle segmenté HIG) */
+
+.segments {
+  position: relative; display: flex;
+  block-size: var(--h);
+  border-radius: calc(var(--h) / 2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.segments > input { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.segments > label {
+  position: relative; flex: 1 1 0; min-inline-size: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 var(--pad-texte);
+  border-radius: calc(var(--h) / 2);
+  color: var(--text); font-weight: 600; line-height: 1; white-space: nowrap;
+  cursor: pointer; user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s, color .15s, scale .1s;
+}
+/* Zone de clic >= 44 px (§2.3 F) ; les segments sont accolés, l'extension est verticale seulement. */
+.segments > label::before { content: ""; position: absolute; inset: min(0px, (var(--h) - 44px) / 2) 0; }
+.segments > input:checked + label { background: var(--accent); color: var(--on-accent); }
+@media (hover: hover) {
+  .segments > input:not(:checked) + label:hover { background: color-mix(in oklab, transparent, var(--text) 8%); }
+}
+.segments > label:active { scale: .97; }
+.segments > input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- bouton d'import, pleine largeur */
+
+.corps > .btn-import { display: flex; }
+.corps > .btn-import > .btn { flex: 1; }
+
+/* ---------------------------------------------------------------- messages */
+
+.messages {
+  margin: 0; padding: 0; list-style: none;
+  font-size: 0.8125rem; color: var(--gris);
+}
+/* Vide : reste dans la page (zone aria-live) sans ajouter d'écart. */
+.messages:empty { margin-block-start: calc(-1 * var(--pas)); }
+.messages > li { padding: 0 var(--pad-texte); white-space: pre-line; overflow-wrap: anywhere; }
+.messages > li + li { margin-block-start: 0.25rem; }
+.messages > li.alerte { color: var(--alerte); }
+
+/* ---------------------------------------------------------------- liste des projets */
+
+.projets {
+  margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
+  list-style: none;
+  display: flex; flex-direction: column; gap: 0.5rem;
+  flex: 0 1 auto; min-block-size: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.projets:empty { display: none; }
+.projet { display: flex; align-items: center; gap: 0.5rem; }
+.projet-ligne {
+  position: relative;
+  flex: 1; min-inline-size: 0; min-block-size: 2.75rem;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem;
+  padding: 0.375rem var(--pad-texte);
+  border: 0; border-radius: calc(var(--h) / 2);
+  background: transparent; color: var(--text);
+  font: inherit; line-height: 1.25; text-align: start;
+  cursor: pointer; user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s;
+}
+/* Coins arrondis rendus à la zone de clic (§2.3 F) ; la ligne fait déjà 44 px de haut au moins. */
+.projet-ligne::before { content: ""; position: absolute; inset: 0; }
+.projet-nom, .projet-detail { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projet-detail { font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .projet-ligne:not([aria-disabled="true"]):hover { background: color-mix(in oklab, transparent, var(--text) 8%); }
+}
+.projet-ligne:not([aria-disabled="true"]):active { background: color-mix(in oklab, transparent, var(--text) 12%); }
+.projet-ligne:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.projet-ligne[aria-disabled="true"] { cursor: not-allowed; }
+.projet-ligne[aria-disabled="true"] > * { opacity: .45; }
+.projet > .btn { flex: none; }
+.projet-vide { padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
+
+/* ---------------------------------------------------------------- choix du dessin maître */
+
+.maitres > p { margin: 0 0 0.5rem; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
+.maitres > ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+.maitres .btn { inline-size: 100%; justify-content: flex-start; }
+.maitres .btn > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------------------- bandeau d'annulation */
+
+.bandeau {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.25rem; padding-inline-start: var(--pad-texte);
+  border-radius: calc(var(--h) / 2 + 0.25rem);   /* concentrique au bouton Annuler */
+  background: color-mix(in oklab, var(--fond), var(--encre) 7%);
+}
+.bandeau-texte { flex: 1; min-inline-size: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bandeau > .btn { flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .segments > label, .projet-ligne { transition: none; }
+  .segments > label:active { scale: none; }
+}

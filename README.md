@@ -1,6 +1,6 @@
 ![carto-projets](banniere.svg)
 
-carto-projets verse des projets AutoCAD (ZIP eTransmit) sur une carte ArcGIS de la Métropole Nice Côte d'Azur. Le moteur est écrit en Rust compilé en WebAssembly et les pages sont statiques, publiées sur GitHub Pages.
+carto-projets verse des projets AutoCAD (ZIP eTransmit) sur une carte en Lambert 93 de la Métropole Nice Côte d'Azur. Le moteur est écrit en Rust compilé en WebAssembly et les pages sont statiques, publiées sur GitHub Pages.
 
 Page du projet : <https://ninjathune-human.github.io/carto-projets/>
 
@@ -33,6 +33,17 @@ Tout ce qui suit se lance depuis la racine du dépôt. Les ZIP, les DXF et les C
 
 Les trois lecteurs comptent les entités de l'espace objet seulement, hors `ATTRIB`, `SEQEND` et `VERTEX`. Les CSV bruts gardent les noms de types propres à chaque lecteur ; `comparer.py` les ramène aux types DXF d'ezdxf par une seule table (les objets personnalisés et proxys sont regroupés sous `PERSONNALISEE`). Les rapports `lecteurs.md` et `emprises.md` se copient ensuite dans `docs/phase0/`.
 
+## L'application
+
+La page d'accueil du site est l'application « Projets sur carte » (dossier `app/`). Elle s'ouvre sur la carte en Lambert 93, cadrée sur la Métropole.
+
+- Fonds de carte : Aérien (IGN, BD ORTHO 20 cm, attribution IGN) par défaut, et Plan (Métropole Nice Côte d'Azur, attribution Métropole). Le choix est mémorisé dans le navigateur.
+- Import : bouton « Importer un projet », ou dépôt d'un ZIP eTransmit sur le bouton. Un fichier déposé à côté du bouton affiche un message.
+- La liste des projets est conservée dans le navigateur (IndexedDB). « Supprimer » et le remplacement d'un projet proposent « Annuler » pendant quelques secondes.
+- Limite de Safari : les données du site sont effacées après 7 jours sans visite, sauf si le site est ajouté à l'écran d'accueil.
+- Aucune clé d'API : la clé Esri n'est plus utilisée. Le secret `CLE_ESRI` peut être supprimé des réglages du dépôt.
+- Tests : `node --test 'app/test/*.test.mjs'`.
+
 ## Phase 1a : import de projets et visionneuse
 
 ### Ce que fait l'import
@@ -47,12 +58,10 @@ Le système de coordonnées du plan est reconnu par l'emprise de ses entités, c
 
 Ce qui déborde de la Métropole n'est jamais une erreur : tout est importé et reste visible sous le voile.
 
-### Visionneuse et dépôt sur la carte
+### Visionneuse
 
 - `essais/visionneuse/` : page qui affiche un plan sans fond de carte. Déposer le ZIP, choisir le dessin maître si plusieurs sont possibles, puis parcourir le plan.
-- Sur la carte (`essais/carte/`) : déposer un ZIP directement sur la carte pour y verser le projet.
-
-Le code partagé par les deux pages est dans `essais/commun/`.
+Le code partagé par la visionneuse et l'application est dans `essais/commun/`. L'ancienne page `essais/carte/` redirige vers l'application.
 
 ### Outils en ligne de commande
 

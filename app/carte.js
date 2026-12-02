@@ -1,0 +1,327 @@
+// Carte de l'appli en Lambert 93 (EPSG:2154) : SDK ArcGIS 5.x chargé par CDN, sans clé d'API,
+// fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
+// hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
+//
+// Couches, de bas en haut : fond (carte.basemap), couches ajoutées par ajouterCouche (projets),
+// voile, contour. Ce qui sort de la Métropole reste ainsi visible sous le voile.
+
+import { contourL93, TUILAGE_L93 } from "./l93.js";
+import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
+import {
+  FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
+} from "./fonds.js";
+
+// Version épinglée du SDK : seul endroit où elle figure.
+const VERSION_SDK = "5.2";
+const SDK = `https://js.arcgis.com/${VERSION_SDK}/`;
+
+// Relatif à la page (index.html à la racine du site) ; écrit au déploiement, jamais versionné.
+const CHEMIN_CONTOUR = "./data/limite_metropole.geojson";
+const SR = { wkid: 2154 };
+const NICE = [1043452.727, 6298612.153];
+const ECHELLE_SANS_CONTOUR = 250000;
+const ECHELLE_TRAIT_MAX = 564.248588;   // 6 px à cette échelle et plus près (ex-niveau 20 Web Mercator)
+const TRAIT_MIN_PT = 1.125;             // 1,5 px à l'échelle minimale
+const TRAIT_MAX_PT = 4.5;               // 6 px
+const COULEUR_CONTOUR = "#1c1c1a";
+
+// Cadre du voile : 4 × 4 tuiles du niveau 0 du tuilage L93 à partir de son origine (0, 8 000 000),
+// soit 4 × 512 px × 1 024 m/px = 2 097 152 m de côté. Il couvre la France métropolitaine et bien
+// au-delà : son bord n'est jamais visible depuis la Métropole à l'échelle minimale.
+const COTE_VOILE = 4 * TUILAGE_L93.taille * TUILAGE_L93.resolutions[0];
+const CADRE_VOILE = {
+  xmin: TUILAGE_L93.origine[0],
+  ymin: TUILAGE_L93.origine[1] - COTE_VOILE,
+  xmax: TUILAGE_L93.origine[0] + COTE_VOILE,
+  ymax: TUILAGE_L93.origine[1],
+};
+
+const MSG_CONTOUR_ABSENT = "Contour absent";
+
+const couleurFond = () => getComputedStyle(document.documentElement).getPropertyValue("--fond").trim() || "#f7f6f2";
+
+// localStorage peut lever dès son accès (stockage désactivé, navigation privée).
+export function stockageLocal() {
+  try { return globalThis.localStorage; } catch { return undefined; }
+}
+
+function attendre(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function chargerSdk() {
+  const style = document.createElement("link");
+  style.rel = "stylesheet";
+  style.href = SDK + "esri/themes/light/main.css";
+  document.head.append(style);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.type = "module";
+    script.src = SDK;
+    script.onload = async () => {
+      for (let i = 0; i < 100 && typeof globalThis.$arcgis?.import !== "function"; i++) await attendre(50);
+      if (typeof globalThis.$arcgis?.import === "function") resolve(globalThis.$arcgis);
+      else reject(new Error("$arcgis.import absent"));
+    };
+    script.onerror = () => reject(new Error("js.arcgis.com injoignable"));
+    document.head.append(script);
+  });
+}
+
+/** Contour de la Métropole en Lambert 93 ({ polygones, etendue }), ou null s'il manque ou est illisible. */
+async function chargerContour(onMessage) {
+  let reponse = null;
+  try { reponse = await fetch(CHEMIN_CONTOUR, { cache: "no-cache" }); } catch { /* hors ligne */ }
+  if (!reponse || !reponse.ok) {
+    onMessage("contour", MSG_CONTOUR_ABSENT, true);
+    return null;
+  }
+  try {
+    return contourL93(await reponse.json());
+  } catch (e) {
+    onMessage("contour", "Contour illisible : " + e.message, true);
+    return null;
+  }
+}
+
+function renduContour(echelleMin) {
+  return {
+    type: "simple",
+    symbol: { type: "simple-line", color: COULEUR_CONTOUR, width: TRAIT_MIN_PT, cap: "round", join: "round" },
+    visualVariables: [{
+      type: "size",
+      valueExpression: "$view.scale",
+      stops: [
+        { value: ECHELLE_TRAIT_MAX, size: TRAIT_MAX_PT },
+        { value: echelleMin, size: TRAIT_MIN_PT },
+      ],
+    }],
+  };
+}
+
+/**
+ * Crée la carte dans conteneur (élément DOM).
+ * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond » et « contour » ;
+ * un texte null efface la clé.
+ * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
+ * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), modules } quand la
+ * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
+ * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
+ * - ajouterCouche(couche) : au-dessus du fond, sous le voile et le contour ;
+ * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix une fois
+ *   le fond chargé ; un fond qui échoue ou ne répond pas en DELAI_FOND_MS laisse à l'écran le fond qui
+ *   y était ; rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
+ * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
+ */
+export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
+  const promesseContour = chargerContour(onMessage);
+  onMessage("sdk", `Chargement du SDK ArcGIS ${VERSION_SDK}…`);
+  // Chargement du SDK et de ses modules : un échec de l'un ou de l'autre donne la même alerte.
+  let modules;
+  try {
+    const arcgis = await chargerSdk();
+    modules = await arcgis.import([
+      "@arcgis/core/Map.js",
+      "@arcgis/core/views/MapView.js",
+      "@arcgis/core/Basemap.js",
+      "@arcgis/core/Graphic.js",
+      "@arcgis/core/layers/GraphicsLayer.js",
+      "@arcgis/core/layers/FeatureLayer.js",
+      "@arcgis/core/geometry/Polygon.js",
+      "@arcgis/core/geometry/Polyline.js",
+      "@arcgis/core/geometry/Point.js",
+      "@arcgis/core/geometry/Extent.js",
+      "@arcgis/core/layers/WMTSLayer.js",
+      "@arcgis/core/layers/MapImageLayer.js",
+      "@arcgis/core/layers/Layer.js",
+      "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
+      "@arcgis/core/layers/support/TileInfo.js",
+    ]);
+  } catch (e) {
+    onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
+    throw e;
+  }
+  const [
+    EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, Layer, BaseLayerViewGL2D, TileInfo,
+  ] = modules;
+
+  const carte = new EsriMap();
+  // Couches posées au-dessus de celles d'ajouterCouche, de bas en haut.
+  const dessus = [];
+
+  const contour = await promesseContour;
+  const tailleVue = () => [Math.max(1, conteneur.clientWidth), Math.max(1, conteneur.clientHeight)];
+  let calculerEchelle = null;
+  let echelle = null;
+  let trait = null;
+  let contrainte = null;
+  if (contour) {
+    const { etendue, polygones } = contour;
+    calculerEchelle = () => echelleMini(etendue.xmax - etendue.xmin, etendue.ymax - etendue.ymin, ...tailleVue());
+    echelle = calculerEchelle();
+    contrainte = new Polygon({ rings: anneauxContrainte(polygones), spatialReference: SR });
+    dessus.push(new GraphicsLayer({
+      title: "Voile hors Métropole",
+      graphics: [new Graphic({
+        geometry: new Polygon({ rings: anneauxVoile(polygones, CADRE_VOILE), spatialReference: SR }),
+        symbol: { type: "simple-fill", color: [255, 255, 255, 0.5], outline: { color: [0, 0, 0, 0], width: 0 } },
+      })],
+    }));
+    trait = new FeatureLayer({
+      title: "Contour de la Métropole",
+      source: [new Graphic({
+        geometry: new Polyline({ paths: polygones.flat(), spatialReference: SR }),
+        attributes: { ObjectID: 1 },
+      })],
+      fields: [{ name: "ObjectID", type: "oid" }],
+      objectIdField: "ObjectID",
+      geometryType: "polyline",
+      spatialReference: SR,
+      renderer: renduContour(echelle),
+      popupEnabled: false,
+      legendEnabled: false,
+    });
+    dessus.push(trait);
+    carte.addMany(dessus);
+  }
+
+  const centre = contour
+    ? [(contour.etendue.xmin + contour.etendue.xmax) / 2, (contour.etendue.ymin + contour.etendue.ymax) / 2]
+    : NICE;
+  // Niveaux de zoom explicites (tuilage L93, plus un niveau à l'échelle minimale) : la vue les aurait
+  // sinon de la couche des projets une fois ajoutée (ni le WMTS ni le MapImageLayer n'en donnent),
+  // l'échelle minimale serait arrondie à un niveau L93, et la plage de zoom dépendrait du moment.
+  const vue = new MapView({
+    container: conteneur,
+    map: carte,
+    spatialReference: SR,
+    center: new Point({ x: centre[0], y: centre[1], spatialReference: SR }),
+    scale: echelle ?? ECHELLE_SANS_CONTOUR,
+    background: { color: couleurFond() },
+    constraints: contour
+      ? { geometry: contrainte, minScale: echelle, lods: niveauxVue(echelle), rotationEnabled: false, snapToZoom: false }
+      : { lods: niveauxVue(null), rotationEnabled: false, snapToZoom: false },
+  });
+  try { vue.ui.move("zoom", "bottom-right"); } catch { /* interface par défaut absente */ }
+
+  // ------------------------------------------------------------ fonds
+  const fondsCharges = new Map(); // id -> Basemap dont la couche se charge ou est chargée
+  let jeton = 0;
+  let fondAffiche = null; // id du fond à l'écran (carte.basemap), null si aucun
+
+  function creerCoucheFond(fond) {
+    if (fond.type === "wmts") {
+      // La Géoplateforme ne sert ses capacités qu'en KVP : sans serviceMode, le SDK essaie d'abord
+      // l'adresse RESTful, en vain. Le jeu de tuiles est choisi par la vue, selon son repère (2154).
+      return new WMTSLayer({
+        url: fond.url,
+        serviceMode: "KVP",
+        activeLayer: { id: fond.couche },
+        copyright: fond.attribution,
+      });
+    }
+    return new MapImageLayer({ url: fond.url, copyright: fond.attribution });
+  }
+
+  const estDuFond = couche => !!carte.basemap && carte.basemap.baseLayers.includes(couche);
+
+  // Le fond affiché reste à l'écran, sauf si c'est lui qui échoue.
+  function fondRefuse(fond) {
+    fondsCharges.delete(fond.id); // une couche en échec ne se recharge pas : nouvel essai au prochain choix
+    fondAffiche = issueChoixFond(fondAffiche, fond.id, false).affiche;
+    if (fondAffiche === null) carte.basemap = null;
+    onMessage("fond", texteFondInjoignable(fond.nom), true);
+    onFond(fondAffiche);
+  }
+
+  async function choisirFond(id) {
+    const fond = FONDS.find(f => f.id === id);
+    if (!fond) return false;
+    const essai = ++jeton;
+    let fondCarte = fondsCharges.get(fond.id);
+    if (!fondCarte) {
+      fondCarte = new Basemap({ baseLayers: [creerCoucheFond(fond)], title: fond.nom });
+      fondsCharges.set(fond.id, fondCarte);
+    }
+    const couche = fondCarte.baseLayers.at(0);
+    // Remplace un éventuel message d'échec.
+    onMessage("fond", couche.loaded ? null : texteChargementFond(fond.nom));
+    try {
+      // Un service qui ne répond pas est abandonné au bout de DELAI_FOND_MS : le SDK cesse d'attendre
+      // la couche quand le signal est interrompu.
+      await sousDelai(signal => couche.load({ signal }), DELAI_FOND_MS);
+      // Deux échecs que le SDK ne signale pas : couche absente du WMTS (il prendrait la première du
+      // service) et couche sans jeu de tuiles dans le repère de la vue (sa vue resterait suspendue).
+      if (fond.type === "wmts" && (couche.activeLayer?.id !== fond.couche
+        || !couche.activeLayer.tileMatrixSets?.some(t => t.tileInfo?.spatialReference?.equals(vue.spatialReference)))) {
+        throw new Error("couche Lambert 93 absente du service");
+      }
+    } catch {
+      if (essai === jeton) {
+        couche.cancelLoad(); // délai dépassé : requêtes abandonnées (sans effet sur une couche chargée ou en échec)
+        fondRefuse(fond);
+      } else if (fondsCharges.get(fond.id) === fondCarte) fondsCharges.delete(fond.id);
+      return false;
+    }
+    if (essai !== jeton) return false;
+    // Repère et niveaux de zoom de la vue sont fixés : changer de fond garde le centre et l'échelle.
+    carte.basemap = fondCarte;
+    const issue = issueChoixFond(fondAffiche, fond.id, true);
+    fondAffiche = issue.affiche;
+    memoriserFond(stockageLocal(), issue.memoriser);
+    onMessage("fond", null);
+    onFond(fondAffiche);
+    return true;
+  }
+
+  vue.on("layerview-create-error", ev => {
+    if (!estDuFond(ev.layer)) return; // les autres couches sont suivies par l'appelant
+    const fond = FONDS.find(f => fondsCharges.get(f.id)?.baseLayers.includes(ev.layer));
+    if (fond) fondRefuse(fond);
+  });
+
+  try {
+    await vue.when();
+  } catch (e) {
+    onMessage("sdk", "Vue ArcGIS indisponible : " + (e?.message || e), true);
+    throw e;
+  }
+  onMessage("sdk", null);
+
+  // Le fond se charge après la vue : un fond lent ou injoignable ne la retient pas.
+  choisirFond(fondMemorise(stockageLocal()));
+
+  // ------------------------------------------------------------ échelle minimale au redimensionnement
+  if (contour) {
+    let minuterie = 0;
+    const ajuster = () => {
+      const nouvelle = calculerEchelle();
+      if (Math.abs(nouvelle - echelle) <= 1e-9 * echelle) return;
+      echelle = nouvelle;
+      vue.constraints.lods = niveauxVue(echelle);
+      vue.constraints.minScale = echelle;
+      trait.renderer = renduContour(echelle);
+      if (vue.scale > echelle) vue.scale = echelle;
+    };
+    new ResizeObserver(() => {
+      clearTimeout(minuterie);
+      minuterie = setTimeout(ajuster, 200);
+    }).observe(conteneur);
+  }
+
+  // ------------------------------------------------------------ cadrage et couches
+  // Emprise [xmin, ymin, xmax, ymax] en Lambert 93, avec 10 % de marge.
+  function cadrer([xmin, ymin, xmax, ymax]) {
+    const marge = 0.1 * Math.max(xmax - xmin, ymax - ymin) || 50;
+    vue.goTo(new Extent({
+      xmin: xmin - marge, ymin: ymin - marge, xmax: xmax + marge, ymax: ymax + marge, spatialReference: SR,
+    })).catch(() => { /* animation interrompue */ });
+  }
+
+  // Au-dessus du fond, sous le voile et le contour.
+  function ajouterCouche(couche) {
+    const i = dessus.length ? carte.layers.indexOf(dessus[0]) : -1;
+    carte.add(couche, i >= 0 ? i : carte.layers.length);
+  }
+
+  return { vue, carte, cadrer, ajouterCouche, choisirFond, modules: { Layer, BaseLayerViewGL2D, TileInfo } };
+}

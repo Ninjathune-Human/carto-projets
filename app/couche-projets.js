@@ -1,9 +1,12 @@
-// CoucheScene : couche WebGL personnalisée (BaseLayerViewGL2D avec tuilage) qui dessine une scène
-// SCN1 (traits et surfaces) sur la carte. Même structure que couche-lignes.js ; les tampons d'une
-// tuile viennent de preparerTampons (essais/commun/rendu-scene.js), avec l'origine de la tuile pour
-// origine : les coordonnées relatives sont calculées en double précision côté JS.
+// Couche des projets : couche WebGL personnalisée (BaseLayerViewGL2D avec tuilage Lambert 93,
+// EPSG:2154, tileInfoL93) qui dessine les scènes SCN1 (traits et surfaces) de plusieurs projets,
+// fusionnées en une seule (fusionnerScenes). Les tampons d'une tuile viennent de preparerTampons
+// (essais/commun/rendu-scene.js), avec l'origine de la tuile pour origine : les coordonnées
+// relatives sont calculées en double précision côté JS (les coordonnées L93 dépassent 6 000 000 m).
 //
 // Ordre d'affichage sans tampon de profondeur (la cible de rendu d'ArcGIS n'en promet pas) :
+// - le premier projet de la liste est dessiné au-dessus des autres : la scène fusionnée commence
+//   par le dernier ;
 // - dans une tuile, surfaces et traits forment une seule liste de triangles rangée par rang de
 //   primitive (entrelacerScene), dessinée en un appel : le mélange suit l'ordre de soumission ;
 // - une primitive à cheval sur plusieurs tuiles est dans chacune, et chaque tuile ne peint que son
@@ -14,9 +17,9 @@
 // Les modules ArcGIS sont fournis par l'appelant ($arcgis.import), rien n'est importé d'ArcGIS ici.
 // Shaders GLSL ES 1.00 : le contexte fourni peut être WebGL 1 ou 2.
 
-import { indexerPrimitives, entrelacerScene, FOULEE_SCENE } from "./outils.js";
-import { TAILLE_TUILE } from "./couche-lignes.js";
-import { preparerTampons } from "../commun/rendu-scene.js";
+import { indexerPrimitives, entrelacerScene, FOULEE_SCENE, fusionnerScenes, tileInfoL93 } from "./outils.js";
+import { TUILAGE_L93 } from "./l93.js";
+import { preparerTampons } from "../essais/commun/rendu-scene.js";
 
 const PX_PAR_MM = 96 / 25.4;
 // Une tuile peut s'afficher à une résolution plus grossière que la sienne pendant un zoom : marge
@@ -104,10 +107,11 @@ function creerProgramme(gl) {
  * Crée la couche et sa fonction d'alimentation.
  * modules : { Layer, BaseLayerViewGL2D, TileInfo } chargés par $arcgis.import.
  * suivi : rappels facultatifs { rendu(ms, nbTuiles), construction(nbTuiles, ms), erreur(e) }.
- * Rend { couche, definirScene(scene) } ; definirScene remplace la scène (lireScene, repère
- * Web Mercator) et rend son index (indexerPrimitives).
+ * Rend { couche, definirProjets(liste) } ; definirProjets remplace les projets affichés par la
+ * liste { id, scene } (lireScene, repère Lambert 93), le premier dessiné au-dessus, et rend
+ * l'index de la scène fusionnée (indexerPrimitives). Une liste vide vide la couche.
  */
-export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi = {}) {
+export function creerCoucheProjets({ Layer, BaseLayerViewGL2D, TileInfo }, suivi = {}) {
   // margePx : demi-largeur du trait le plus épais, coin du prolongement compris, plus un pixel.
   const partage = { scene: null, index: null, margePx: 0, version: 0, vues: new Set() };
 
@@ -151,7 +155,7 @@ export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi =
       const { scene, index } = partage;
       const ox = tuile.coords[0];
       const oy = tuile.coords[1];
-      const cote = TAILLE_TUILE * tuile.resolution;
+      const cote = TUILAGE_L93.taille * tuile.resolution;
       const entree = { tampon: null, nbSommets: 0, ox, oy, cote, version: partage.version };
       const marge = partage.margePx * tuile.resolution * ECART_RESOLUTION;
       const trouves = index.chercher(ox - marge, oy - cote - marge, ox + cote + marge, oy + marge);
@@ -207,7 +211,7 @@ export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi =
             try {
               entree = this.construireTuile(gl, tuile);
             } catch (e) {
-              // Tuile trop lourde ou données inattendues : signalée, laissée vide jusqu'au prochain projet.
+              // Tuile trop lourde ou données inattendues : signalée, laissée vide jusqu'à la prochaine liste.
               entree = { tampon: null, nbSommets: 0, version: partage.version };
               suivi.erreur?.(e);
             }
@@ -238,8 +242,8 @@ export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi =
     },
   });
 
-  const CoucheScene = Layer.createSubclass({
-    tileInfo: TileInfo.create({ size: TAILLE_TUILE, spatialReference: { wkid: 3857 } }),
+  const CoucheProjets = Layer.createSubclass({
+    tileInfo: tileInfoL93(TileInfo),
     createLayerView(view) {
       if (view.type === "2d") {
         return new VueScene({ view, layer: this });
@@ -247,10 +251,11 @@ export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi =
     },
   });
 
-  const couche = new CoucheScene({ title: "Projet (essai WebGL)" });
+  const couche = new CoucheProjets({ title: "Projets" });
 
-  /** Remplace la scène de la couche ; rend l'index construit. */
-  function definirScene(scene) {
+  /** Remplace les projets de la couche (premier de la liste au-dessus) ; rend l'index construit. */
+  function definirProjets(liste) {
+    const scene = fusionnerScenes(liste);
     let epaisseurMax = 0;
     for (const p of scene.primitives) {
       if (p.genre === "trait" && Number.isFinite(p.epaisseurMm) && p.epaisseurMm > epaisseurMax) epaisseurMax = p.epaisseurMm;
@@ -263,5 +268,5 @@ export function creerCoucheScene({ Layer, BaseLayerViewGL2D, TileInfo }, suivi =
     return partage.index;
   }
 
-  return { couche, definirScene };
+  return { couche, definirProjets };
 }

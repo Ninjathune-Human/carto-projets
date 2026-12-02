@@ -1,13 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import {
-  echelleMini, lireLignes, genererSegments, versMercator, contourMercator,
-  anneauxContrainte, anneauxVoile, indexerSegments, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
+  echelleMini, anneauxContrainte, anneauxVoile, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
+  fusionnerScenes, tileInfoL93, niveauxVue, etendueScene,
 } from "../outils.js";
-import { preparerTampons } from "../../commun/rendu-scene.js";
-
-const FIXTURE = new URL("./deux_polylignes.lignes", import.meta.url);
+import { preparerTampons } from "../../essais/commun/rendu-scene.js";
 
 // Générateur pseudo-aléatoire déterministe (congruentiel linéaire), valeurs dans [0, 1).
 function lcg(graine) {
@@ -31,63 +28,6 @@ test("échelle minimale pour voir toute la Métropole", () => {
   assert.ok(Math.abs(echelleMini(40000, 60000, 1000, 800) - 297637.795) < 0.01);
 });
 
-test("lecture du format .lignes", async () => {
-  const p = lireLignes((await readFile(new URL("./deux_polylignes.lignes", import.meta.url))).buffer);
-  assert.deepEqual(p.map(a => Array.from(a)), [[0, 0, 1, 1], [2, 2, 3, 3, 4, 4]]);
-});
-
-test("en-tête .lignes invalide refusé", async () => {
-  const octets = new Uint8Array(await readFile(FIXTURE));
-  octets.set([0x58, 0x58, 0x58, 0x58], 0);
-  assert.throws(() => lireLignes(octets.buffer), /LIG0/);
-});
-
-test("fichier .lignes tronqué ou trop long refusé", async () => {
-  const octets = new Uint8Array(await readFile(FIXTURE));
-  assert.throws(() => lireLignes(octets.buffer.slice(0, 60)), /tronqué/);
-  assert.throws(() => lireLignes(octets.buffer.slice(0, 6)), /tronqué/);
-  const long = new Uint8Array(octets.length + 1);
-  long.set(octets);
-  assert.throws(() => lireLignes(long.buffer), /octets en trop/);
-});
-
-test("génération de segments aléatoires dans une emprise", () => {
-  const p = genererSegments(1000, -10, 20, 30, 50, lcg(7));
-  assert.equal(p.length, 1000);
-  for (const a of p) {
-    assert.ok(a instanceof Float64Array);
-    assert.equal(a.length, 4);
-    for (const x of [a[0], a[2]]) assert.ok(x >= -10 && x <= 30);
-    for (const y of [a[1], a[3]]) assert.ok(y >= 20 && y <= 50);
-  }
-  const debut = genererSegments(5, -10, 20, 30, 50, lcg(7));
-  assert.deepEqual(debut.map(a => Array.from(a)), p.slice(0, 5).map(a => Array.from(a)));
-});
-
-test("projection WGS84 vers Web Mercator", () => {
-  assert.deepEqual(versMercator(0, 0), [0, 0]);
-  assert.ok(Math.abs(versMercator(180, 0)[0] - 20037508.342789244) < 1e-6);
-  assert.ok(Math.abs(versMercator(0, 45)[1] - 5621521.486192066) < 1e-6);
-});
-
-test("contour lu depuis Polygon, MultiPolygon, Feature et FeatureCollection", () => {
-  const carre = [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]];
-  const poly = { type: "Polygon", coordinates: carre };
-  const multi = { type: "MultiPolygon", coordinates: [carre, carre] };
-  const entite = { type: "Feature", properties: {}, geometry: poly };
-  const collection = { type: "FeatureCollection", features: [entite, { type: "Feature", properties: {}, geometry: null }, entite] };
-  const [x1, y1] = versMercator(1, 1);
-  for (const [geojson, nombre] of [[poly, 1], [multi, 2], [entite, 1], [collection, 2]]) {
-    const c = contourMercator(geojson);
-    assert.equal(c.polygones.length, nombre);
-    assert.deepEqual(c.polygones[0][0][2], [x1, y1]);
-    assert.deepEqual(c.etendue, { xmin: 0, ymin: 0, xmax: x1, ymax: y1 });
-  }
-  assert.throws(() => contourMercator({ type: "Point", coordinates: [0, 0] }), /polygone/);
-  const lambert = { type: "Polygon", coordinates: [[[1040000, 6280000], [1041000, 6280000], [1041000, 6281000], [1040000, 6280000]]] };
-  assert.throws(() => contourMercator(lambert), /WGS84/);
-});
-
 test("anneaux de la contrainte et du voile orientés", () => {
   // Extérieur antihoraire et trou horaire, comme le veut la RFC 7946.
   const exterieur = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
@@ -106,36 +46,6 @@ test("anneaux de la contrainte et du voile orientés", () => {
   assert.ok(aire(voile[1]) > 0, "contour percé : antihoraire");
   assert.ok(aire(voile[2]) < 0, "trou du contour à nouveau voilé : horaire");
   assert.deepEqual(exterieur[1], [10, 0], "entrée non modifiée");
-});
-
-test("index en grille : mêmes segments qu'une recherche exhaustive", () => {
-  const p = genererSegments(5000, 0, 0, 1000, 1000, lcg(3));
-  p.push(Float64Array.of(-500, -500, 1500, 1500));          // segment long, hors grille
-  p.push(Float64Array.of(100, 100, 120, 100, 120, 130));     // polyligne de deux segments
-  p.push(Float64Array.of(5, 5));                             // point isolé : aucun segment
-  const index = indexerSegments(p);
-  assert.equal(index.nbSegments, 5000 + 1 + 2);
-
-  const segments = [];
-  for (const a of p) for (let i = 0; i + 3 < a.length; i += 2) segments.push([a[i], a[i + 1], a[i + 2], a[i + 3]]);
-  const exhaustif = (xmin, ymin, xmax, ymax) => segments
-    .map((s, i) => [s, i])
-    .filter(([s]) => Math.min(s[0], s[2]) <= xmax && Math.max(s[0], s[2]) >= xmin
-      && Math.min(s[1], s[3]) <= ymax && Math.max(s[1], s[3]) >= ymin)
-    .map(([, i]) => i);
-
-  const rectangles = [
-    [0, 0, 1000, 1000], [-2000, -2000, 3000, 3000], [250, 250, 300, 400],
-    [110, 95, 115, 105], [999, 999, 2000, 2000], [-900, -900, -800, -800], [1400, 1400, 1450, 1450],
-  ];
-  for (const r of rectangles) {
-    const trouves = Array.from(index.chercher(...r));
-    assert.equal(new Set(trouves).size, trouves.length, "sans doublon");
-    assert.deepEqual(trouves.sort((a, b) => a - b), exhaustif(...r), String(r));
-  }
-  assert.deepEqual(index.etendue, { xmin: -500, ymin: -500, xmax: 1500, ymax: 1500 });
-  assert.equal(index.x0[5000], -500);
-  assert.equal(indexerSegments([]).chercher(0, 0, 1, 1).length, 0);
 });
 
 // Primitives de scène telles que les rend lireScene (points à plat x, y, x, y…).
@@ -257,4 +167,107 @@ test("tampons d'une tuile entrelacés dans l'ordre de la scène", () => {
   // Les six sommets du segment : extrémités (-10, -10) et (20, -10), chacune vers l'autre.
   assert.deepEqual(new Set(segment.map(s => `${s.position} > ${s.autre}`)), new Set(["-10,-10 > 20,-10", "20,-10 > -10,-10"]));
   assert.deepEqual(entrelacerScene(preparerTampons(scene([]), [0, 0])).nbSommets, 0);
+});
+
+test("fusionner_scenes_ordre_et_calques", () => {
+  // Le nom « 0 » existe dans les deux projets : deux calques distincts, jamais fusionnés par nom.
+  const a0 = { nom: "0", couleur: [1, 1, 1] }, aMurs = { nom: "murs", couleur: [2, 2, 2] };
+  const b0 = { nom: "0", couleur: [3, 3, 3] }, bVoirie = { nom: "voirie", couleur: [4, 4, 4] };
+  const pa = { ...trait(0, 0, 1, 1), calque: 1 };
+  const pb1 = { ...surface(5, 5, 6, 5, 5, 6), calque: 0 };
+  const pb2 = { ...trait(7, 7, 8, 8), calque: 1 };
+  const a = { calques: [a0, aMurs], primitives: [pa], rapport: {} };
+  const b = { calques: [b0, bVoirie], primitives: [pb1, pb2], rapport: {} };
+
+  // a est le premier de la liste : dessiné au-dessus, donc après b.
+  const fusion = fusionnerScenes([{ id: "a", scene: a }, { id: "b", scene: b }]);
+  assert.deepEqual(fusion.calques, [b0, bVoirie, a0, aMurs]);
+  assert.equal(fusion.primitives.length, 3);
+  assert.deepEqual(fusion.primitives.map(p => p.points), [pb1.points, pb2.points, pa.points]);
+  assert.deepEqual(fusion.primitives.map(p => p.genre), ["surface", "trait", "trait"]);
+  const calqueDe = p => fusion.calques[p.calque];
+  assert.equal(calqueDe(fusion.primitives[0]), b0);
+  assert.equal(calqueDe(fusion.primitives[1]), bVoirie);
+  assert.equal(calqueDe(fusion.primitives[2]), aMurs);
+
+  // Les scènes d'entrée restent intactes : une nouvelle fusion décale à partir des mêmes indices.
+  assert.equal(pa.calque, 1);
+  assert.equal(pb2.calque, 1);
+  assert.deepEqual(a.calques, [a0, aMurs]);
+  const encore = fusionnerScenes([{ id: "b", scene: b }, { id: "a", scene: a }]);
+  assert.deepEqual(encore.calques, [a0, aMurs, b0, bVoirie]);
+  assert.deepEqual(encore.primitives.map(p => encore.calques[p.calque]), [aMurs, b0, bVoirie]);
+});
+
+test("fusionner_scenes_liste_vide", () => {
+  const vide = fusionnerScenes([]);
+  assert.deepEqual(vide.calques, []);
+  assert.deepEqual(vide.primitives, []);
+  assert.equal(indexerPrimitives(vide).nbPrimitives, 0);
+});
+
+test("tile_info_l93", () => {
+  class FauxTileInfo {
+    constructor(options) { this.options = options; }
+  }
+  const info = tileInfoL93(FauxTileInfo);
+  assert.ok(info instanceof FauxTileInfo);
+  const { size, origin, spatialReference, lods } = info.options;
+  assert.equal(size, 512);
+  assert.deepEqual(origin, { x: 0, y: 8000000, spatialReference: { wkid: 2154 } });
+  assert.deepEqual(spatialReference, { wkid: 2154 });
+  assert.equal(lods.length, 21);
+  assert.equal(lods[0].resolution, 1024);
+  lods.forEach((lod, k) => {
+    assert.equal(lod.level, k);
+    assert.equal(lod.resolution, 1024 / 2 ** k);
+    assert.equal(lod.scale, lod.resolution * 96 / 0.0254);
+  });
+});
+
+test("niveaux_vue", () => {
+  const echelle = r => r * 96 / 0.0254;
+  const numerotes = niveaux => niveaux.forEach((n, k) => assert.equal(n.level, k));
+
+  // Sans échelle minimale : les 21 niveaux du tuilage L93.
+  const tous = niveauxVue(null);
+  assert.equal(tous.length, 21);
+  numerotes(tous);
+  tous.forEach((n, k) => {
+    assert.equal(n.resolution, 1024 / 2 ** k);
+    assert.equal(n.scale, echelle(n.resolution));
+  });
+
+  // Échelle minimale entre deux niveaux (entre 128 et 64 m/px) : un niveau à cette échelle
+  // exactement, puis les niveaux L93 plus fins (à partir de 64 m/px).
+  const mini = 378300;
+  const niveaux = niveauxVue(mini);
+  assert.equal(niveaux.length, 1 + 17);
+  numerotes(niveaux);
+  assert.equal(niveaux[0].scale, mini);
+  assert.ok(Math.abs(niveaux[0].resolution - mini * 0.0254 / 96) < 1e-9);
+  assert.equal(niveaux[1].resolution, 64);
+  assert.equal(niveaux.at(-1).resolution, 1024 / 2 ** 20);
+
+  // Échelle minimale égale à un niveau L93 : pas de doublon.
+  const juste = niveauxVue(echelle(64));
+  assert.equal(juste.length, 17);
+  assert.equal(juste[0].resolution, 64);
+  assert.equal(juste[1].resolution, 32);
+
+  // Échelle minimale plus éloignée que le niveau 0 du tuilage : tous les niveaux après elle.
+  assert.equal(niveauxVue(echelle(4096)).length, 22);
+});
+
+test("etendue_scene", () => {
+  const scene = {
+    calques: [],
+    primitives: [
+      { genre: "trait", points: Float64Array.from([1043000, 6298000, 1043100, 6298050]) },
+      { genre: "surface", points: Float64Array.from([1042900, 6298200, NaN, 0, 1043050, 6297900]) },
+    ],
+  };
+  assert.deepEqual(etendueScene(scene), [1042900, 6297900, 1043100, 6298200]);
+  assert.equal(etendueScene({ calques: [], primitives: [] }), null);
+  assert.equal(etendueScene({ calques: [], primitives: [{ genre: "trait", points: Float64Array.from([NaN, 1]) }] }), null);
 });
