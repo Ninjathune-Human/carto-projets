@@ -164,3 +164,132 @@ test("succes_garde_le_worker_et_annule_le_delai", async () => {
   await importer(fichier);
   assert.equal(FauxWorker.crees.length, 1);
 });
+
+// --- Octets SCN et fin d'import (file d'import) ---
+
+/** Banc avec rappel fin et ouvrirScene qui garde ses quatre arguments. */
+function bancFin({ ouvrir } = {}) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  FauxWorker.crees = [];
+  globalThis.Worker = FauxWorker;
+  const fins = [];
+  const messages = [];
+  const ouvertures = [];
+  const liste = { enfants: [], replaceChildren(...e) { this.enfants = e; } };
+  globalThis.document = {
+    createElement: () => ({ clics: [], fils: [], append(...e) { this.fils.push(...e); }, addEventListener(t, f) { this.clics.push(f); } }),
+  };
+  const importer = creerImporteur({
+    repere: "l93",
+    message: (texte, alerte) => messages.push({ texte, alerte: !!alerte }),
+    ouvrirScene: (...a) => { ouvertures.push(a); ouvrir?.(...a); },
+    maitres: { hidden: true },
+    listeMaitres: liste,
+    fin: r => fins.push(r),
+  });
+  const fichier = nom => ({ name: nom, arrayBuffer: async () => new ArrayBuffer(8) });
+  return { importer, fichier, fins, messages, ouvertures, liste };
+}
+
+test("octets_scn_transmis", async () => {
+  const { importer, fichier, ouvertures } = bancFin();
+  await importer(fichier("a.zip"));
+  const scn = scnDeTest();
+  FauxWorker.crees[0].onmessage({ data: { scn } });
+  assert.equal(ouvertures.length, 1);
+  assert.equal(ouvertures[0][1], "a.zip");
+  assert.equal(typeof ouvertures[0][2], "number");
+  assert.equal(ouvertures[0][3], scn, "quatrième argument : l'ArrayBuffer reçu");
+});
+
+test("fin_appele_une_fois_par_fichier", async () => {
+  const { importer, fichier, fins } = bancFin();
+  await importer(fichier("a.zip"));
+  const w = FauxWorker.crees[0];
+  w.onmessage({ data: { scn: scnDeTest() } });
+  assert.deepEqual(fins, [{ statut: "ok" }]);
+  // Rien ne le rappelle : délai, réponse tardive.
+  mock.timers.tick(DELAI_IMPORT_MS);
+  w.onmessage({ data: { scn: scnDeTest() } });
+  assert.equal(fins.length, 1);
+});
+
+test("fin_erreur_pour_chaque_cause", async () => {
+  // erreur du worker
+  let b = bancFin();
+  await b.importer(b.fichier("a.zip"));
+  FauxWorker.crees[0].onmessage({ data: { erreur: { code: "aucun_dwg" } } });
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  // scène illisible
+  b = bancFin();
+  await b.importer(b.fichier("a.zip"));
+  FauxWorker.crees[0].onmessage({ data: { scn: new ArrayBuffer(4) } });
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  assert.ok(b.messages.at(-1).alerte);
+  // ouvrirScene qui lève
+  b = bancFin({ ouvrir: () => { throw new Error("x"); } });
+  await b.importer(b.fichier("a.zip"));
+  FauxWorker.crees[0].onmessage({ data: { scn: scnDeTest() } });
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  // onerror, onmessageerror, délai
+  b = bancFin();
+  await b.importer(b.fichier("a.zip"));
+  FauxWorker.crees[0].onerror({ message: "boum", preventDefault() {} });
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  b = bancFin();
+  await b.importer(b.fichier("a.zip"));
+  FauxWorker.crees[0].onmessageerror({});
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  b = bancFin();
+  await b.importer(b.fichier("a.zip"));
+  mock.timers.tick(DELAI_IMPORT_MS);
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+  // lecture du fichier impossible
+  b = bancFin();
+  await b.importer({ name: "a.zip", arrayBuffer: async () => { throw new Error("lu"); } });
+  assert.deepEqual(b.fins, [{ statut: "erreur" }]);
+});
+
+test("fin_abandon_quand_un_import_plus_recent_remplace", async () => {
+  const { importer, fichier, fins } = bancFin();
+  await importer(fichier("a.zip"));
+  assert.deepEqual(fins, []);
+  await importer(fichier("b.zip"));
+  assert.deepEqual(fins, [{ statut: "abandon" }]);
+  // Réponse tardive du premier worker : ignorée, pas de second fin.
+  FauxWorker.crees[0].onmessage({ data: { scn: scnDeTest() } });
+  assert.equal(fins.length, 1);
+  FauxWorker.crees[1].onmessage({ data: { scn: scnDeTest() } });
+  assert.deepEqual(fins, [{ statut: "abandon" }, { statut: "ok" }]);
+});
+
+test("plusieurs_maitres_attend_le_reimport_choisi", async () => {
+  const { importer, fichier, fins, liste } = bancFin();
+  await importer(fichier("a.zip"));
+  FauxWorker.crees[0].onmessage({ data: { erreur: { code: "plusieurs_maitres", candidats: ["B.dwg", "A.dwg"] } } });
+  assert.deepEqual(fins, [], "pas de fin pendant le choix");
+  assert.equal(liste.enfants.length, 2);
+  // Un clic réimporte le même fichier : même fichier, pas d'abandon.
+  liste.enfants[0].fils[0].clics[0]();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(fins, []);
+  assert.equal(FauxWorker.crees.length, 2);
+  FauxWorker.crees[1].onmessage({ data: { scn: scnDeTest() } });
+  assert.deepEqual(fins, [{ statut: "ok" }]);
+});
+
+test("plusieurs_maitres_puis_nouvel_import_abandonne", async () => {
+  const { importer, fichier, fins } = bancFin();
+  await importer(fichier("a.zip"));
+  FauxWorker.crees[0].onmessage({ data: { erreur: { code: "plusieurs_maitres", candidats: ["A.dwg"] } } });
+  await importer(fichier("b.zip"));
+  assert.deepEqual(fins, [{ statut: "abandon" }]);
+});
+
+test("sans_fin_le_comportement_est_inchange", async () => {
+  const b = banc();
+  await b.importer(b.fichier);
+  FauxWorker.crees[0].onmessage({ data: { scn: scnDeTest() } });
+  assert.equal(b.scenes.length, 1);
+});

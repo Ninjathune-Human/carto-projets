@@ -54,16 +54,28 @@ export function messageErreur(erreur, nom) {
  * Importeur de projets ZIP. Options :
  * - repere : repère de sortie du worker, "l93" ou "mercator" ;
  * - message(texte, alerte) : affiche l'état de l'import ;
- * - ouvrirScene(scene, nom, ms) : affiche la scène lue ; nom du fichier, durée de l'import en ms ;
+ * - ouvrirScene(scene, nom, ms, octets) : affiche la scène lue ; nom du fichier, durée de l'import en ms,
+ *   ArrayBuffer SCN brut reçu du worker ;
  * - maitres : bloc du choix du dessin maître, masqué hors choix ; listeMaitres : sa liste (ul) ;
- * - choixPropose() : facultatif, appelé quand la liste s'affiche (pour déplier le panneau).
+ * - choixPropose() : facultatif, appelé quand la liste s'affiche (pour déplier le panneau) ;
+ * - fin({ statut }) : facultatif, appelé une fois par fichier : "ok" après ouvrirScene, "erreur" après un
+ *   message d'erreur, "abandon" quand un import plus récent le remplace. Pendant le choix du dessin
+ *   maître le fichier reste en cours : le réimport choisi est le même fichier.
  * Rend importer(fichier, maitre?) ; un import plus récent remplace celui en cours.
  */
-export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMaitres, choixPropose }) {
+export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMaitres, choixPropose, fin }) {
   let worker = null;
   let occupe = false;
   let jeton = 0;
   let minuterie = null;
+  let actuel = null; // fichier en cours : { fini }, partagé par un import et ses réimports de maître
+
+  // Clôt un fichier, une seule fois.
+  function terminer(suivi, statut) {
+    if (suivi.fini) return;
+    suivi.fini = true;
+    fin?.({ statut });
+  }
 
   function obtenirWorker() {
     if (!worker) worker = new Worker(new URL("./worker-scene.js", import.meta.url), { type: "module" });
@@ -80,23 +92,29 @@ export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMai
   }
 
   // Un bouton par candidat : un appui réimporte le même fichier avec ce dessin maître.
-  function proposerMaitres(candidats, fichier) {
+  function proposerMaitres(candidats, fichier, suivi) {
     listeMaitres.replaceChildren(...[...candidats].sort(comparer).map(nom => {
       const li = document.createElement("li");
       const bouton = document.createElement("button");
       bouton.type = "button";
       bouton.textContent = nom;
-      bouton.addEventListener("click", () => importer(fichier, nom));
+      bouton.addEventListener("click", () => lancer(fichier, nom, suivi));
       li.append(bouton);
       return li;
     }));
     maitres.hidden = candidats.length === 0;
   }
 
-  async function importer(fichier, maitre) {
+  function importer(fichier, maitre) {
+    return lancer(fichier, maitre, { fini: false });
+  }
+
+  async function lancer(fichier, maitre, suivi) {
     const demande = ++jeton;
     const nom = fichier.name;
     maitres.hidden = true;
+    if (actuel && actuel !== suivi) terminer(actuel, "abandon");
+    actuel = suivi;
     // Un import plus récent remplace celui en cours.
     if (occupe) jeterWorker();
     occupe = true;
@@ -108,6 +126,7 @@ export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMai
       if (demande === jeton) {
         occupe = false;
         message(`${nom} : lecture du fichier impossible (${e.message})`, true);
+        terminer(suivi, "erreur");
       }
       return;
     }
@@ -118,6 +137,7 @@ export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMai
     } catch (e) {
       occupe = false;
       message(`Module d'import indisponible (${e.message})`, true);
+      terminer(suivi, "erreur");
       return;
     }
     const debut = performance.now();
@@ -129,9 +149,10 @@ export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMai
       if (data.erreur) {
         jeterWorker();
         const plusieurs = data.erreur.code === "plusieurs_maitres";
-        if (plusieurs) proposerMaitres(data.erreur.candidats || [], fichier);
+        if (plusieurs) proposerMaitres(data.erreur.candidats || [], fichier, suivi);
         message(messageErreur(data.erreur, nom), true);
         if (plusieurs) choixPropose?.();
+        else terminer(suivi, "erreur");
         return;
       }
       let scene;
@@ -139,29 +160,36 @@ export function creerImporteur({ repere, message, ouvrirScene, maitres, listeMai
         scene = lireScene(data.scn);
       } catch (e) {
         message(`${nom} : scène illisible (${e.message})`, true);
+        terminer(suivi, "erreur");
         return;
       }
       try {
-        ouvrirScene(scene, nom, performance.now() - debut);
+        ouvrirScene(scene, nom, performance.now() - debut, data.scn);
       } catch (e) {
         message(`${nom} : affichage impossible (${e.message})`, true);
+        terminer(suivi, "erreur");
+        return;
       }
+      terminer(suivi, "ok");
     };
     w.onerror = e => {
       if (demande !== jeton || w !== worker) return;
       e.preventDefault();
       jeterWorker();
       message("Module d'import indisponible" + (e.message ? ` (${e.message})` : ""), true);
+      terminer(suivi, "erreur");
     };
     w.onmessageerror = () => {
       if (demande !== jeton || w !== worker) return;
       jeterWorker();
       message(messageErreur({ code: "reponse" }, nom), true);
+      terminer(suivi, "erreur");
     };
     minuterie = setTimeout(() => {
       if (demande !== jeton || w !== worker) return;
       jeterWorker();
       message(messageErreur({ code: "delai" }, nom), true);
+      terminer(suivi, "erreur");
     }, DELAI_IMPORT_MS);
     w.postMessage({ zip, repere, maitre }, [zip]);
   }
