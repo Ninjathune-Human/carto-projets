@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   echelleMini, anneauxContrainte, anneauxVoile, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
-  fusionnerScenes, tileInfoL93,
+  fusionnerScenes, tileInfoL93, niveauxVue,
 } from "../outils.js";
 import { preparerTampons } from "../../essais/commun/rendu-scene.js";
 
@@ -223,4 +223,38 @@ test("tile_info_l93", () => {
     assert.equal(lod.resolution, 1024 / 2 ** k);
     assert.equal(lod.scale, lod.resolution * 96 / 0.0254);
   });
+});
+
+test("niveaux_vue", () => {
+  const echelle = r => r * 96 / 0.0254;
+  const numerotes = niveaux => niveaux.forEach((n, k) => assert.equal(n.level, k));
+
+  // Sans échelle minimale : les 21 niveaux du tuilage L93.
+  const tous = niveauxVue(null);
+  assert.equal(tous.length, 21);
+  numerotes(tous);
+  tous.forEach((n, k) => {
+    assert.equal(n.resolution, 1024 / 2 ** k);
+    assert.equal(n.scale, echelle(n.resolution));
+  });
+
+  // Échelle minimale entre deux niveaux (entre 128 et 64 m/px) : un niveau à cette échelle
+  // exactement, puis les niveaux L93 plus fins (à partir de 64 m/px).
+  const mini = 378300;
+  const niveaux = niveauxVue(mini);
+  assert.equal(niveaux.length, 1 + 17);
+  numerotes(niveaux);
+  assert.equal(niveaux[0].scale, mini);
+  assert.ok(Math.abs(niveaux[0].resolution - mini * 0.0254 / 96) < 1e-9);
+  assert.equal(niveaux[1].resolution, 64);
+  assert.equal(niveaux.at(-1).resolution, 1024 / 2 ** 20);
+
+  // Échelle minimale égale à un niveau L93 : pas de doublon.
+  const juste = niveauxVue(echelle(64));
+  assert.equal(juste.length, 17);
+  assert.equal(juste[0].resolution, 64);
+  assert.equal(juste[1].resolution, 32);
+
+  // Échelle minimale plus éloignée que le niveau 0 du tuilage : tous les niveaux après elle.
+  assert.equal(niveauxVue(echelle(4096)).length, 22);
 });

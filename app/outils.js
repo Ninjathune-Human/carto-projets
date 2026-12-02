@@ -19,6 +19,21 @@ export function tileInfoL93(TileInfo) {
 }
 
 /**
+ * Niveaux de zoom de la vue ({ level, resolution, scale }, du plus éloigné au plus proche) : ceux du
+ * tuilage L93 plus proches que echelleMin, précédés d'un niveau à echelleMin exactement. Avec des
+ * niveaux, le SDK ramène l'échelle minimale au premier niveau qui ne la dépasse pas : sans ce niveau
+ * ajouté, la Métropole entière ne tiendrait plus dans la vue au dézoom maximal (perte jusqu'à × 2).
+ * Sans echelleMin (0 ou null) : les niveaux du tuilage L93 tels quels.
+ */
+export function niveauxVue(echelleMin) {
+  const l93 = TUILAGE_L93.resolutions.map(r => ({ resolution: r, scale: echelleDeResolution(r) }));
+  const niveaux = echelleMin > 0
+    ? [{ resolution: echelleMin * 0.0254 / 96, scale: echelleMin }, ...l93.filter(n => n.scale < echelleMin)]
+    : l93;
+  return niveaux.map((n, level) => ({ level, ...n }));
+}
+
+/**
  * Échelle minimale (dénominateur) pour voir une étendue de largeurM × hauteurM mètres
  * dans une vue de largeurPx × hauteurPx pixels CSS (96 ppp), avec 5 % de marge.
  */
