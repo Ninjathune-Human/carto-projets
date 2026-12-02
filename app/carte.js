@@ -7,7 +7,9 @@
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
-import { FONDS, fondMemorise, memoriserFond, texteFondInjoignable } from "./fonds.js";
+import {
+  FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
+} from "./fonds.js";
 
 // Version épinglée du SDK : seul endroit où elle figure.
 const VERSION_SDK = "5.2";
@@ -99,15 +101,17 @@ function renduContour(echelleMin) {
  * Crée la carte dans conteneur (élément DOM).
  * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond » et « contour » ;
  * un texte null efface la clé.
+ * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), modules } quand la
  * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
  * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
  * - ajouterCouche(couche) : au-dessus du fond, sous le voile et le contour ;
- * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix ;
- *   rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
+ * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix une fois
+ *   le fond chargé ; un fond qui échoue ou ne répond pas en DELAI_FOND_MS laisse à l'écran le fond qui
+ *   y était ; rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
-export async function creerCarte({ conteneur, onMessage = () => {} }) {
+export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
   const promesseContour = chargerContour(onMessage);
   onMessage("sdk", `Chargement du SDK ArcGIS ${VERSION_SDK}…`);
   let arcgis;
@@ -201,6 +205,7 @@ export async function creerCarte({ conteneur, onMessage = () => {} }) {
   // ------------------------------------------------------------ fonds
   const fondsCharges = new Map(); // id -> Basemap dont la couche se charge ou est chargée
   let jeton = 0;
+  let fondAffiche = null; // id du fond à l'écran (carte.basemap), null si aucun
 
   function creerCoucheFond(fond) {
     if (fond.type === "wmts") {
@@ -218,26 +223,31 @@ export async function creerCarte({ conteneur, onMessage = () => {} }) {
 
   const estDuFond = couche => !!carte.basemap && carte.basemap.baseLayers.includes(couche);
 
+  // Le fond affiché reste à l'écran, sauf si c'est lui qui échoue.
   function fondRefuse(fond) {
     fondsCharges.delete(fond.id); // une couche en échec ne se recharge pas : nouvel essai au prochain choix
-    carte.basemap = null;
+    fondAffiche = issueChoixFond(fondAffiche, fond.id, false).affiche;
+    if (fondAffiche === null) carte.basemap = null;
     onMessage("fond", texteFondInjoignable(fond.nom), true);
+    onFond(fondAffiche);
   }
 
   async function choisirFond(id) {
     const fond = FONDS.find(f => f.id === id);
     if (!fond) return false;
     const essai = ++jeton;
-    memoriserFond(stockageLocal(), fond.id);
-    onMessage("fond", null);
     let fondCarte = fondsCharges.get(fond.id);
     if (!fondCarte) {
       fondCarte = new Basemap({ baseLayers: [creerCoucheFond(fond)], title: fond.nom });
       fondsCharges.set(fond.id, fondCarte);
     }
     const couche = fondCarte.baseLayers.at(0);
+    // Remplace un éventuel message d'échec.
+    onMessage("fond", couche.loaded ? null : texteChargementFond(fond.nom));
     try {
-      await couche.load();
+      // Un service qui ne répond pas est abandonné au bout de DELAI_FOND_MS : le SDK cesse d'attendre
+      // la couche quand le signal est interrompu.
+      await sousDelai(signal => couche.load({ signal }), DELAI_FOND_MS);
       // Deux échecs que le SDK ne signale pas : couche absente du WMTS (il prendrait la première du
       // service) et couche sans jeu de tuiles dans le repère de la vue (sa vue resterait suspendue).
       if (fond.type === "wmts" && (couche.activeLayer?.id !== fond.couche
@@ -245,14 +255,20 @@ export async function creerCarte({ conteneur, onMessage = () => {} }) {
         throw new Error("couche Lambert 93 absente du service");
       }
     } catch {
-      if (essai === jeton) fondRefuse(fond);
-      else if (fondsCharges.get(fond.id) === fondCarte) fondsCharges.delete(fond.id);
+      if (essai === jeton) {
+        couche.cancelLoad(); // délai dépassé : requêtes abandonnées (sans effet sur une couche chargée ou en échec)
+        fondRefuse(fond);
+      } else if (fondsCharges.get(fond.id) === fondCarte) fondsCharges.delete(fond.id);
       return false;
     }
     if (essai !== jeton) return false;
     // Repère et niveaux de zoom de la vue sont fixés : changer de fond garde le centre et l'échelle.
     carte.basemap = fondCarte;
+    const issue = issueChoixFond(fondAffiche, fond.id, true);
+    fondAffiche = issue.affiche;
+    memoriserFond(stockageLocal(), issue.memoriser);
     onMessage("fond", null);
+    onFond(fondAffiche);
     return true;
   }
 

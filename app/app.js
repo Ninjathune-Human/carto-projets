@@ -232,7 +232,11 @@ const pret = ouvrirStock().then(ouvert => {
   redessiner();
 });
 
-creerCarte({ conteneur: $("carte"), onMessage: message }).then(async c => {
+// Le segment coché suit le fond à l'écran : un fond injoignable ne reste pas coché quand un autre est
+// affiché. Sans fond à l'écran (démarrage), le segment choisi reste coché.
+const cocherFondAffiche = id => { if (id) $(`fond-${id}`).checked = true; };
+
+creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffiche }).then(async c => {
   carte = c;
   majMarges();
   coucheProjets = creerCoucheProjets(c.modules, {
