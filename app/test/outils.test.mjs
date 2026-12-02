@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   echelleMini, anneauxContrainte, anneauxVoile, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
-  fusionnerScenes, tileInfoL93, niveauxVue,
+  fusionnerScenes, tileInfoL93, niveauxVue, etendueScene,
 } from "../outils.js";
 import { preparerTampons } from "../../essais/commun/rendu-scene.js";
 
@@ -257,4 +257,17 @@ test("niveaux_vue", () => {
 
   // Échelle minimale plus éloignée que le niveau 0 du tuilage : tous les niveaux après elle.
   assert.equal(niveauxVue(echelle(4096)).length, 22);
+});
+
+test("etendue_scene", () => {
+  const scene = {
+    calques: [],
+    primitives: [
+      { genre: "trait", points: Float64Array.from([1043000, 6298000, 1043100, 6298050]) },
+      { genre: "surface", points: Float64Array.from([1042900, 6298200, NaN, 0, 1043050, 6297900]) },
+    ],
+  };
+  assert.deepEqual(etendueScene(scene), [1042900, 6297900, 1043100, 6298200]);
+  assert.equal(etendueScene({ calques: [], primitives: [] }), null);
+  assert.equal(etendueScene({ calques: [], primitives: [{ genre: "trait", points: Float64Array.from([NaN, 1]) }] }), null);
 });

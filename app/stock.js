@@ -12,7 +12,8 @@ export function cleProjet(nomMaitre) {
   return nomAffiche(nomMaitre).toLocaleLowerCase("fr");
 }
 
-function comparer(a, b) {
+/** Ordre de la liste des projets : le plus récent d'abord, puis par identifiant. */
+export function comparerFiches(a, b) {
   const ta = Date.parse(a.date);
   const tb = Date.parse(b.date);
   if (ta !== tb) return tb - ta;
@@ -32,7 +33,7 @@ export function supportMemoire() {
 /** Stock des projets au-dessus d'un support { tout, ecrire, effacer }. */
 export function creerStock(support) {
   async function lister() {
-    return (await support.tout()).slice().sort(comparer);
+    return (await support.tout()).slice().sort(comparerFiches);
   }
   async function ajouter(fiche) {
     const existante = (await support.tout()).find((f) => f.cle === fiche.cle && f.id !== fiche.id);

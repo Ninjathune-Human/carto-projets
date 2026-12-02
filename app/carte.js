@@ -39,7 +39,7 @@ const MSG_CONTOUR_ABSENT = "Contour absent";
 const couleurFond = () => getComputedStyle(document.documentElement).getPropertyValue("--fond").trim() || "#f7f6f2";
 
 // localStorage peut lever dès son accès (stockage désactivé, navigation privée).
-function stockageLocal() {
+export function stockageLocal() {
   try { return globalThis.localStorage; } catch { return undefined; }
 }
 

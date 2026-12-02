@@ -87,6 +87,23 @@ export function fusionnerScenes(liste) {
   return { calques, primitives };
 }
 
+/** Emprise [xmin, ymin, xmax, ymax] des points finis d'une scène (lireScene), ou null sans point fini. */
+export function etendueScene(scene) {
+  let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
+  for (const prim of scene.primitives) {
+    const p = prim.points;
+    for (let i = 0; i + 1 < p.length; i += 2) {
+      const x = p[i], y = p[i + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < xmin) xmin = x;
+      if (y < ymin) ymin = y;
+      if (x > xmax) xmax = x;
+      if (y > ymax) ymax = y;
+    }
+  }
+  return xmin <= xmax ? [xmin, ymin, xmax, ymax] : null;
+}
+
 const CASES_MAX_PAR_PRIMITIVE = 64;
 
 /**

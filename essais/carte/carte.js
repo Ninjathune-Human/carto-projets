@@ -7,6 +7,7 @@ import { creerCoucheLignes } from "./couche-lignes.js";
 import { creerCoucheScene } from "./couche-scene.js";
 import { empriseACadrer } from "../commun/rendu-scene.js";
 import { creerImporteur, ecouterDepot, estZip } from "../commun/import-projet.js";
+import { creerMessages } from "../../app/panneau.js";
 
 // Version épinglée du SDK : seul endroit où elle figure.
 const VERSION_SDK = "5.2";
@@ -39,17 +40,7 @@ const couleurFond = () => getComputedStyle(document.documentElement).getProperty
 
 // ---------------------------------------------------------------- messages
 
-const messages = new Map();
-function message(cle, texte, alerte = false) {
-  if (texte) messages.set(cle, { texte, alerte });
-  else messages.delete(cle);
-  $("messages").replaceChildren(...[...messages.values()].map(m => {
-    const li = document.createElement("li");
-    li.textContent = m.texte;
-    if (m.alerte) li.className = "alerte";
-    return li;
-  }));
-}
+const message = creerMessages($("messages"));
 addEventListener("error", e => message("erreur", "Erreur : " + (e.message || "inconnue"), true));
 addEventListener("unhandledrejection", e => {
   if (e.reason?.name === "AbortError") return; // requête ou animation interrompue : normal
