@@ -12,7 +12,7 @@ import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
 import { creerFile } from "./file-import.js";
 import { boutonImport } from "./bouton-import.js";
-import { ligneProjet, creerBandeau, creerMessages } from "./panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, appliquerRestauration } from "./panneau.js";
 import { lireScene } from "../essais/commun/scene.js";
 import { creerImporteur, messageErreur } from "../essais/commun/import-projet.js";
 import { empriseACadrer } from "../essais/commun/rendu-scene.js";
@@ -177,19 +177,16 @@ function supprimerProjet(id) {
   persister(() => stock.supprimer(id));
 }
 
+// Annuler (suppression ou remplacement) : le projet revient à sa place. Un projet de même clé importé
+// entre-temps est remplacé par lui, en mémoire comme dans le stock, sans nouveau bandeau : une seule
+// fiche par clé après chaque opération.
 function restaurerProjet(entree) {
-  if (!projets.includes(entree)) projets = [...projets, entree].sort(ordre);
-  redessiner();
-  persister(() => stock.restaurer(entree.fiche));
-}
-
-function annulerRemplacement(nouvelle, ancienne) {
-  projets = projets.filter(p => p !== nouvelle);
-  if (!projets.includes(ancienne)) projets = [...projets, ancienne].sort(ordre);
+  const { projets: suite, aSupprimer } = appliquerRestauration(projets, entree);
+  projets = suite;
   redessiner();
   persister(async () => {
-    await stock.supprimer(nouvelle.fiche.id);
-    await stock.restaurer(ancienne.fiche);
+    for (const p of aSupprimer) await stock.supprimer(p.fiche.id);
+    await stock.restaurer(entree.fiche);
   });
 }
 
@@ -285,7 +282,7 @@ async function accueillir(scene, nomFichier, octets) {
     projets = [entree, ...projets.filter(p => p !== remplacee)].sort(ordre);
     redessiner();
     cadrerProjet(fiche.id);
-    if (remplacee) bandeau.montrer(`${nomDe(remplacee.fiche)} remplacé`, () => annulerRemplacement(entree, remplacee));
+    if (remplacee) bandeau.montrer(`${nomDe(remplacee.fiche)} remplacé`, () => restaurerProjet(remplacee));
     demanderPersistance();
     await persister(() => stock.ajouter(fiche));
   } catch (e) {

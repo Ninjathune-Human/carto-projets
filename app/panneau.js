@@ -1,6 +1,8 @@
 // Panneau de l'appli : texte des lignes de la liste des projets, bandeau d'annulation et zone de
-// message. Sans ArcGIS. Les éléments sont créés par le document du conteneur (ownerDocument), ce qui
-// permet de tester ces fonctions en Node avec un DOM factice.
+// message, règle de restauration de la liste. Sans ArcGIS. Les éléments sont créés par le document du
+// conteneur (ownerDocument), ce qui permet de tester ces fonctions en Node avec un DOM factice.
+
+import { comparerFiches } from "./stock.js";
 
 /** Durée d'affichage du bandeau « supprimé » ou « remplacé », en ms. */
 export const DUREE_BANDEAU_MS = 6000;
@@ -84,4 +86,16 @@ export function creerMessages(liste) {
       return li;
     }));
   };
+}
+
+/**
+ * Liste des projets après le rétablissement de `entree` ({ fiche, … }) par Annuler. Une entrée de
+ * même clé (même dessin maître importé entre-temps) est remplacée par le projet rétabli : la liste
+ * garde une seule entrée par clé. Rend { projets (ordre de comparerFiches), aSupprimer } ;
+ * aSupprimer liste les entrées retirées, à effacer aussi du stock.
+ */
+export function appliquerRestauration(projets, entree) {
+  const aSupprimer = projets.filter(p => p !== entree && p.fiche.cle === entree.fiche.cle);
+  const reste = projets.filter(p => p !== entree && !aSupprimer.includes(p));
+  return { projets: [...reste, entree].sort((a, b) => comparerFiches(a.fiche, b.fiche)), aSupprimer };
 }

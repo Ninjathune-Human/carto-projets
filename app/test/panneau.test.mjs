@@ -1,6 +1,6 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS } from "../panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration } from "../panneau.js";
 
 // --- DOM factice : juste ce qu'utilisent creerBandeau et creerMessages ---
 
@@ -138,4 +138,38 @@ test("messages_une_ligne_par_cle", () => {
   assert.deepEqual(liste.enfants.map(li => li.textContent), ["Prêt", "a.zip n'est pas un ZIP eTransmit d'AutoCAD."], "une clé garde sa place");
   message("sdk", null);
   assert.deepEqual(liste.enfants.map(li => li.textContent), ["a.zip n'est pas un ZIP eTransmit d'AutoCAD."]);
+});
+
+// --- appliquerRestauration (R8 : une seule entrée par clé après Annuler) ---
+
+const entree = (id, cle, date) => ({ fiche: { id, cle, nom: id, date }, scene: {} });
+
+test("restauration_apres_reimport_meme_maitre", () => {
+  const X = entree("x", "plan masse", "2026-12-01T10:00:00Z");
+  const Z = entree("z", "voirie", "2026-12-01T12:00:00Z");
+  // Supprimer X, puis import de Y (même maître) : Y n'a rien remplacé, X était déjà retiré.
+  let projets = [Z];
+  const Y = entree("y", "plan masse", "2026-12-02T10:00:00Z");
+  projets = [Y, ...projets];
+  // Annuler la suppression de X : X revient, Y est à supprimer.
+  const r = appliquerRestauration(projets, X);
+  assert.deepEqual(r.projets.map(p => p.fiche.id), ["z", "x"], "X à sa place par date, Y retiré");
+  assert.deepEqual(r.aSupprimer.map(p => p.fiche.id), ["y"]);
+  assert.equal(r.projets.filter(p => p.fiche.cle === "plan masse").length, 1, "une seule entrée par clé");
+});
+
+test("restauration_sans_homonyme", () => {
+  const X = entree("x", "plan masse", "2026-12-01T10:00:00Z");
+  const Y = entree("y", "voirie", "2026-12-02T10:00:00Z");
+  const W = entree("w", "cadastre", "2026-11-30T10:00:00Z");
+  const r = appliquerRestauration([Y, W], X);
+  assert.deepEqual(r.projets.map(p => p.fiche.id), ["y", "x", "w"]);
+  assert.deepEqual(r.aSupprimer, []);
+});
+
+test("restauration_d_une_entree_deja_presente", () => {
+  const X = entree("x", "plan masse", "2026-12-01T10:00:00Z");
+  const r = appliquerRestauration([X], X);
+  assert.deepEqual(r.projets.map(p => p.fiche.id), ["x"], "pas de doublon");
+  assert.deepEqual(r.aSupprimer, [], "elle ne se supprime pas elle-même");
 });
