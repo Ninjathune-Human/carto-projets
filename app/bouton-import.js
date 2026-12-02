@@ -128,7 +128,13 @@ export function boutonImport(wrap) {
   document.addEventListener('dragleave', e => { if (porteFichiers(e) && entrees > 0) entrees--; });
   document.addEventListener('dragend', () => { entrees = 0; });
   document.addEventListener('dragover', e => { if (porteFichiers(e)) e.preventDefault(); });
-  document.addEventListener('drop', e => { entrees = 0; if (porteFichiers(e)) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    entrees = 0;
+    if (!porteFichiers(e)) return;
+    e.preventDefault();
+    // Dépôt ailleurs que sur le bouton : rien n'est importé, l'app explique
+    if (!btn.contains(e.target)) wrap.dispatchEvent(new CustomEvent('depot-hors-bouton'));
+  });
 
   document.addEventListener('dragover', e => {
     if (inactif() || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files') || anim) return;
