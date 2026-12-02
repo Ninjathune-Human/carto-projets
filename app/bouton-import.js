@@ -119,23 +119,21 @@ export function boutonImport(wrap) {
     livrer(liste);
   });
 
-  // Ajouts pour l'app : neutralise le dépôt hors du bouton, annonce le premier survol d'un fichier
+  // Ajouts pour l'app : neutralise le dépôt hors du bouton, annonce le survol d'un fichier (à chaque
+  // dragenter : l'app déplie le panneau, ce qui ne change rien s'il l'est déjà). En capture : la carte ne
+  // peut pas les court-circuiter en arrêtant la propagation.
   const porteFichiers = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-  let entrees = 0;   // dragenter moins dragleave : retombe à 0 quand le glisser quitte la fenêtre
+  const capture = { capture: true };
   document.addEventListener('dragenter', e => {
-    if (!porteFichiers(e)) return;
-    if (entrees++ === 0) wrap.dispatchEvent(new CustomEvent('survol-fichier'));
-  });
-  document.addEventListener('dragleave', e => { if (porteFichiers(e) && entrees > 0) entrees--; });
-  document.addEventListener('dragend', () => { entrees = 0; });
-  document.addEventListener('dragover', e => { if (porteFichiers(e)) e.preventDefault(); });
+    if (porteFichiers(e)) wrap.dispatchEvent(new CustomEvent('survol-fichier'));
+  }, capture);
+  document.addEventListener('dragover', e => { if (porteFichiers(e)) e.preventDefault(); }, capture);
   document.addEventListener('drop', e => {
-    entrees = 0;
     if (!porteFichiers(e)) return;
     e.preventDefault();
     // Dépôt ailleurs que sur le bouton : rien n'est importé, l'app explique
     if (!btn.contains(e.target)) wrap.dispatchEvent(new CustomEvent('depot-hors-bouton'));
-  });
+  }, capture);
 
   document.addEventListener('dragover', e => {
     if (inactif() || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files') || anim) return;
