@@ -1,6 +1,6 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration } from "../panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration, margesVue } from "../panneau.js";
 
 // --- DOM factice : juste ce qu'utilisent creerBandeau et creerMessages ---
 
@@ -172,4 +172,26 @@ test("restauration_d_une_entree_deja_presente", () => {
   const r = appliquerRestauration([X], X);
   assert.deepEqual(r.projets.map(p => p.fiche.id), ["x"], "pas de doublon");
   assert.deepEqual(r.aSupprimer, [], "elle ne se supprime pas elle-même");
+});
+
+// Rectangles du panneau mesurés dans le rendu (getBoundingClientRect), marge de 12 px aux bords.
+const IPHONE = { left: 12, top: 12, right: 378, bottom: 367.4 };   // pleine largeur en haut, 390 px
+const LATERAL = { left: 12, top: 12, right: 364, bottom: 343 };    // 22rem à gauche
+
+test("marges_vue_panneau_lateral", () => {
+  assert.deepEqual(margesVue(LATERAL, 1280, true), { top: 0, right: 0, bottom: 0, left: 364 });
+  assert.deepEqual(margesVue(LATERAL, 834, true), { top: 0, right: 0, bottom: 0, left: 364 }, "iPad portrait");
+  assert.deepEqual(margesVue(LATERAL, 600, true), { top: 0, right: 0, bottom: 0, left: 364 }, "600 px : panneau à gauche");
+  assert.deepEqual(margesVue({ ...LATERAL, right: 363.2 }, 1280, true).left, 364, "arrondi vers le haut : le bord est couvert");
+});
+
+test("marges_vue_panneau_en_haut", () => {
+  assert.deepEqual(margesVue(IPHONE, 390, true), { top: 368, right: 0, bottom: 0, left: 0 });
+  assert.deepEqual(margesVue(IPHONE, 599, true), { top: 368, right: 0, bottom: 0, left: 0 }, "sous 600 px");
+});
+
+test("marges_vue_panneau_replie", () => {
+  const nul = { top: 0, right: 0, bottom: 0, left: 0 };
+  assert.deepEqual(margesVue(IPHONE, 390, false), nul);
+  assert.deepEqual(margesVue(LATERAL, 1280, false), nul);
 });

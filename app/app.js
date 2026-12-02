@@ -12,7 +12,7 @@ import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
 import { creerFile } from "./file-import.js";
 import { boutonImport } from "./bouton-import.js";
-import { ligneProjet, creerBandeau, creerMessages, appliquerRestauration } from "./panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, appliquerRestauration, margesVue } from "./panneau.js";
 import { lireScene } from "../essais/commun/scene.js";
 import { creerImporteur, messageErreur } from "../essais/commun/import-projet.js";
 import { empriseACadrer } from "../essais/commun/rendu-scene.js";
@@ -35,13 +35,25 @@ const message = creerMessages($("messages"));
 
 // ---------------------------------------------------------------- panneau
 
+const panneau = $("panneau");
 const replier = $("replier");
 const corps = $("corps");
 function deplier(ouvert) {
   replier.setAttribute("aria-expanded", String(ouvert));
   corps.hidden = !ouvert;
+  majMarges();
 }
 replier.addEventListener("click", () => deplier(replier.getAttribute("aria-expanded") !== "true"));
+
+// Marges de la vue (padding) laissées au panneau : le centre de la vue et le cadrage d'un projet
+// portent sur la partie de la carte qu'il ne couvre pas.
+function majMarges() {
+  if (!carte) return;
+  const m = margesVue(panneau.getBoundingClientRect(), document.documentElement.clientWidth, replier.getAttribute("aria-expanded") === "true");
+  const p = carte.vue.padding;
+  if (m.top !== p.top || m.right !== p.right || m.bottom !== p.bottom || m.left !== p.left) carte.vue.padding = m;
+}
+new ResizeObserver(majMarges).observe(panneau);
 
 const bandeau = creerBandeau($("bandeau"));
 
@@ -222,6 +234,7 @@ const pret = ouvrirStock().then(ouvert => {
 
 creerCarte({ conteneur: $("carte"), onMessage: message }).then(async c => {
   carte = c;
+  majMarges();
   coucheProjets = creerCoucheProjets(c.modules, {
     erreur: e => message("couche", "Couche WebGL des projets indisponible : " + e.message, true),
   });
