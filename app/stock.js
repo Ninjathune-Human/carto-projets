@@ -36,8 +36,9 @@ export function creerStock(support) {
   }
   async function ajouter(fiche) {
     const existante = (await support.tout()).find((f) => f.cle === fiche.cle && f.id !== fiche.id);
-    if (existante) await support.effacer(existante.id);
+    // Écrire d'abord : si l'écriture échoue, l'ancienne fiche reste en place.
     await support.ecrire(fiche);
+    if (existante) await support.effacer(existante.id);
     return { remplacee: existante || null };
   }
   async function supprimer(id) {

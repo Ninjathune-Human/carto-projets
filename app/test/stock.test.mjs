@@ -59,3 +59,14 @@ test("support_en_echec", async () => {
   const stock = creerStock({ tout: () => Promise.reject(erreur), ecrire: async () => {}, effacer: async () => {} });
   await assert.rejects(stock.lister(), (e) => e === erreur);
 });
+
+test("ajouter_echec_ecriture_conserve_l_ancienne", async () => {
+  const base = supportMemoire();
+  const stock = creerStock(base);
+  const ancienne = fiche("1", "Plan.dwg", "2026-01-01T00:00:00Z");
+  await stock.ajouter(ancienne);
+  const quota = new Error("QuotaExceededError");
+  const stockEnEchec = creerStock({ ...base, ecrire: () => Promise.reject(quota) });
+  await assert.rejects(stockEnEchec.ajouter(fiche("2", "PLAN.dwg", "2026-02-01T00:00:00Z")), (e) => e === quota);
+  assert.deepEqual(await stock.lister(), [ancienne]);
+});
