@@ -183,9 +183,3 @@ fn format_lignes() {
     assert_eq!(&o[..4], b"LIG0");
     assert_eq!(o.len(), 96);
 }
-
-#[test]
-#[ignore]
-fn generer_fixture() {
-    std::fs::write("../../essais/carte/test/deux_polylignes.lignes", ecrire_lignes(&deux_polylignes())).unwrap();
-}

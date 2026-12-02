@@ -38,8 +38,8 @@ jobs:
       - name: Tests Node
         run: >
           node --test
+          'app/test/*.test.mjs'
           'essais/banc/test/*.test.mjs'
-          'essais/carte/test/*.test.mjs'
           'essais/sources/test/*.test.mjs'
           'essais/commun/test/*.test.mjs'
           'essais/libredwg/test/*.test.mjs'
