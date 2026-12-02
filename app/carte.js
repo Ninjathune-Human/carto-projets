@@ -114,34 +114,35 @@ function renduContour(echelleMin) {
 export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
   const promesseContour = chargerContour(onMessage);
   onMessage("sdk", `Chargement du SDK ArcGIS ${VERSION_SDK}…`);
-  let arcgis;
+  // Chargement du SDK et de ses modules : un échec de l'un ou de l'autre donne la même alerte.
+  let modules;
   try {
-    arcgis = await chargerSdk();
+    const arcgis = await chargerSdk();
+    modules = await arcgis.import([
+      "@arcgis/core/Map.js",
+      "@arcgis/core/views/MapView.js",
+      "@arcgis/core/Basemap.js",
+      "@arcgis/core/Graphic.js",
+      "@arcgis/core/layers/GraphicsLayer.js",
+      "@arcgis/core/layers/FeatureLayer.js",
+      "@arcgis/core/geometry/Polygon.js",
+      "@arcgis/core/geometry/Polyline.js",
+      "@arcgis/core/geometry/Point.js",
+      "@arcgis/core/geometry/Extent.js",
+      "@arcgis/core/layers/WMTSLayer.js",
+      "@arcgis/core/layers/MapImageLayer.js",
+      "@arcgis/core/layers/Layer.js",
+      "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
+      "@arcgis/core/layers/support/TileInfo.js",
+    ]);
   } catch (e) {
-    onMessage("sdk", `SDK ArcGIS injoignable (${e.message}) : carte indisponible`, true);
+    onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
     throw e;
   }
-
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer,
     Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, Layer, BaseLayerViewGL2D, TileInfo,
-  ] = await arcgis.import([
-    "@arcgis/core/Map.js",
-    "@arcgis/core/views/MapView.js",
-    "@arcgis/core/Basemap.js",
-    "@arcgis/core/Graphic.js",
-    "@arcgis/core/layers/GraphicsLayer.js",
-    "@arcgis/core/layers/FeatureLayer.js",
-    "@arcgis/core/geometry/Polygon.js",
-    "@arcgis/core/geometry/Polyline.js",
-    "@arcgis/core/geometry/Point.js",
-    "@arcgis/core/geometry/Extent.js",
-    "@arcgis/core/layers/WMTSLayer.js",
-    "@arcgis/core/layers/MapImageLayer.js",
-    "@arcgis/core/layers/Layer.js",
-    "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
-    "@arcgis/core/layers/support/TileInfo.js",
-  ]);
+  ] = modules;
 
   const carte = new EsriMap();
   // Couches posées au-dessus de celles d'ajouterCouche, de bas en haut.
