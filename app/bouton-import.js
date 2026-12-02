@@ -17,6 +17,7 @@ export function boutonImport(wrap) {
   let P = null, cote = 'dehors', libre = 0, anim = null, dernierSurvol = 0, raf = 0, tPrec = 0;
 
   function mesurer() {
+    if (!btn.offsetWidth || !btn.offsetHeight) return;   // bouton masqué (panneau replié) : la forme reste, sans NaN
     W = btn.offsetWidth; H = btn.offsetHeight;
     svg.setAttribute('viewBox', `${-MARGE} ${-MARGE} ${W + 2 * MARGE} ${H + 2 * MARGE}`);
     const r = H / 2, L = W - H, per = 2 * L + 2 * Math.PI * r;
