@@ -8,7 +8,8 @@
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
-import { CALQUES, indexCalque, couchesDessinees, texteCalqueInjoignable } from "./calques.js";
+import { CALQUES, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
+import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -310,24 +311,39 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return groupe && carte.layers.includes(groupe);
   });
 
-  // Numéro affiché sur la carte (monuments, sites), dans le violet des servitudes patrimoniales.
-  const etiquetteNumero = champ => ({
+  // Texte affiché sur la carte (numéros des monuments et des sites, libellés des zones PT1 et PT2).
+  const etiquetteDe = ({ champ, couleur, echelleMax }) => ({
     labelExpressionInfo: { expression: `$feature.${champ}` },
     labelPlacement: "always-horizontal",
-    symbol: { type: "text", color: [112, 48, 160, 1], haloColor: [255, 255, 255, 1], haloSize: 1, font: { size: 9, weight: "bold" } },
+    ...(echelleMax ? { minScale: echelleMax } : {}),
+    symbol: { type: "text", color: couleur, haloColor: [255, 255, 255, 1], haloSize: 1, font: { size: 9, weight: "bold" } },
   });
+  const optionsEntites = { popupEnabled: false, legendEnabled: false, listMode: "hide" };
+  // couche -> réglage de son rendu une fois le rendu du service chargé (voir styles.js)
+  const ajustements = new WeakMap();
 
   // Couches d'une carte, de bas en haut. Un service dessiné par entités (son serveur ignore le filtre de
-  // couches de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service ;
-  // les autres donnent l'image du service entier.
+  // couches de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service
+  // sauf style réglé ; les autres donnent l'image du service entier, puis ses traits épaissis s'il en a.
   function creerServicesCalque(calque) {
     const credit = calque.attribution ? { copyright: calque.attribution } : {};
-    return calque.services.flatMap(service => service.entites
-      ? couchesDessinees(service).map(({ url, etiquette }) => new FeatureLayer({
-        url, ...credit, popupEnabled: false, legendEnabled: false, listMode: "hide",
-        ...(etiquette ? { outFields: [etiquette], labelsVisible: true, labelingInfo: [etiquetteNumero(etiquette)] } : {}),
-      }))
-      : [new MapImageLayer({ url: service.url, ...credit })]);
+    return calque.services.flatMap(service => {
+      if (service.entites) return couchesDessinees(service).map(({ url, etiquette, style }) => {
+        const couche = new FeatureLayer({
+          url, ...credit, ...optionsEntites,
+          ...(style?.rendu ? { renderer: style.rendu } : {}),
+          ...(etiquette ? { outFields: [etiquette.champ], labelsVisible: true, labelingInfo: [etiquetteDe(etiquette)] } : {}),
+        });
+        if (style?.paliers) ajustements.set(couche, rendu => traitsSelonEchelle(rendu, style.paliers, style.surfacique));
+        return couche;
+      });
+      const traits = couchesTraits(service).map(({ url, facteur }) => {
+        const couche = new FeatureLayer({ url, ...credit, ...optionsEntites });
+        ajustements.set(couche, rendu => epaissirTraits(rendu, facteur));
+        return couche;
+      });
+      return [new MapImageLayer({ url: service.url, ...credit }), ...traits];
+    });
   }
 
   // Retire le calque de la carte et l'oublie (abandonne le chargement de ses services s'il est en cours).
@@ -372,6 +388,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       return false;
     }
     if (essai !== jetonsCalques.get(id)) return false;
+    for (const s of services) {
+      const ajuster = ajustements.get(s);
+      if (ajuster && s.renderer) s.renderer = ajuster(s.renderer.clone());
+    }
     const groupe = new GroupLayer({ layers: services, opacity: calque.opacite, title: calque.nom, listMode: "hide" });
     pose.groupe = groupe;
     carte.add(groupe, indexCalque(id, idsAffiches()));
