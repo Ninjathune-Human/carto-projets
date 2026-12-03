@@ -199,23 +199,24 @@ body {
 .carte-ligne:active { background: color-mix(in oklab, transparent, var(--text) 12%); }
 .carte-ligne:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .carte-nom { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Éteint : contour et pastille grise ; allumé : rempli, comme le sélecteur de fond (contraste 3:1, §2.6). */
 .interrupteur {
   position: relative; flex: none;
   inline-size: 2.25rem; block-size: 1.375rem;
   border-radius: 999px;
-  background: var(--filet);
-  transition: background-color .15s;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color .15s, box-shadow .15s;
 }
 .interrupteur::after {
   content: ""; position: absolute; inset-block-start: 0.125rem; inset-inline-start: 0.125rem;
   inline-size: 1.125rem; block-size: 1.125rem;
   border-radius: 50%;
-  background: var(--fond);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .2);
-  transition: translate .15s;
+  background: var(--gris);
+  transition: translate .15s, background-color .15s;
 }
-.carte-ligne[aria-checked="true"] .interrupteur { background: var(--accent); }
-.carte-ligne[aria-checked="true"] .interrupteur::after { translate: 0.875rem 0; }
+.carte-ligne[aria-checked="true"] .interrupteur { background: var(--accent); box-shadow: none; }
+.carte-ligne[aria-checked="true"] .interrupteur::after { background: var(--on-accent); translate: 0.875rem 0; }
 
 /* ---------------------------------------------------------------- fiche du point touché */
 
