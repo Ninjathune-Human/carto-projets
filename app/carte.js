@@ -8,7 +8,7 @@
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
-import { CALQUES, indexCalque, ordonnerSousCouches, texteCalqueInjoignable } from "./calques.js";
+import { CALQUES, indexCalque, couchesDessinees, texteCalqueInjoignable } from "./calques.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -300,8 +300,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   });
 
   // ------------------------------------------------------------ calques
-  // id -> { services: MapImageLayer[], groupe: GroupLayer | null } ; groupe reste null tant que les
-  // services se chargent, puis c'est lui qui figure dans carte.layers.
+  // id -> { services: couches de la carte (MapImageLayer ou FeatureLayer), groupe: GroupLayer | null } ;
+  // groupe reste null tant que les couches se chargent, puis c'est lui qui figure dans carte.layers.
   const calquesPoses = new Map();
   const jetonsCalques = new Map(); // id -> numéro de la dernière demande
   const calqueDe = id => CALQUES.find(c => c.id === id);
@@ -310,12 +310,24 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return groupe && carte.layers.includes(groupe);
   });
 
+  // Numéro affiché sur la carte (monuments, sites), dans le violet des servitudes patrimoniales.
+  const etiquetteNumero = champ => ({
+    labelExpressionInfo: { expression: `$feature.${champ}` },
+    labelPlacement: "always-horizontal",
+    symbol: { type: "text", color: [112, 48, 160, 1], haloColor: [255, 255, 255, 1], haloSize: 1, font: { size: 9, weight: "bold" } },
+  });
+
+  // Couches d'une carte, de bas en haut. Un service dessiné par entités (son serveur ignore le filtre de
+  // couches de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service ;
+  // les autres donnent l'image du service entier.
   function creerServicesCalque(calque) {
-    return calque.services.map(service => {
-      const options = { url: service.url };
-      if (calque.attribution) options.copyright = calque.attribution;
-      return new MapImageLayer(options);
-    });
+    const credit = calque.attribution ? { copyright: calque.attribution } : {};
+    return calque.services.flatMap(service => service.entites
+      ? couchesDessinees(service).map(({ url, etiquette }) => new FeatureLayer({
+        url, ...credit, popupEnabled: false, legendEnabled: false, listMode: "hide",
+        ...(etiquette ? { outFields: [etiquette], labelsVisible: true, labelingInfo: [etiquetteNumero(etiquette)] } : {}),
+      }))
+      : [new MapImageLayer({ url: service.url, ...credit })]);
   }
 
   // Retire le calque de la carte et l'oublie (abandonne le chargement de ses services s'il est en cours).
@@ -354,13 +366,6 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     calquesPoses.set(id, pose);
     try {
       await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }))), DELAI_FOND_MS);
-      // Les services en cache sans couches dynamiques refusent `visible = false` (SDK 5.2) : on remplace
-      // les sous-couches par celles retenues, dans l'ordre du service. Seules les feuilles comptent : un
-      // groupe listé avec ses enfants ferait passer l'export en couches dynamiques, refusées par ces services.
-      services.forEach((s, i) => {
-        const couches = calque.services[i].couches;
-        if (couches) s.sublayers = ordonnerSousCouches(couches, s.allSublayers.toArray().filter(c => !c.sublayers?.length).map(c => c.id)).map(id => ({ id }));
-      });
     } catch {
       if (essai !== jetonsCalques.get(id)) { for (const s of services) s.cancelLoad(); return false; }
       calqueRefuse(calque);

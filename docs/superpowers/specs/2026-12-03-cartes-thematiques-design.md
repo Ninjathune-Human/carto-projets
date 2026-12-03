@@ -42,6 +42,8 @@ Reproduit en Node avec `@arcgis/core` 5.2.11, sur une description du service fid
 
 Le service AVAP_SPR (sans cache, couches dynamiques acceptées) n'est pas touché.
 
+**Constat après publication (3 décembre 2026, après-midi).** Le filtre envoyé par le SDK était juste, mais le serveur de la Métropole l'ignore : un export de PLU_Servitudes en PDF filtré sur les couches du gaz (`layers=show:26,27`) contient les étiquettes AC1, PT1, PT2, T1 et T5, comme l'export complet ; `layerDefs` est ignoré aussi et le service n'a pas de WMS. Le PLUm ignore le filtre de la même façon (étiquettes d'emplacements réservés et de mixité sociale dans un export limité au zonage). Toutes les cartes du service Servitudes montraient donc la même image. Correction retenue : ces cartes sont dessinées par le navigateur, une couche d'entités (`FeatureLayer`) par sous-couche, avec la symbologie publiée par le service (requêtes PBF paginées, au plus 161 objets par couche) ; les numéros des monuments et des sites sont étiquetés sur la carte. Le PLUm reste une image du service entier, comme avant.
+
 ## Approches
 
 Forme du menu (choix de l'utilisateur) :
@@ -117,7 +119,7 @@ Ordre du menu et des rubriques de la fiche :
 
 ### Correction de la fuite
 
-Après chargement des services d'une carte, pour chaque service qui a `couches`, l'appli remplace ses sous-couches par ces seules couches, triées dans l'ordre des sous-couches du service tel que le SDK les tient (`allSublayers`, du bas vers le haut). Un numéro absent du service est ignoré. Fonction pure `ordonnerSousCouches(ids, ordre)` dans `app/calques.js`, testée.
+Remplacée après publication (voir le constat sous « Cause de la fuite ») : un service marqué `entites` est dessiné par une couche d'entités par sous-couche de `couches`, la première listée en haut ; `etiquettes` donne le champ affiché sur la carte (`IDENT` pour les emprises des monuments, couche 0, et pour les sites, couche 22). Fonction pure `couchesDessinees(service)` dans `app/calques.js`, testée. Les autres services s'affichent en entier.
 
 ### Panneau
 
@@ -206,7 +208,7 @@ Découpage des modules au-delà de ce qui est nommé, noms internes, dessin exac
 4. Toucher un point dans le périmètre du Musée Masséna donne « Abords du monument historique n° 64, Musée Masséna (inscrit) » et sa contrainte.
 5. La vue Cartes liste onze cartes en trois groupes ; les interrupteurs, la mémoire et les messages fonctionnent comme les boutons actuels.
 6. La fiche suit l'ordre du menu ; une carte en échec donne « <nom> injoignable » sans bloquer les autres rubriques.
-7. Tests Node verts : description des cartes (identifiants uniques, groupe, ordre sur la carte complet, classement présent pour chaque carte lue), `ordonnerSousCouches`, chaque classement, la fiche (numéro, détail, contrainte regroupée), la lecture (un `identify` par carte, tolérance du PPR). Suites existantes vertes.
+7. Tests Node verts : description des cartes (identifiants uniques, groupe, ordre sur la carte complet, classement présent pour chaque carte lue), `ordonnerSousCouches`, chaque classement, la fiche (numéro, détail, contrainte regroupée), la lecture (un `identify` par carte, tolérance du PPR). Suites existantes vertes. (`ordonnerSousCouches` remplacée par `couchesDessinees`, voir Correction de la fuite.)
 
 ## Vérifications sur appareil
 
