@@ -117,7 +117,7 @@ function renduContour(echelleMin) {
  *   tous les services du calque ensemble sous DELAI_FOND_MS, masque leurs sous-couches à masquer et
  *   pose le calque, en groupe de couches, tout en bas des couches de la carte (sous les projets),
  *   Cadastre sous Patrimoine sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
- *   « calque-<id> » et rend true une fois sa vue créée. Un échec (délai, erreur du service ou de sa vue) retire le calque,
+ *   « calque-<id> » et rend true une fois créées la vue du groupe et celles de ses services. Un échec (délai, erreur du service ou de sa vue) retire le calque,
  *   donne le message « calque-<id> » en alerte et rend false, le fond restant intact. Éteindre le
  *   retire (et abandonne un chargement en cours), efface le message et rend true. Seule la dernière
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
@@ -369,15 +369,16 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     const groupe = new GroupLayer({ layers: services, opacity: calque.opacite, title: calque.nom, listMode: "hide" });
     pose.groupe = groupe;
     carte.add(groupe, indexCalque(id, idsAffiches()));
-    // Affiché seulement une fois la vue du groupe créée : une erreur de vue vaut échec (le gestionnaire
-    // de layerview-create-error a pu retirer le calque et donner le message avant ce rejet).
+    // Affiché seulement une fois créées la vue du groupe et celles de ses services (la vue du groupe
+    // n'attend pas celles de ses enfants) : une erreur de vue vaut échec (le gestionnaire de
+    // layerview-create-error a pu retirer le calque et donner le message avant ce rejet).
     try {
-      await sousDelai(() => vue.whenLayerView(groupe), DELAI_FOND_MS);
+      await sousDelai(() => Promise.all([groupe, ...services].map(c => vue.whenLayerView(c))), DELAI_FOND_MS);
     } catch {
       if (essai === jetonsCalques.get(id) && calquesPoses.get(id) === pose) calqueRefuse(calque);
       return false;
     }
-    if (essai !== jetonsCalques.get(id)) return false;
+    if (essai !== jetonsCalques.get(id) || calquesPoses.get(id) !== pose) return false;
     onMessage(cle, null);
     return true;
   }
