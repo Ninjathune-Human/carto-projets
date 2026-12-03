@@ -251,3 +251,16 @@ test("lire_point_sans_patrimoine", async () => {
   assert.ok(!("patrimoine" in r));
   assert.ok(f.appels.every((a) => !a.adresse.startsWith(SERV.url) && !a.adresse.startsWith(SPR.url)));
 });
+
+test("lire_point_patrimoine_seul_en_echec", async () => {
+  const f = async (adresse) => {
+    if (adresse.startsWith(URL_PLUM)) return ok(REPONSE_PLUM);
+    if (adresse.startsWith(URL_CADASTRE)) return ok(REPONSE_CADASTRE);
+    if (adresse.startsWith(SERV.url)) return ok({ error: { code: 500, message: "x" } });
+    return ok({ results: [] });
+  };
+  const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre", "patrimoine"], fetch: f });
+  assert.ok(r.plum.zones);
+  assert.ok(r.cadastre.parcelle);
+  assert.deepEqual(r.patrimoine, { erreur: true });
+});

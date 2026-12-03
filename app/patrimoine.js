@@ -65,7 +65,8 @@ function depuisSpr(r) {
   if (type === "" && texte(a.AVAP) === "AVAP") {
     return { type: "secteur-avap", nom: `secteur ${texte(a.LIBELLE)} ${texte(a.NOM)}`.trim() };
   }
-  return null;
+  // Valeur inconnue : elle ne disparaît pas, elle est classée « site patrimonial remarquable ».
+  return { type: "spr", nom: "" };
 }
 
 /**

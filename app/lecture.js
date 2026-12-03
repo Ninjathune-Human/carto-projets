@@ -1,6 +1,7 @@
-// Lecture d'un point de la carte : PLUm (identify) et parcelle cadastrale (query) de la Métropole,
-// en Lambert 93. Module pur, sans ArcGIS : construit les adresses, lit le JSON, lance les deux
-// requêtes en parallèle avec un fetch injecté. app/fiche.js affiche le résultat.
+// Lecture d'un point de la carte : PLUm (identify), parcelle cadastrale (query) et patrimoine
+// (identify sur les Servitudes du PLU et sur l'AVAP / SPR) de la Métropole, en Lambert 93. Module pur,
+// sans ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch
+// injecté. app/fiche.js affiche le résultat.
 
 import { CALQUES } from "./calques.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
@@ -8,9 +9,9 @@ import { texte, classerPatrimoine, COUCHES_SERVITUDES_LUES, COUCHES_SPR_LUES } f
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
-const [SERVICE_SERVITUDES, SERVICE_SPR] = CALQUES.find((c) => c.id === "patrimoine").services;
-const URL_SERVITUDES = SERVICE_SERVITUDES.url;
-const URL_SPR = SERVICE_SPR.url;
+const SERVICES_PATRIMOINE = CALQUES.find((c) => c.id === "patrimoine").services;
+const URL_SERVITUDES = SERVICES_PATRIMOINE.find((s) => s.url.includes("/PLU_Servitudes/")).url;
+const URL_SPR = SERVICES_PATRIMOINE.find((s) => s.url.includes("/AVAP_SPR/")).url;
 
 /** Sous-couches du PLUm interrogées : 0 à 83 (hors fond de plan), puis 95 et 96. */
 export const COUCHES_PLUM_LUES = [...Array(84).keys(), 95, 96];

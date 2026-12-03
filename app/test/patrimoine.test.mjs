@@ -51,6 +51,11 @@ test("classer_spr", () => {
   assert.deepEqual(classerPatrimoine([], [SPR, SECTEUR]),
     [{ type: "secteur-avap", nom: "secteur S1 PROMENADE ANGLAIS" }]);
   assert.deepEqual(classerPatrimoine([], [SPR]), [{ type: "spr", nom: "" }]);
+  // une ligne AVAP / SPR de TYPE inconnu ne disparaît pas : classée « spr »
+  const INCONNU = spr({ AVAP: "Null", TYPE: "ZZZ", LIBELLE: "Null", NOM: "Null" });
+  assert.deepEqual(classerPatrimoine([], [INCONNU]), [{ type: "spr", nom: "" }]);
+  assert.deepEqual(classerPatrimoine([], [INCONNU, SECTEUR]),
+    [{ type: "secteur-avap", nom: "secteur S1 PROMENADE ANGLAIS" }]);
   assert.deepEqual(classerPatrimoine([], [
     spr({ TYPE: "PSMV", NOM: "Plan de Sauvegarde et de Mise en Valeur du Vieux Nice (hors PLU)" }),
     spr({ TYPE: "PSS", NOM: "Périmètre de secteur sauvegardé - Quartier du port de Nice" }),
@@ -82,7 +87,7 @@ test("classer_ordre_doublons", () => {
 });
 
 test("classer_sans_attributs", () => {
-  assert.deepEqual(classerPatrimoine([{ layerId: 0 }, null], [{ layerId: 0 }]), [{ type: "mh", nom: "" }]);
+  assert.deepEqual(classerPatrimoine([{ layerId: 0 }, null], [{ layerId: 0 }]), [{ type: "mh", nom: "" }, { type: "spr", nom: "" }]);
   assert.deepEqual(classerPatrimoine(undefined, undefined), []);
 });
 

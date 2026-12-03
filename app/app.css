@@ -191,6 +191,7 @@ body {
 .fiche-code { font-weight: 600; margin-inline-end: 0.5rem; }
 .fiche-protection-type { font-weight: 600; }
 .fiche-contrainte { color: var(--encre); }
+.fiche-contrainte + .fiche-protection { margin-block-start: 0.5rem; }
 .fiche-ligne.fiche-mention { margin-block-start: 0.375rem; color: var(--gris); font-size: 0.75rem; }
 .fiche-lien { position: relative; margin-inline-start: 0.5rem; color: var(--encre); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
 .fiche-lien::before { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (1lh - 44px) / 2); }

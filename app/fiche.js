@@ -1,6 +1,7 @@
 // Fiche du point touché : rendu, dans le panneau latéral, de ce qui a été lu en un point de la carte
-// (zone et prescriptions du PLUm, parcelle du cadastre). Sans ArcGIS. Les éléments sont créés par le
-// document du conteneur (ownerDocument), ce qui permet de tester en Node avec un DOM factice.
+// (zone et prescriptions du PLUm, parcelle du cadastre, protections patrimoniales). Sans ArcGIS. Les
+// éléments sont créés par le document du conteneur (ownerDocument), ce qui permet de tester en Node
+// avec un DOM factice.
 
 import { CONTRAINTES } from "./patrimoine.js";
 
