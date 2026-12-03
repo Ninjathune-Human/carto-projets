@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CONTRAINTES_SERVITUDES, classerElectricite, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+} from "../servitudes.js";
+import { CONTRAINTES } from "../patrimoine.js";
+
+const r = (layerId, attributes) => ({ layerId, layerName: "x", attributes });
+const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
+
+test("contraintes_servitudes", () => {
+  assert.deepEqual(Object.keys(CONTRAINTES_SERVITUDES), ["ligne-aerienne", "ligne-souterraine", "ligne",
+    "corridor-electrique", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4", "foret",
+    "captage-rapproche", "captage-eloigne", "captage", "cote-ppr"]);
+  for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
+  assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
+    libelle: "Protection radioélectrique contre les obstacles (PT2)",
+    contrainte: "Hauteur des constructions et obstacles limitée dans la zone ; ouvrages métalliques et plans d'eau réglementés.",
+  });
+  assert.equal(CONTRAINTES_SERVITUDES["ligne-souterraine"].contrainte, CONTRAINTES_SERVITUDES["ligne-aerienne"].contrainte);
+  assert.equal(CONTRAINTES_SERVITUDES["cote-ppr"].libelle, "Cote de référence");
+  for (const { libelle, contrainte } of Object.values(CONTRAINTES_SERVITUDES)) {
+    assert.ok(libelle && contrainte && !/[\u2014\u2013]/.test(libelle + contrainte));
+  }
+});
+
+test("classer_electricite", () => {
+  assert.deepEqual(classerElectricite([
+    r(29, { BUFFERDIST: "50" }),
+    r(31, { LIBELLE: "PT2  Arrête du 18 Mars 1994", ETEND_SER: "zone secondaire de dégagement ", HAUTEUR: "H= 24m" }),
+    r(30, { LIBELLE: "PT1 Mont Alban arrêté du 23 Mars 1967", ETEND_SER: "Zone de garde et de protection" }),
+    r(31, { LIBELLE: "PT2 Antibes décret du 08 octobre 2008", ETEND_SER: "Zone primaire  de protection R=200m", HAUTEUR: " " }),
+  ]), [
+    el("corridor-electrique", "", ""),
+    el("pt1", "", "Mont Alban arrêté du 23 Mars 1967", "Zone de garde et de protection"),
+    el("pt2", "", "Arrête du 18 Mars 1994", "zone secondaire de dégagement, H= 24m"),
+    el("pt2", "", "Antibes décret du 08 octobre 2008", "Zone primaire de protection R=200m"),
+  ]);
+  // une ligne touchée retire le corridor
+  assert.deepEqual(classerElectricite([r(29, {}), r(28, { TYPE_: "Aérienne" }), r(28, { TYPE_: "Souterraine" }), r(28, { TYPE_: "Null" })]),
+    [el("ligne-aerienne", "", ""), el("ligne-souterraine", "", ""), el("ligne", "", "")]);
+});
+
+test("classer_gaz_aerien_forets", () => {
+  assert.deepEqual(classerGaz([r(27, { IDENT: "zone où tout projet..." }), r(26, { LIBELLE: "I3" }), r(30, {})]),
+    [el("canalisation-gaz", "", ""), el("zone-gaz", "", "")]);
+  assert.deepEqual(classerAerien([r(32, { LIBELLE: "T4" }), r(34, { LIBELLE: "Relations Aériennes T5" }), r(33, {})]),
+    [el("t5", "", ""), el("t4", "", "")]);
+  assert.deepEqual(classerForets([r(20, { NOM: "Mont Boron" }), r(20, { NOM: "Null" })]),
+    [el("foret", "", "Mont Boron"), el("foret", "", "")]);
+});
+
+test("classer_captages", () => {
+  assert.deepEqual(classerCaptages([
+    r(23, { NOM: "Captage des Sagnes", TYPE_: "Périmètre de Protection Eloigné" }),
+    r(23, { NOM: "Captage des Prairies", TYPE_: "Périmètre de Protection Rapproché" }),
+    r(23, { NOM: "Captage X", TYPE_: "Null" }),
+  ]), [
+    el("captage-rapproche", "", "Captage des Prairies"),
+    el("captage-eloigne", "", "Captage des Sagnes"),
+    el("captage", "", "Captage X"),
+  ]);
+});
+
+test("classer_ppr", () => {
+  assert.deepEqual(classerPpr([
+    r(25, { COTE_PPR: "20.38" }), r(25, { COTE_PPR: "19.32" }), r(25, { COTE_PPR: "19.32" }),
+    r(25, { COTE_PPR: "Null" }), r(25, { COTE_PPR: "abc" }), r(25, { COTE_PPR: "9.5" }), r(24, { COTE_PPR: "1.00" }),
+  ]), [
+    el("cote-ppr", "", "9,50 m NGF"), el("cote-ppr", "", "19,32 m NGF"), el("cote-ppr", "", "20,38 m NGF"),
+  ]);
+  assert.deepEqual(classerPpr(undefined), []);
+});
+
+test("resultats_absents_ou_sans_attributs", () => {
+  for (const f of [classerElectricite, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr]) {
+    assert.deepEqual(f(undefined), []);
+    assert.doesNotThrow(() => f([null, { layerId: 28 }, { layerId: 23 }, { layerId: 25 }]));
+  }
+});
