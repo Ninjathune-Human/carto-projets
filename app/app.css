@@ -110,6 +110,13 @@ body {
 .segments > label:active { scale: .97; }
 .segments > input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+/* ---------------------------------------------------------------- boutons de calque */
+
+.calques { display: flex; gap: 8px; }
+.calques > .btn { flex: 1 1 0; min-inline-size: 0; }
+/* Allumé : rempli ; éteint : le contour du bouton secondaire, comme le sélecteur de fond. */
+.calques > .btn[aria-pressed="true"] { --btn-bg: var(--accent); --btn-fg: var(--on-accent); box-shadow: none; }
+
 /* ---------------------------------------------------------------- bouton d'import, pleine largeur */
 
 .corps > .btn-import { display: flex; }
@@ -133,7 +140,7 @@ body {
   margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
   list-style: none;
   display: flex; flex-direction: column; gap: 0.5rem;
-  flex: 0 1 auto; min-block-size: 0;
+  flex: 0 4 auto; min-block-size: 0;   /* cède quatre fois plus que la fiche : une longue liste ne l'écrase pas */
   overflow-y: auto; overscroll-behavior: contain;
 }
 .projets:empty { display: none; }
@@ -163,6 +170,31 @@ body {
 .projet-ligne[aria-disabled="true"] > * { opacity: .45; }
 .projet > .btn { flex: none; }
 .projet-vide { padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
+
+/* ---------------------------------------------------------------- fiche du point touché */
+
+.corps > .fiche {
+  margin: -4px; padding: 4px;   /* place pour l'anneau de focus et la zone de clic dans la zone qui défile */
+  flex: 0 1 auto; min-block-size: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  font-size: 0.8125rem; font-variant-numeric: tabular-nums;
+}
+.fiche-entete { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.fiche-titre { margin: 0; padding: 0 var(--pad-texte); font-size: 0.9375rem; font-weight: 600; }
+.fiche-entete > .btn { flex: none; }
+.fiche-rubrique { margin-block-start: 0.5rem; }
+.fiche-rubrique-titre { margin: 0 0 0.125rem; padding: 0 var(--pad-texte); font-size: 0.8125rem; font-weight: 400; color: var(--gris); }
+.fiche-ligne, .fiche-lecture { margin: 0; padding: 0 var(--pad-texte); color: var(--encre); overflow-wrap: anywhere; }
+.fiche-ligne + .fiche-ligne { margin-block-start: 0.25rem; }
+.fiche-lecture, .fiche-vide { color: var(--gris); }
+.fiche-lecture { margin-block-start: 0.5rem; }
+.fiche-code { font-weight: 600; margin-inline-end: 0.5rem; }
+.fiche-lien { position: relative; margin-inline-start: 0.5rem; color: var(--encre); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+.fiche-lien::before { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (1lh - 44px) / 2); }
+.fiche-lien:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) {
+  .fiche-lien:hover { text-decoration-thickness: 2px; }
+}
 
 /* ---------------------------------------------------------------- choix du dessin maître */
 
