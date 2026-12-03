@@ -5,8 +5,8 @@
 import { CALQUES } from "./calques.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 
-const URL_PLUM = CALQUES.find((c) => c.id === "plum").url;
-const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").url;
+const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
+const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 
 /** Sous-couches du PLUm interrogées : 0 à 83 (hors fond de plan), puis 95 et 96. */
 export const COUCHES_PLUM_LUES = [...Array(84).keys(), 95, 96];

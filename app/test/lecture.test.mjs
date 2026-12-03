@@ -5,8 +5,8 @@ import {
 } from "../lecture.js";
 import { CALQUES } from "../calques.js";
 
-const URL_PLUM = CALQUES.find((c) => c.id === "plum").url;
-const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").url;
+const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
+const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 const POINT = [1043452, 6298612];
 
 const ZONE = { layerId: 25, layerName: "Zonage réglementaire", attributes: { LIBELLE: "UBa ", LIBELONG: "Zone urbaine", URLFIC: "https://exemple.fr/UBa.pdf" } };
