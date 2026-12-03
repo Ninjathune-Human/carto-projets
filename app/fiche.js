@@ -2,6 +2,8 @@
 // (zone et prescriptions du PLUm, parcelle du cadastre). Sans ArcGIS. Les éléments sont créés par le
 // document du conteneur (ownerDocument), ce qui permet de tester en Node avec un DOM factice.
 
+import { CONTRAINTES } from "./patrimoine.js";
+
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
 
@@ -97,6 +99,23 @@ export function creerFiche(conteneur, { fermer }) {
     return rubrique("Parcelle", ligne(reference), ...(contenance ? [ligne(contenance)] : []));
   }
 
+  // Une protection : sa ligne (libellé puis nom éventuel) suivie de sa contrainte. Type inconnu : ignoré.
+  function lignesProtection({ type, nom }) {
+    const texte = CONTRAINTES[type];
+    if (!texte) return [];
+    const l = noeud("p", "fiche-ligne fiche-protection");
+    l.append(noeud("span", "fiche-protection-type", texte.libelle));
+    if (nom) l.append(noeud("span", "fiche-protection-nom", ` ${nom}`));
+    return [l, noeud("p", "fiche-ligne fiche-contrainte", texte.contrainte)];
+  }
+
+  function rubriquePatrimoine(patrimoine) {
+    if (patrimoine.erreur) return erreurSeule("Patrimoine injoignable");
+    const lignes = patrimoine.protections.flatMap(lignesProtection);
+    if (!lignes.length) lignes.push(vide("Aucune protection patrimoniale"));
+    return rubrique("Patrimoine", ...lignes, noeud("p", "fiche-ligne fiche-mention", "Indicatif, à confirmer auprès de l'UDAP 06"));
+  }
+
   function montrer(...contenu) {
     conteneur.replaceChildren(entete(), ...contenu);
     conteneur.hidden = false;
@@ -110,6 +129,7 @@ export function creerFiche(conteneur, { fermer }) {
       const blocs = [];
       if (resultat.plum) blocs.push(...rubriquesPlum(resultat.plum));
       if (resultat.cadastre) blocs.push(rubriqueParcelle(resultat.cadastre));
+      if (resultat.patrimoine) blocs.push(rubriquePatrimoine(resultat.patrimoine));
       montrer(...blocs);
     },
     vider() {
