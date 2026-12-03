@@ -11,7 +11,7 @@ export const CONTRAINTES = {
   "mh-classe": { libelle: "Monument historique classé", contrainte: "Travaux soumis à autorisation du préfet de région." },
   "mh-inscrit": { libelle: "Monument historique inscrit", contrainte: "Toute modification déclarée au préfet de région quatre mois avant." },
   "mh": { libelle: "Monument historique", contrainte: "Travaux soumis à autorisation ou déclaration auprès du préfet de région." },
-  "abords": { libelle: "Abords d'un monument historique", contrainte: "Accord de l'ABF en cas de covisibilité (rayon de 500 m)." },
+  "abords": { libelle: "Abords du monument historique", contrainte: "Accord de l'ABF en cas de covisibilité (rayon de 500 m)." },
   "site-classe": { libelle: "Site classé", contrainte: "Autorisation spéciale, jamais tacite." },
   "site-inscrit": { libelle: "Site inscrit", contrainte: "Déclaration quatre mois avant les travaux, avis simple de l'ABF (accord pour une démolition)." },
   "site": { libelle: "Site protégé", contrainte: "Travaux soumis à déclaration ou autorisation, avis de l'ABF." },
@@ -23,10 +23,10 @@ export const CONTRAINTES = {
 
 const ORDRE = Object.keys(CONTRAINTES);
 
-/** Chaîne nettoyée ; "Null" (valeur nulle d'identify) et toute non-chaîne valent "". */
+/** Chaîne nettoyée (espaces multiples réduits à un) ; "Null" (valeur nulle d'identify) et toute non-chaîne valent "". */
 export function texte(valeur) {
   if (typeof valeur !== "string") return "";
-  const t = valeur.trim();
+  const t = valeur.trim().replace(/\s+/g, " ");
   return t === "Null" ? "" : t;
 }
 
@@ -94,4 +94,62 @@ export function classerPatrimoine(resultatsServitudes, resultatsSpr) {
     .map((p, i) => [p, i])
     .sort((a, b) => ORDRE.indexOf(a[0].type) - ORDRE.indexOf(b[0].type) || a[1] - b[1])
     .map(([p]) => p);
+}
+
+/**
+ * Éléments rangés : retire les valeurs fausses et les doublons (même type, numéro et nom),
+ * puis trie selon l'index du type dans `ordre` (tri stable : à type égal, ordre d'arrivée).
+ */
+export function rangerElements(elements, ordre) {
+  const vus = new Set();
+  const uniques = [];
+  for (const e of elements || []) {
+    if (!e) continue;
+    const cle = `${e.type}\u0000${e.numero}\u0000${e.nom}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    uniques.push(e);
+  }
+  return uniques
+    .map((e, i) => [e, i])
+    .sort((a, b) => ordre.indexOf(a[0].type) - ordre.indexOf(b[0].type) || a[1] - b[1])
+    .map(([e]) => e);
+}
+
+// Élément numéroté { type, numero, nom, detail } à partir d'une protection et du résultat d'identify.
+function element(p, r) {
+  const a = (r && r.attributes) || {};
+  return { type: p.type, numero: texte(a.IDENT), nom: p.nom, detail: "" };
+}
+
+/** Éléments de la carte Monuments historiques : monuments (couche 0) et abords (couche 21). */
+export function classerMonuments(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r || (r.layerId !== 0 && r.layerId !== 21)) continue;
+    elements.push(element(depuisServitudes(r), r));
+  }
+  return rangerElements(elements, ORDRE);
+}
+
+/** Éléments de la carte Sites classés et inscrits (couche 22 seulement). */
+export function classerSites(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r || r.layerId !== 22) continue;
+    elements.push(element(depuisServitudes(r), r));
+  }
+  return rangerElements(elements, ORDRE);
+}
+
+/** Éléments de la carte AVAP / SPR, sans numéro ; `spr` est retiré en présence d'un secteur d'AVAP. */
+export function classerSpr(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r) continue;
+    const p = depuisSpr(r);
+    if (p) elements.push({ type: p.type, numero: "", nom: p.nom, detail: "" });
+  }
+  const avecSecteur = elements.some((e) => e.type === "secteur-avap");
+  return rangerElements(avecSecteur ? elements.filter((e) => e.type !== "spr") : elements, ORDRE);
 }
