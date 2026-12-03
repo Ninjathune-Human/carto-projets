@@ -198,6 +198,8 @@ body {
 }
 .carte-ligne:active { background: color-mix(in oklab, transparent, var(--text) 12%); }
 .carte-ligne:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.carte-texte { display: flex; flex-direction: column; min-inline-size: 0; }
+.carte-couverture { font-size: 0.75rem; color: var(--gris); }
 .carte-nom { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Éteint : contour et pastille grise ; allumé : rempli, comme le sélecteur de fond (contraste 3:1, §2.6). */
 .interrupteur {

@@ -117,7 +117,16 @@ export function creerListeCartes(conteneur, { groupes, allumees, basculer }) {
       const interrupteur = doc.createElement("span");
       interrupteur.className = "interrupteur";
       interrupteur.setAttribute("aria-hidden", "true");
-      bouton.append(nom, interrupteur);
+      const texte = doc.createElement("span");
+      texte.className = "carte-texte";
+      texte.append(nom);
+      if (c.couverture) {
+        const couverture = doc.createElement("span");
+        couverture.className = "carte-couverture";
+        couverture.textContent = c.couverture;
+        texte.append(couverture);
+      }
+      bouton.append(texte, interrupteur);
       bouton.addEventListener("click", () => basculer(c.id, bouton.getAttribute("aria-checked") !== "true"));
       boutons[c.id] = bouton;
       section.append(bouton);

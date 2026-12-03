@@ -202,11 +202,26 @@ test("fiche_element_nom_sans_numero", () => {
 
 test("fiche_detail", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ electricite: { elements: [
+  creerFiche(c, { fermer() {} }).afficher({ radio: { elements: [
     el("pt2", "", "Antibes décret du 08 octobre 2008", "Zone primaire de protection R=200m, H= 24m"),
   ] } });
   assert.equal(lignesClasse(c, "fiche-detail")[0].textContent, "Zone primaire de protection R=200m, H= 24m");
-  assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Indicatif, à confirmer auprès du gestionnaire de la servitude");
+  assert.equal(lignesClasse(c, "fiche-mention").at(-1).textContent, "Indicatif, à confirmer auprès du gestionnaire de la servitude");
+});
+
+test("fiche_couverture", () => {
+  const ligne = (c) => lignesClasse(c, "fiche-ligne").map((e) => e.textContent);
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ gaz: { elements: [] } });
+  assert.deepEqual(ligne(c), ["Aucune servitude de gaz", "Donnée disponible à Nice seulement.", "Indicatif, à confirmer auprès du gestionnaire de la servitude"]);
+  assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Donnée disponible à Nice seulement.");
+  const m = conteneurFactice();
+  creerFiche(m, { fermer() {} }).afficher({ monuments: { elements: [] } });
+  assert.ok(!texteTotal(m).includes("Nice seulement"), texteTotal(m));
+  const e = conteneurFactice();
+  creerFiche(e, { fermer() {} }).afficher({ gaz: { erreur: true } });
+  assert.ok(texteTotal(e).includes("Gaz injoignable"));
+  assert.ok(!texteTotal(e).includes("Nice seulement"));
 });
 
 test("fiche_carte_vide", () => {
