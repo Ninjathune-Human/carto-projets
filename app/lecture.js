@@ -1,20 +1,14 @@
-// Lecture d'un point de la carte : PLUm (identify), parcelle cadastrale (query) et patrimoine
-// (identify sur les Servitudes du PLU et sur l'AVAP / SPR) de la Métropole, en Lambert 93. Module pur,
-// sans ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch
-// injecté. app/fiche.js affiche le résultat.
+// Lecture d'un point de la carte : PLUm (identify), parcelle cadastrale (query) et cartes thématiques
+// classées (patrimoine, servitudes : identify sur leurs sous-couches, résultats classés par la carte) de
+// la Métropole, en Lambert 93. Module pur, sans ArcGIS : construit les adresses, lit le JSON, lance les
+// requêtes en parallèle avec un fetch injecté. app/fiche.js affiche le résultat.
 
-import { CALQUES } from "./calques.js";
+import { CALQUES, COUCHES_PLUM } from "./calques.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
-import { texte, classerPatrimoine, COUCHES_SERVITUDES_LUES, COUCHES_SPR_LUES } from "./patrimoine.js";
+import { texte } from "./patrimoine.js";
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
-const SERVICES_PATRIMOINE = CALQUES.find((c) => c.id === "patrimoine").services;
-const URL_SERVITUDES = SERVICES_PATRIMOINE.find((s) => s.url.includes("/PLU_Servitudes/")).url;
-const URL_SPR = SERVICES_PATRIMOINE.find((s) => s.url.includes("/AVAP_SPR/")).url;
-
-/** Sous-couches du PLUm interrogées : 0 à 83 (hors fond de plan), puis 95 et 96. */
-export const COUCHES_PLUM_LUES = [...Array(84).keys(), 95, 96];
 
 const COUCHE_ZONAGE = 25;
 const COUCHE_PARCELLES = 8;
@@ -23,13 +17,13 @@ const WKID = 2154;
 const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
 
 /** Adresse d'un identify sur les sous-couches `couches` du service `url`, au point [x, y] (Lambert 93). */
-export function requeteIdentify(url, [x, y], couches) {
+export function requeteIdentify(url, [x, y], couches, tolerance = 3) {
   const p = new URLSearchParams({
     geometry: `${x},${y}`,
     geometryType: "esriGeometryPoint",
     sr: String(WKID),
     layers: "all:" + couches.join(","),
-    tolerance: "3",
+    tolerance: String(tolerance),
     mapExtent: `${x - DEMI_COTE_M},${y - DEMI_COTE_M},${x + DEMI_COTE_M},${y + DEMI_COTE_M}`,
     imageDisplay: "400,400,96",
     returnGeometry: "false",
@@ -40,7 +34,7 @@ export function requeteIdentify(url, [x, y], couches) {
 
 /** Adresse de l'identify du PLUm au point [x, y] (Lambert 93). */
 export function requeteIdentifyPlum(url, point) {
-  return requeteIdentify(url, point, COUCHES_PLUM_LUES);
+  return requeteIdentify(url, point, COUCHES_PLUM);
 }
 
 /** Adresse de la requête de parcelle (couche 8 du cadastre) au point [x, y] (Lambert 93). */
@@ -139,8 +133,8 @@ async function lireService(fetchFn, adresse, analyser, delai, externe) {
 /**
  * Lit le point [x, y] pour les calques allumés (identifiants de CALQUES), en parallèle.
  * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions } et/ou
- * cadastre { parcelle } et/ou patrimoine { protections: [{ type, nom }] }, ou { erreur: true }
- * pour un service en échec (pour le patrimoine, l'échec de l'un des deux services suffit).
+ * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz...), { elements: [{ type, numero,
+ * nom, detail }] }, ou { erreur: true } pour un service en échec. Les identifiants sans lecture sont ignorés.
  * `signal` interrompu : le signal reçu par fetch l'est aussi, et la promesse se résout.
  */
 export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai = DELAI_FOND_MS }) {
@@ -154,20 +148,17 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     taches.push(lireService(fetchFn, requeteParcelle(URL_CADASTRE, point), (j) => ({ parcelle: lireParcelle(j) }), delai, signal)
       .then((r) => { resultat.cadastre = r; }));
   }
-  if (calques.includes("patrimoine")) {
-    const lireResults = (j) => {
-      if (!j || j.error) throw new Error("réponse en erreur");
-      if (!Array.isArray(j.results)) throw new Error("réponse sans results");
-      return j.results;
-    };
-    taches.push(Promise.all([
-      lireService(fetchFn, requeteIdentify(URL_SERVITUDES, point, COUCHES_SERVITUDES_LUES), lireResults, delai, signal),
-      lireService(fetchFn, requeteIdentify(URL_SPR, point, COUCHES_SPR_LUES), lireResults, delai, signal),
-    ]).then(([servitudes, spr]) => {
-      resultat.patrimoine = Array.isArray(servitudes) && Array.isArray(spr)
-        ? { protections: classerPatrimoine(servitudes, spr) }
-        : { erreur: true };
-    }));
+  const lireResults = (j) => {
+    if (!j || j.error) throw new Error("réponse en erreur");
+    if (!Array.isArray(j.results)) throw new Error("réponse sans results");
+    return j.results;
+  };
+  for (const c of CALQUES) {
+    if (!c.classer || !calques.includes(c.id)) continue;
+    const { url, couches } = c.services[0];
+    taches.push(lireService(fetchFn, requeteIdentify(url, point, couches, c.tolerance ?? 3),
+      (j) => ({ elements: c.classer(lireResults(j)) }), delai, signal)
+      .then((r) => { resultat[c.id] = r; }));
   }
   await Promise.all(taches);
   return resultat;

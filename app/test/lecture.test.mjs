@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  COUCHES_PLUM_LUES, requeteIdentify, requeteIdentifyPlum, requeteParcelle, lirePlum, lireParcelle, lirePoint,
+  requeteIdentify, requeteIdentifyPlum, requeteParcelle, lirePlum, lireParcelle, lirePoint,
 } from "../lecture.js";
-import { CALQUES } from "../calques.js";
+import { CALQUES, COUCHES_PLUM } from "../calques.js";
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
-const [SERV, SPR] = CALQUES.find((c) => c.id === "patrimoine").services;
 const POINT = [1043452, 6298612];
 
 const ZONE = { layerId: 25, layerName: "Zonage réglementaire", attributes: { LIBELLE: "UBa ", LIBELONG: "Zone urbaine", URLFIC: "https://exemple.fr/UBa.pdf" } };
@@ -30,9 +29,9 @@ function fetchFactice(reponses) {
 }
 
 test("couches_lues", () => {
-  assert.equal(COUCHES_PLUM_LUES.length, 86);
-  assert.deepEqual(COUCHES_PLUM_LUES.slice(0, 3), [0, 1, 2]);
-  assert.deepEqual(COUCHES_PLUM_LUES.slice(-3), [83, 95, 96]);
+  assert.equal(COUCHES_PLUM.length, 86);
+  assert.deepEqual(COUCHES_PLUM.slice(0, 3), [0, 1, 2]);
+  assert.deepEqual(COUCHES_PLUM.slice(-3), [83, 95, 96]);
 });
 
 test("requete_identify", () => {
@@ -180,87 +179,72 @@ test("lire_point_deja_abandonne", async () => {
   assert.deepEqual(r, { cadastre: { erreur: true } });
 });
 
-// fetch factice du patrimoine : répond selon le service interrogé.
-function fetchPatrimoine(servitudes, spr) {
+const SERV = CALQUES.find((c) => c.id === "monuments").services[0].url;
+const URL_SPR = CALQUES.find((c) => c.id === "spr").services[0].url;
+const couchesDe = (adresse) => new URL(adresse).searchParams.get("layers");
+
+// fetch factice des cartes lues : répond selon le service et les couches interrogés.
+function fetchCartes(reponses) {
   const appels = [];
   const f = async (adresse) => {
     appels.push(adresse);
-    const r = adresse.startsWith(SERV.url) ? servitudes : spr;
+    const r = reponses[`${adresse.startsWith(URL_SPR) ? "spr" : "serv"} ${couchesDe(adresse)}`] ?? ok({ results: [] });
     return typeof r === "function" ? r() : r;
   };
   f.appels = appels;
   return f;
 }
 
-const REPONSE_SERV = { results: [
-  { layerId: 0, layerName: "Monuments", attributes: { LIBELLE_: "La Cathédrale de Nice", TYPE_: "C" } },
-] };
-const REPONSE_SPR = { results: [
-  { layerId: 0, layerName: "AVAP_SPR", attributes: { AVAP: "AVAP", TYPE: " ", LIBELLE: "S1", NOM: "PROMENADE ANGLAIS" } },
-] };
-
-test("requete_identify_patrimoine", () => {
+test("requete_identify_tolerance", () => {
   const plum = new URL(requeteIdentifyPlum(URL_PLUM, POINT)).searchParams;
-  const s = new URL(requeteIdentify(SERV.url, POINT, [0, 21, 22]));
-  const a = new URL(requeteIdentify(SPR.url, POINT, [0]));
-  assert.ok(s.pathname.endsWith("/identify"));
-  assert.equal(s.searchParams.get("layers"), "all:0,21,22");
-  assert.equal(a.searchParams.get("layers"), "all:0");
-  for (const u of [s, a]) {
-    for (const cle of ["mapExtent", "geometry", "tolerance", "sr", "imageDisplay", "returnGeometry", "f"]) {
-      assert.equal(u.searchParams.get(cle), plum.get(cle), cle);
-    }
+  const s = new URL(requeteIdentify(SERV, POINT, [0, 21]));
+  assert.equal(s.searchParams.get("layers"), "all:0,21");
+  for (const cle of ["mapExtent", "geometry", "tolerance", "sr", "imageDisplay", "returnGeometry", "f"]) {
+    assert.equal(s.searchParams.get(cle), plum.get(cle), cle);
   }
+  assert.equal(new URL(requeteIdentify(SERV, POINT, [25], 95)).searchParams.get("tolerance"), "95");
 });
 
-test("lire_point_patrimoine", async () => {
-  const f = fetchPatrimoine(ok(REPONSE_SERV), ok(REPONSE_SPR));
-  const r = await lirePoint({ point: POINT, calques: ["patrimoine"], fetch: f });
-  assert.deepEqual(r, { patrimoine: { protections: [
-    { type: "mh-classe", nom: "La Cathédrale de Nice" },
-    { type: "secteur-avap", nom: "secteur S1 PROMENADE ANGLAIS" },
-  ] } });
+test("lire_point_monuments", async () => {
+  const f = fetchCartes({ "serv all:0,21": ok({ results: [
+    { layerId: 21, layerName: "x", attributes: { IDENT: "64", LIBELLE: "Musée Masséna", TYPE_: "I" } },
+  ] }) });
+  const r = await lirePoint({ point: POINT, calques: ["monuments"], fetch: f });
+  assert.deepEqual(r, { monuments: { elements: [{ type: "abords", numero: "64", nom: "Musée Masséna (inscrit)", detail: "" }] } });
+  assert.deepEqual(f.appels.map(couchesDe), ["all:0,21"]);
+});
+
+test("lire_point_meme_service", async () => {
+  const f = fetchCartes({
+    "serv all:0,21": ok({ results: [{ layerId: 0, layerName: "x", attributes: { IDENT: "3", LIBELLE_: "Cathédrale", TYPE_: "C" } }] }),
+    "serv all:28,29,30,31": ok({ results: [{ layerId: 29, layerName: "x", attributes: { BUFFERDIST: "50" } }] }),
+  });
+  const r = await lirePoint({ point: POINT, calques: ["monuments", "electricite"], fetch: f });
+  assert.deepEqual(r.monuments.elements.map((e) => e.type), ["mh-classe"]);
+  assert.deepEqual(r.electricite.elements.map((e) => e.type), ["corridor-electrique"]);
   assert.equal(f.appels.length, 2);
-  assert.ok(f.appels.some((a) => a.startsWith(SERV.url)) && f.appels.some((a) => a.startsWith(SPR.url)));
 });
 
-test("lire_point_patrimoine_vide", async () => {
-  const f = fetchPatrimoine(ok({ results: [] }), ok({ results: [] }));
-  const r = await lirePoint({ point: POINT, calques: ["patrimoine"], fetch: f });
-  assert.deepEqual(r, { patrimoine: { protections: [] } });
+test("lire_point_ppr_tolerance", async () => {
+  const f = fetchCartes({});
+  await lirePoint({ point: POINT, calques: ["ppr-paillon", "gaz"], fetch: f });
+  const tol = Object.fromEntries(f.appels.map((a) => [couchesDe(a), new URL(a).searchParams.get("tolerance")]));
+  assert.deepEqual(tol, { "all:25": "95", "all:26,27": "3" });
 });
 
-test("lire_point_patrimoine_partiel", async () => {
-  const erreur = { patrimoine: { erreur: true } };
-  const cas = [
-    [ok({ error: { code: 500, message: "x" } }), ok(REPONSE_SPR)],
-    [ok(REPONSE_SERV), ok({ error: { code: 500, message: "x" } })],
-    [ok(REPONSE_SERV), ok({})],
-    [() => { throw new TypeError("réseau"); }, ok(REPONSE_SPR)],
-    [ok(REPONSE_SERV), { ok: false, status: 503, json: async () => ({}) }],
-  ];
-  for (const [serv, spr] of cas) {
-    const r = await lirePoint({ point: POINT, calques: ["patrimoine"], fetch: fetchPatrimoine(serv, spr) });
-    assert.deepEqual(r, erreur);
+test("lire_point_une_carte_en_echec", async () => {
+  const cas = [ok({ error: { code: 500, message: "x" } }), ok({}), () => { throw new TypeError("réseau"); },
+    { ok: false, status: 503, json: async () => ({}) }];
+  for (const panne of cas) {
+    const f = fetchCartes({ "serv all:22": panne, "spr all:0": ok({ results: [] }) });
+    const r = await lirePoint({ point: POINT, calques: ["sites", "spr"], fetch: f });
+    assert.deepEqual(r, { sites: { erreur: true }, spr: { elements: [] } });
   }
 });
 
-test("lire_point_sans_patrimoine", async () => {
+test("lire_point_sans_carte_lue", async () => {
   const f = fetchFactice({ plum: ok(REPONSE_PLUM), cadastre: ok(REPONSE_CADASTRE) });
-  const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre"], fetch: f });
-  assert.ok(!("patrimoine" in r));
-  assert.ok(f.appels.every((a) => !a.adresse.startsWith(SERV.url) && !a.adresse.startsWith(SPR.url)));
-});
-
-test("lire_point_patrimoine_seul_en_echec", async () => {
-  const f = async (adresse) => {
-    if (adresse.startsWith(URL_PLUM)) return ok(REPONSE_PLUM);
-    if (adresse.startsWith(URL_CADASTRE)) return ok(REPONSE_CADASTRE);
-    if (adresse.startsWith(SERV.url)) return ok({ error: { code: 500, message: "x" } });
-    return ok({ results: [] });
-  };
-  const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre", "patrimoine"], fetch: f });
-  assert.ok(r.plum.zones);
-  assert.ok(r.cadastre.parcelle);
-  assert.deepEqual(r.patrimoine, { erreur: true });
+  const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre", "inconnue"], fetch: f });
+  assert.deepEqual(Object.keys(r).sort(), ["cadastre", "plum"]);
+  assert.equal(f.appels.length, 2);
 });

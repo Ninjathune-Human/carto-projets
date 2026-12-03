@@ -1,10 +1,7 @@
 // Protections patrimoniales en un point : classement des résultats d'identify des services
-// Servitudes du PLU et AVAP / SPR en protections typées. Module pur, sans réseau.
+// Servitudes du PLU et AVAP / SPR en éléments typés { type, numero, nom, detail }, une fonction par
+// carte (monuments, sites, SPR). Module pur, sans réseau. app/calques.js décrit les cartes,
 // app/lecture.js lit les services, app/fiche.js affiche le résultat.
-
-/** Couches lues : servitudes (monuments, abords, sites) et AVAP / SPR. */
-export const COUCHES_SERVITUDES_LUES = [0, 21, 22];
-export const COUCHES_SPR_LUES = [0];
 
 /** Types de protection : libellé affiché et contrainte, dans l'ordre d'affichage. */
 export const CONTRAINTES = {
@@ -70,34 +67,7 @@ function depuisSpr(r) {
 }
 
 /**
- * Protections d'un point : [{ type, nom }], dans l'ordre des types de CONTRAINTES, sans doublon.
- * Entrées : tableaux `results` d'identify (servitudes, AVAP / SPR). Le type `spr` est retiré
- * quand un secteur d'AVAP est présent. Ne lève pas sur des attributs manquants.
- */
-export function classerPatrimoine(resultatsServitudes, resultatsSpr) {
-  const trouvees = [];
-  for (const r of resultatsServitudes || []) if (r) trouvees.push(depuisServitudes(r));
-  for (const r of resultatsSpr || []) if (r) trouvees.push(depuisSpr(r));
-  const protections = trouvees.filter(Boolean);
-  const avecSecteur = protections.some((p) => p.type === "secteur-avap");
-  const vus = new Set();
-  const uniques = [];
-  for (const p of protections) {
-    if (avecSecteur && p.type === "spr") continue;
-    const cle = `${p.type}\u0000${p.nom}`;
-    if (vus.has(cle)) continue;
-    vus.add(cle);
-    uniques.push(p);
-  }
-  // Tri stable : à type égal, ordre d'arrivée.
-  return uniques
-    .map((p, i) => [p, i])
-    .sort((a, b) => ORDRE.indexOf(a[0].type) - ORDRE.indexOf(b[0].type) || a[1] - b[1])
-    .map(([p]) => p);
-}
-
-/**
- * Éléments rangés : retire les valeurs fausses et les doublons (même type, numéro et nom),
+ * Éléments rangés : retire les valeurs fausses et les doublons (même type, numéro, nom et détail),
  * puis trie selon l'index du type dans `ordre` (tri stable : à type égal, ordre d'arrivée).
  */
 export function rangerElements(elements, ordre) {
@@ -105,7 +75,7 @@ export function rangerElements(elements, ordre) {
   const uniques = [];
   for (const e of elements || []) {
     if (!e) continue;
-    const cle = `${e.type}\u0000${e.numero}\u0000${e.nom}`;
+    const cle = `${e.type}\u0000${e.numero}\u0000${e.nom}\u0000${e.detail}`;
     if (vus.has(cle)) continue;
     vus.add(cle);
     uniques.push(e);

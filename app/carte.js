@@ -8,7 +8,7 @@
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
-import { CALQUES, indexCalque, texteCalqueInjoignable } from "./calques.js";
+import { CALQUES, indexCalque, ordonnerSousCouches, texteCalqueInjoignable } from "./calques.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -103,7 +103,7 @@ function renduContour(echelleMin) {
 /**
  * Crée la carte dans conteneur (élément DOM).
  * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond », « contour »,
- * « calque-plum », « calque-cadastre » et « calque-patrimoine » ; un texte null efface la clé.
+ * « calque-<id> » (un par carte de CALQUES) ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
  * poserRepere(point), modules } quand la
@@ -113,10 +113,10 @@ function renduContour(echelleMin) {
  * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix une fois
  *   le fond chargé ; un fond qui échoue ou ne répond pas en DELAI_FOND_MS laisse à l'écran le fond qui
  *   y était ; rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
- * - afficherCalque(id, allume) : « plum », « cadastre » ou « patrimoine » (CALQUES). Allumer charge
- *   tous les services du calque ensemble sous DELAI_FOND_MS, masque leurs sous-couches à masquer et
- *   pose le calque, en groupe de couches, tout en bas des couches de la carte (sous les projets),
- *   Cadastre sous Patrimoine sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
+ * - afficherCalque(id, allume) : un identifiant de CALQUES. Allumer charge
+ *   tous les services du calque ensemble sous DELAI_FOND_MS, ne garde de chacun que les sous-couches
+ *   retenues (`couches`) et pose le calque, en groupe de couches, tout en bas des couches de la carte
+ *   (sous les projets), dans l'ordre d'ORDRE_CARTE quel que soit l'ordre d'allumage, puis efface le message
  *   « calque-<id> » et rend true une fois créées la vue du groupe et celles de ses services. Un échec (délai, erreur du service ou de sa vue) retire le calque,
  *   donne le message « calque-<id> » en alerte et rend false, le fond restant intact. Éteindre le
  *   retire (et abandonne un chargement en cours), efface le message et rend true. Seule la dernière
@@ -354,11 +354,11 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     calquesPoses.set(id, pose);
     try {
       await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }))), DELAI_FOND_MS);
+      // Les services en cache sans couches dynamiques refusent `visible = false` (SDK 5.2) : on remplace
+      // les sous-couches par celles retenues, dans l'ordre du service.
       services.forEach((s, i) => {
-        for (const n of calque.services[i].masquer) {
-          const sous = s.findSublayerById(n);
-          if (sous) sous.visible = false;
-        }
+        const couches = calque.services[i].couches;
+        if (couches) s.sublayers = ordonnerSousCouches(couches, s.allSublayers.toArray().map(c => c.id)).map(id => ({ id }));
       });
     } catch {
       if (essai !== jetonsCalques.get(id)) { for (const s of services) s.cancelLoad(); return false; }
