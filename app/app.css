@@ -140,7 +140,7 @@ body {
   margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
   list-style: none;
   display: flex; flex-direction: column; gap: 0.5rem;
-  flex: 0 1 auto; min-block-size: 0;
+  flex: 0 4 auto; min-block-size: 0;   /* cède quatre fois plus que la fiche : une longue liste ne l'écrase pas */
   overflow-y: auto; overscroll-behavior: contain;
 }
 .projets:empty { display: none; }
