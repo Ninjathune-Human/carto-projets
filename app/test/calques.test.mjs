@@ -75,7 +75,7 @@ test("couverture", () => {
 test("services_gpu", () => {
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
   const gpu = (id) => par[id].services.map((s) => [s.gpu, s.filtre, s.champs]);
-  assert.deepEqual(gpu("monuments"), [["assiette_sup_s", "suptype='ac1' AND typeass<>'Monument historique'", ["typeass", "nomsuplitt"]],
+  assert.deepEqual(gpu("monuments"), [["assiette_sup_s", "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", ["typeass", "nomsuplitt"]],
     ["generateur_sup_s", "suptype='ac1'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("sites"), [["generateur_sup_s", "suptype='ac2'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("electricite"), [["assiette_sup_s", "suptype='i4'", ["typeass"]], ["generateur_sup_l", "suptype='i4'", ["type"]]]);

@@ -101,7 +101,7 @@ export const CALQUES = [
   { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
   carteGpu("monuments", "Monuments historiques", "Patrimoine", [
-    { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND typeass<>'Monument historique'", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
+    { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
     { gpu: "generateur_sup_s", filtre: "suptype='ac1'", champs: ["type", "nomsuplitt"], rendu: RENDU_MONUMENTS,
       etiquette: { expression: "$feature.nomsuplitt", couleur: VIOLET_ETIQUETTE, echelleMax: 5000 } },
   ], classerMonumentsGpu, "Aucun monument historique", MENTION_UDAP),

@@ -215,7 +215,7 @@ test("requete_gpu", () => {
   const d = 3 * 0.26458333333333334;
   assert.equal(u.origin + u.pathname, "https://data.geopf.fr/wfs/ows");
   assert.deepEqual(Object.fromEntries([...u.searchParams].filter(([k]) => k !== "cql_filter")), { service: "WFS", version: "2.0.0",
-    request: "GetFeature", typeNames: "wfs_sup:assiette_sup_s", outputFormat: "application/json", propertyName: "typeass,nomsuplitt", count: "50" });
+    request: "GetFeature", typeNames: "wfs_sup:assiette_sup_s", outputFormat: "application/json", propertyName: "typeass,nomsuplitt", count: "200" });
   const [x1, y1, x2, y2] = [1044500 - d, 6298800 - d, 1044500 + d, 6298800 + d];
   assert.equal(u.searchParams.get("cql_filter"),
     `(suptype='ac1') AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`);

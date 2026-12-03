@@ -18,8 +18,8 @@ const WKID = 2154;
 const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
 // Côté d'un pixel de cet affichage, en m : la tolérance d'identify (en pixels) convertie pour le GPU.
 const PIXEL_M = DEMI_COTE_M / 200;
-// Entités lues au plus par couche du GPU.
-const MAX_ENTITES_GPU = 50;
+// Entités lues au plus par couche du GPU (large : une liste tronquée passerait pour complète).
+const MAX_ENTITES_GPU = 200;
 
 /** Adresse d'un identify sur les sous-couches `couches` du service `url`, au point [x, y] (Lambert 93). */
 export function requeteIdentify(url, [x, y], couches, tolerance = 3) {
@@ -191,7 +191,9 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     if (c.services.every((s) => s.gpu)) {
       lecture = Promise.all(c.services.map((s) =>
         lireService(fetchFn, requeteGpu(s, point, tolerance), (j) => lireGpu(j, s.gpu), delai, signal),
-      )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }));
+      )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
+        // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
+        .catch(() => ({ erreur: true }));
     } else {
       const { url, couches } = c.services[0];
       lecture = lireService(fetchFn, requeteIdentify(url, point, couches, tolerance),

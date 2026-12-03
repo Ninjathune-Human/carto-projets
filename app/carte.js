@@ -327,7 +327,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   // couche -> réglage de son rendu une fois le rendu du service chargé (voir styles.js)
   const ajustements = new WeakMap();
 
-  // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON lue sur le flux WFS
+  // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
   // de la Géoplateforme (Lambert 93), dessinée avec le rendu réglé du service (épaisseur des traits
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
@@ -338,6 +338,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return calque.services.flatMap(service => {
       if (service.gpu) return [new GeoJSONLayer({
         url: URL_GPU, customParameters: parametresGpu(service), spatialReference: SR, outFields: ["*"],
+        // Type fixé d'après le suffixe du type WFS (_l : lignes), pour qu'une réponse vide ne fasse pas échouer le chargement.
+        geometryType: service.gpu.endsWith("_l") ? "polyline" : "polygon",
         ...credit, ...optionsEntites,
         renderer: service.paliers ? traitsSelonEchelle(structuredClone(service.rendu), service.paliers, service.surfacique) : service.rendu,
         ...(service.etiquette ? { labelsVisible: true, labelingInfo: [etiquetteDe(service.etiquette)] } : {}),
