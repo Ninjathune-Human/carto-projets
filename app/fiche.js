@@ -11,7 +11,7 @@ const ESPACE_SVG = "http://www.w3.org/2000/svg";
  */
 export function texteParcelle({ section, numero, contenance }) {
   return {
-    reference: `section ${section} n° ${numero}`,
+    reference: section ? `section ${section} n° ${numero}` : `n° ${numero}`,
     contenance: typeof contenance === "number" && Number.isFinite(contenance) ? `${FORMAT_NOMBRE.format(contenance)} m²` : null,
   };
 }

@@ -145,11 +145,13 @@ function abandonnerLecture() {
 }
 
 function fermerFiche() {
+  const focusDansFiche = $("fiche").contains(document.activeElement);
   abandonnerLecture();
   dernierPoint = null;
   dernierResultat = null;
   fichePoint.vider();
   carte?.poserRepere(null);
+  if (focusDansFiche) $("calques").querySelector("button")?.focus({ preventScroll: true });
 }
 
 function lireDernierPoint() {
@@ -346,6 +348,7 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   if (coche && coche !== fondMemorise(stockageLocal())) c.choisirFond(coche);
   for (const id of allumes()) allumerCalque(id); // mémorisés au démarrage, ou touchés avant la carte
   c.vue.on("click", ev => {
+    if (ev.button !== 0) return;
     if (!allumes().length) return;
     dernierPoint = [ev.mapPoint.x, ev.mapPoint.y];
     c.poserRepere(dernierPoint);

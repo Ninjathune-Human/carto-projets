@@ -104,6 +104,12 @@ test("lire_parcelle", () => {
   assert.throws(() => lireParcelle({}));
 });
 
+test("lire_parcelle_sans_numero", () => {
+  assert.equal(lireParcelle({ features: [{ attributes: { SECT_CAD: "AB", PARCELLE: null, SURFACE: 10 } }] }), null);
+  assert.equal(lireParcelle({ features: [{ attributes: { SECT_CAD: "AB", SURFACE: 10 } }] }), null);
+  assert.equal(lireParcelle({ features: [{ attributes: { SECT_CAD: "AB", PARCELLE: "Null" } }] }), null);
+});
+
 test("lire_point", async () => {
   const f = fetchFactice({ plum: ok(REPONSE_PLUM), cadastre: ok(REPONSE_CADASTRE) });
   const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre"], fetch: f });

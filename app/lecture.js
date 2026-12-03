@@ -93,6 +93,7 @@ export function lireParcelle(json) {
   if (!Array.isArray(json.features)) throw new Error("réponse cadastre sans features");
   if (json.features.length === 0) return null;
   const a = json.features[0].attributes || {};
+  if (typeof a.PARCELLE !== "number" || !Number.isFinite(a.PARCELLE)) return null;
   return {
     section: texte(a.SECT_CAD),
     numero: a.PARCELLE,

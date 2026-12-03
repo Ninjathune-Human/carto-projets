@@ -369,7 +369,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
 
   // Un calque dont la vue échoue une fois posé est retiré comme un calque qui ne se charge pas.
   function calqueDeCouche(couche) {
-    return CALQUES.find(c => calquesPoses.get(c.id) === couche);
+    return CALQUES.find(c => couche && calquesPoses.get(c.id) === couche);
   }
 
   // ------------------------------------------------------------ repère

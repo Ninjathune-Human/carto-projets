@@ -174,6 +174,7 @@ body {
 /* ---------------------------------------------------------------- fiche du point touché */
 
 .corps > .fiche {
+  margin: -4px; padding: 4px;   /* place pour l'anneau de focus et la zone de clic dans la zone qui défile */
   flex: 0 1 auto; min-block-size: 0;
   overflow-y: auto; overscroll-behavior: contain;
   font-size: 0.8125rem; font-variant-numeric: tabular-nums;
@@ -188,7 +189,8 @@ body {
 .fiche-lecture, .fiche-vide { color: var(--gris); }
 .fiche-lecture { margin-block-start: 0.5rem; }
 .fiche-code { font-weight: 600; margin-inline-end: 0.5rem; }
-.fiche-lien { margin-inline-start: 0.5rem; color: var(--encre); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+.fiche-lien { position: relative; margin-inline-start: 0.5rem; color: var(--encre); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+.fiche-lien::before { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (1lh - 44px) / 2); }
 .fiche-lien:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) {
   .fiche-lien:hover { text-decoration-thickness: 2px; }

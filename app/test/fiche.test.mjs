@@ -57,6 +57,10 @@ test("texte_parcelle", () => {
   assert.equal(texteParcelle({ section: "LA", numero: 51, contenance: null }).contenance, null);
 });
 
+test("texte_parcelle_sans_section", () => {
+  assert.equal(texteParcelle({ section: "", numero: 51, contenance: null }).reference, "n° 51");
+});
+
 // --- creerFiche ---
 
 test("fiche_lecture", () => {
