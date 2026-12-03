@@ -116,7 +116,7 @@ function renduContour(echelleMin) {
  * - afficherCalque(id, allume) : « plum » ou « cadastre » (CALQUES). Allumer charge le service sous
  *   DELAI_FOND_MS, masque ses sous-couches à masquer et le pose tout en bas des couches de la carte
  *   (sous les projets), Cadastre sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
- *   « calque-<id> » et rend true. Un échec (délai, erreur du service ou de sa vue) retire le calque,
+ *   « calque-<id> » et rend true une fois sa vue créée. Un échec (délai, erreur du service ou de sa vue) retire le calque,
  *   donne le message « calque-<id> » en alerte et rend false, le fond restant intact. Éteindre le
  *   retire (et abandonne un chargement en cours), efface le message et rend true. Seule la dernière
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
@@ -354,6 +354,15 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     }
     if (essai !== jetonsCalques.get(id)) return false;
     carte.add(couche, indexCalque(id, idsAffiches()));
+    // Affiché seulement une fois sa vue créée : une erreur de vue vaut échec (le gestionnaire de
+    // layerview-create-error a pu retirer le calque et donner le message avant ce rejet).
+    try {
+      await sousDelai(() => vue.whenLayerView(couche), DELAI_FOND_MS);
+    } catch {
+      if (essai === jetonsCalques.get(id) && calquesPoses.get(id) === couche) calqueRefuse(calque);
+      return false;
+    }
+    if (essai !== jetonsCalques.get(id)) return false;
     onMessage(cle, null);
     return true;
   }
