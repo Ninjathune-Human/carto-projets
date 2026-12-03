@@ -1,7 +1,7 @@
-// Protections patrimoniales en un point : classement des résultats d'identify des services
-// Servitudes du PLU et AVAP / SPR en éléments typés { type, numero, nom, detail }, une fonction par
-// carte (monuments, sites, SPR). Module pur, sans réseau. app/calques.js décrit les cartes,
-// app/lecture.js lit les services, app/fiche.js affiche le résultat.
+// Protections patrimoniales en un point : classement des entités du Géoportail de l'urbanisme
+// (monuments, sites) et des résultats d'identify du service AVAP / SPR en éléments typés
+// { type, numero, nom, detail }, une fonction par carte. Module pur, sans réseau. app/calques.js décrit
+// les cartes, app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 /** Types de protection : libellé affiché et contrainte, dans l'ordre d'affichage. */
 export const CONTRAINTES = {
@@ -26,30 +26,6 @@ export function texte(valeur) {
   if (typeof valeur !== "string") return "";
   const t = valeur.trim().replace(/\s+/g, " ");
   return t === "Null" ? "" : t;
-}
-
-function suffixe(statut, classe, inscrit) {
-  return statut === "C" ? classe : statut === "I" ? inscrit : null;
-}
-
-// Protection d'un résultat de servitudes, ou null.
-function depuisServitudes(r) {
-  const a = (r && r.attributes) || {};
-  const statut = texte(a.TYPE_);
-  if (r.layerId === 0) {
-    const type = statut === "C" ? "mh-classe" : statut === "I" ? "mh-inscrit" : "mh";
-    return { type, nom: texte(a.LIBELLE_) };
-  }
-  if (r.layerId === 21) {
-    const libelle = texte(a.LIBELLE);
-    const parenthese = suffixe(statut, "(classé)", "(inscrit)");
-    return { type: "abords", nom: parenthese ? `${libelle} ${parenthese}`.trim() : libelle };
-  }
-  if (r.layerId === 22) {
-    const type = statut === "C" ? "site-classe" : statut === "I" ? "site-inscrit" : "site";
-    return { type, nom: texte(a.LIBELLE) || texte(a.NOM) };
-  }
-  return null;
 }
 
 // Protection d'un résultat AVAP / SPR, ou null.
@@ -85,32 +61,6 @@ export function rangerElements(elements, ordre) {
     .map((e, i) => [e, i])
     .sort((a, b) => ordre.indexOf(a[0].type) - ordre.indexOf(b[0].type) || a[1] - b[1])
     .map(([e]) => e);
-}
-
-// Élément numéroté { type, numero, nom, detail } à partir d'une protection et du résultat d'identify.
-function element(p, r) {
-  const a = (r && r.attributes) || {};
-  return { type: p.type, numero: texte(a.IDENT), nom: p.nom, detail: "" };
-}
-
-/** Éléments de la carte Monuments historiques : monuments (couche 0) et abords (couche 21). */
-export function classerMonuments(resultats) {
-  const elements = [];
-  for (const r of resultats || []) {
-    if (!r || (r.layerId !== 0 && r.layerId !== 21)) continue;
-    elements.push(element(depuisServitudes(r), r));
-  }
-  return rangerElements(elements, ORDRE);
-}
-
-/** Éléments de la carte Sites classés et inscrits (couche 22 seulement). */
-export function classerSites(resultats) {
-  const elements = [];
-  for (const r of resultats || []) {
-    if (!r || r.layerId !== 22) continue;
-    elements.push(element(depuisServitudes(r), r));
-  }
-  return rangerElements(elements, ORDRE);
 }
 
 /** Éléments de la carte AVAP / SPR, sans numéro ; `spr` est retiré en présence d'un secteur d'AVAP. */

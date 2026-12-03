@@ -234,7 +234,7 @@ test("fiche_ordre_du_menu", () => {
   creerFiche(c, { fermer() {} }).afficher({
     electricite: { elements: [] }, cadastre: PARCELLE, monuments: { elements: [] }, plum: { zones: [], prescriptions: [] },
   });
-  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Électricité et radioélectricité"]);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Électricité"]);
 });
 
 test("fiche_cartes_absentes", () => {

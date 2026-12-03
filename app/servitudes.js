@@ -1,5 +1,6 @@
-// Servitudes d'utilité publique : classement des résultats d'identify des services
-// de servitudes (électricité, gaz, aérien, forêts, captages, PPR) en éléments typés.
+// Servitudes d'utilité publique : classement en éléments typés des entités du Géoportail de l'urbanisme
+// (électricité, plans de prévention des risques) et des résultats d'identify du service de servitudes de
+// la Métropole (radio, gaz, aérien, forêts, captages, PPR du Paillon).
 // Module pur, sans ArcGIS ni réseau. app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 import { texte, rangerElements } from "./patrimoine.js";
@@ -12,7 +13,6 @@ export const CONTRAINTES_SERVITUDES = {
   "ligne-aerienne": { libelle: "Ligne électrique aérienne (I4)", contrainte: TEXTE_LIGNE },
   "ligne-souterraine": { libelle: "Ligne électrique souterraine (I4)", contrainte: TEXTE_LIGNE },
   "ligne": { libelle: "Ligne électrique (I4)", contrainte: TEXTE_LIGNE },
-  "corridor-electrique": { libelle: "Corridor de 50 m d'une ligne électrique (I4)", contrainte: TEXTE_LIGNE },
   "zone-ligne": { libelle: "Zone de protection d'une ligne électrique (I4)", contrainte: TEXTE_LIGNE },
   "pt1": {
     libelle: "Protection radioélectrique contre les perturbations (PT1)",
@@ -82,22 +82,6 @@ function classer(resultats, ids, fabrique) {
     if (e) elements.push(e);
   }
   return rangerElements(elements, ORDRE);
-}
-
-/** Électricité : lignes (28), corridor (29, retiré si une ligne est touchée), PT1 (30) et PT2 (31). */
-export function classerElectricite(resultats) {
-  const elements = classer(resultats, [28, 29, 30, 31], (r, a) => {
-    if (r.layerId === 28) {
-      const t = texte(a.TYPE_);
-      return el(/a[eé]rienne/i.test(t) ? "ligne-aerienne" : /souterrain/i.test(t) ? "ligne-souterraine" : "ligne");
-    }
-    if (r.layerId === 29) return el("corridor-electrique");
-    const detail = [texte(a.ETEND_SER), r.layerId === 31 ? texte(a.HAUTEUR) : ""].filter(Boolean).join(", ");
-    return r.layerId === 30
-      ? el("pt1", texte(a.LIBELLE).replace(/^PT1\s*/i, ""), detail)
-      : el("pt2", texte(a.LIBELLE).replace(/^PT2\s*/i, ""), detail);
-  });
-  return elements.some((e) => e.type.startsWith("ligne")) ? elements.filter((e) => e.type !== "corridor-electrique") : elements;
 }
 
 /** Électricité du Géoportail de l'urbanisme : lignes (generateur_sup_l) et zone de protection (assiette_sup_s, retirée si une ligne est présente). */

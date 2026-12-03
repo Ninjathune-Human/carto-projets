@@ -1,10 +1,10 @@
-// Cartes thématiques de la Métropole (PLUm, cadastre, patrimoine, servitudes) en Lambert 93 : description,
-// ordre de pose, mémoire de celles qui sont allumées. Module pur, sans ArcGIS : app/carte.js construit les
-// couches, app/lecture.js interroge les cartes qui ont un classement. Ajouter une carte = une entrée de
-// CALQUES (et son id dans ORDRE_CARTE).
+// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes) en Lambert 93, de la Métropole ou du
+// Géoportail de l'urbanisme (GPU) : description, ordre de pose, mémoire de celles qui sont allumées.
+// Module pur, sans ArcGIS : app/carte.js construit les couches, app/lecture.js interroge les cartes qui
+// ont un classement. Ajouter une carte = une entrée de CALQUES (et son id dans ORDRE_CARTE).
 
-import { classerMonuments, classerSites, classerSpr } from "./patrimoine.js";
-import { classerElectricite, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr } from "./servitudes.js";
+import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
+import { classerElectriciteGpu, classerRadio, classerRisquesGpu, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr } from "./servitudes.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
@@ -12,20 +12,43 @@ const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServ
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 
+/** Flux WFS 2.0 de la Géoplateforme qui publie les servitudes du GPU. */
+export const URL_GPU = "https://data.geopf.fr/wfs/ows";
+/** Emprise de la Métropole en Lambert 93 [xmin, ymin, xmax, ymax] : boîte des couches du GPU dessinées. */
+export const EMPRISE_METROPOLE = [1002044, 6291137, 1055972, 6370110];
+/** Couverture des cartes restées sur la donnée de la Métropole, qui ne reprend que les annexes du PLU de Nice. */
+export const NICE_SEULEMENT = "Nice seulement";
+
 /** Sous-couches du PLUm lues au toucher : 0 à 83 (hors fond de plan), puis 95 et 96. */
 export const COUCHES_PLUM = [...Array(84).keys(), 95, 96];
 
-// Styles réglés par l'appli ; le reste de la symbologie vient des services.
-const VIOLET_NUMERO = [112, 48, 160, 1]; // numéros des monuments et des sites
+// Styles réglés par l'appli : tous ceux des couches du GPU, qui n'en servent pas ; pour la Métropole, le
+// reste de la symbologie vient des services. Monuments, abords et lignes reprennent la symbologie des
+// sous-couches 0, 21 et 28 du service PLU_Servitudes.
+const VIOLET_ETIQUETTE = [112, 48, 160, 1]; // noms des monuments et des sites
 const VIOLET_SITE = [148, 30, 230]; // trame des sites, lisible sur celle, orange et descendante, du SPR
 const trameSite = (styleContour, largeur) =>
   trame({ style: "forward-diagonal", couleur: [...VIOLET_SITE, 0.9], contour: [...VIOLET_SITE, 1], largeur, styleContour });
 const RENDU_SITES = {
-  type: "unique-value", field: "TYPE_", defaultSymbol: trameSite("dash", 2),
-  uniqueValueInfos: [{ value: "C", symbol: trameSite("solid", 2.5) }, { value: "I", symbol: trameSite("dash", 2) }],
+  type: "unique-value", field: "type", defaultSymbol: trameSite("dash", 2),
+  uniqueValueInfos: [{ value: "Classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", symbol: trameSite("dash", 2) }],
 };
 const RENDU_FORETS = { type: "simple", symbol: trame({ style: "vertical", couleur: [38, 115, 0, 0.85], contour: [38, 115, 0, 0.7], largeur: 4 }) };
-// Électricité : épaisseur en pt selon l'échelle de la vue, [échelle, taille], bornée aux extrêmes.
+const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
+const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
+const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
+const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4);
+// Lignes : largeur remplacée par les paliers ; type inconnu dessiné comme une ligne aérienne.
+const trait = (style, color) => ({ type: "simple-line", style, color, width: 1.5 });
+const BLEU_AERIEN = [0, 92, 230, 1];
+const RENDU_LIGNES = {
+  type: "unique-value", field: "type", defaultSymbol: trait("solid", BLEU_AERIEN),
+  uniqueValueInfos: [{ value: "Aérien", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", symbol: trait("dash", [205, 137, 102, 1]) }],
+};
+// PPR : contour seul, sans aplat, d'une couleur distincte des autres cartes.
+const RENDU_PPR = { type: "simple", symbol: trame({ style: "none", couleur: [0, 0, 0, 0], contour: [0, 150, 136, 1], largeur: 1.5 }) };
+// Épaisseur en pt selon l'échelle de la vue, [échelle, taille], bornée aux extrêmes : lignes électriques,
+// contours des zones radioélectriques.
 const PALIERS_LIGNES = [[2000, 5], [10000, 3], [50000, 1.5], [250000, 0.75]];
 const PALIERS_ZONES = [[2000, 3], [10000, 2], [50000, 1.25], [250000, 0.75]];
 const etiquettePt = (couleur) => ({ champ: "LIBELLE", couleur, echelleMax: 60000 });
@@ -33,57 +56,81 @@ const etiquettePt = (couleur) => ({ champ: "LIBELLE", couleur, echelleMax: 60000
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
 
-// Carte lue : identify sur services[0] (couches), résultats classés par `classer`. Les cartes du service
-// Servitudes sont dessinées par entités (voir CALQUES).
-const carteLue = (id, nom, groupe, url, couches, classer, vide, mention, { tolerance, etiquettes, styles } = {}) => ({
+// Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
+// cartes du service Servitudes sont dessinées par entités (voir CALQUES).
+const carteLue = (id, nom, groupe, url, couches, classer, vide, mention, { tolerance, etiquettes, styles, couverture } = {}) => ({
   id, nom, groupe,
   services: [{ url, couches, ...(url === SERV ? { entites: true } : {}), ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
-  opacite: 0.8, attribution: ATTRIBUTION, classer, vide, mention, ...(tolerance ? { tolerance } : {}),
+  opacite: 0.8, attribution: ATTRIBUTION, classer, vide, mention, ...(tolerance ? { tolerance } : {}), ...(couverture ? { couverture } : {}),
+});
+
+// Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
+const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
+  id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
 });
 
 /**
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches : une par service, ou une par sous-couche pour un service dessiné par entités.
  * - groupe : titre de la section du panneau ;
- * - services : { url, couches?, entites?, etiquettes? } ; couches = sous-couches lues au toucher (et
- *   dessinées si entites) ; sans entites, le service s'affiche en entier : les services en cache de la
- *   Métropole (PLU_Servitudes, PLUm) dessinent toutes leurs couches quel que soit le filtre demandé
- *   (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par
+ * - services de la Métropole : { url, couches?, entites?, etiquettes? } ; couches = sous-couches lues au
+ *   toucher (et dessinées si entites) ; sans entites, le service s'affiche en entier : les services en
+ *   cache de la Métropole (PLU_Servitudes, PLUm) dessinent toutes leurs couches quel que soit le filtre
+ *   demandé (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par
  *   sous-couche de couches, la première listée en haut ; etiquettes = { sous-couche: { champ, couleur,
  *   echelleMax? } } ; styles = { sous-couche: { rendu } (rendu remplacé) ou { paliers, surfacique }
  *   (épaisseur des traits selon l'échelle, voir styles.js) } ;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
+ * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, filtre,
+ *   champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe wfs_sup:),
+ *   filtre = condition CQL sur ses entités (suptype en minuscules), champs = propriétés lues au toucher
+ *   et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
+ *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
+ *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
- * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0] ; absent
- *   pour les cartes lues autrement (PLUm, cadastre) ;
+ * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0], ou des
+ *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; absent pour les
+ *   cartes lues autrement (PLUm, cadastre) ;
  * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments ;
- * - tolerance : tolérance d'identify en pixels (3 par défaut).
+ * - tolerance : tolérance de lecture au toucher en pixels (3 par défaut) ;
+ * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT).
  */
 export const CALQUES = [
   { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
-  carteLue("monuments", "Monuments historiques", "Patrimoine", SERV, [0, 21], classerMonuments, "Aucun monument historique", MENTION_UDAP,
-    { etiquettes: { 0: { champ: "IDENT", couleur: VIOLET_NUMERO } } }),
-  carteLue("sites", "Sites classés et inscrits", "Patrimoine", SERV, [22], classerSites, "Aucun site classé ou inscrit", MENTION_UDAP,
-    { etiquettes: { 22: { champ: "IDENT", couleur: VIOLET_NUMERO } }, styles: { 22: { rendu: RENDU_SITES } } }),
+  carteGpu("monuments", "Monuments historiques", "Patrimoine", [
+    { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND typeass<>'Monument historique'", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
+    { gpu: "generateur_sup_s", filtre: "suptype='ac1'", champs: ["type", "nomsuplitt"], rendu: RENDU_MONUMENTS,
+      etiquette: { expression: "$feature.nomsuplitt", couleur: VIOLET_ETIQUETTE, echelleMax: 5000 } },
+  ], classerMonumentsGpu, "Aucun monument historique", MENTION_UDAP),
+  carteGpu("sites", "Sites classés et inscrits", "Patrimoine", [
+    { gpu: "generateur_sup_s", filtre: "suptype='ac2'", champs: ["type", "nomsuplitt"], rendu: RENDU_SITES,
+      etiquette: { expression: 'Replace(Replace($feature.nomsuplitt, "Site Classé - ", ""), "Site Inscrit - ", "")', couleur: VIOLET_ETIQUETTE, echelleMax: 25000 } },
+  ], classerSitesGpu, "Aucun site classé ou inscrit", MENTION_UDAP),
   carteLue("spr", "Site patrimonial remarquable", "Patrimoine", SPR, [0], classerSpr, "Aucun site patrimonial remarquable", MENTION_UDAP),
-  carteLue("electricite", "Électricité et radioélectricité", "Servitudes", SERV, [28, 29, 30, 31], classerElectricite, "Aucune servitude électrique ou radioélectrique", MENTION_SERVITUDE, {
+  carteGpu("electricite", "Électricité", "Servitudes", [
+    { gpu: "assiette_sup_s", filtre: "suptype='i4'", champs: ["typeass"], rendu: RENDU_ZONES_LIGNES },
+    { gpu: "generateur_sup_l", filtre: "suptype='i4'", champs: ["type"], rendu: RENDU_LIGNES, paliers: PALIERS_LIGNES, surfacique: false },
+  ], classerElectriciteGpu, "Aucune servitude électrique", MENTION_SERVITUDE),
+  carteLue("radio", "Radioélectricité", "Servitudes", SERV, [30, 31], classerRadio, "Aucune servitude radioélectrique", MENTION_SERVITUDE, {
+    couverture: NICE_SEULEMENT,
     etiquettes: { 30: etiquettePt([230, 76, 0, 1]), 31: etiquettePt([74, 36, 255, 1]) },
-    styles: {
-      28: { paliers: PALIERS_LIGNES, surfacique: false },
-      30: { paliers: PALIERS_ZONES, surfacique: true },
-      31: { paliers: PALIERS_ZONES, surfacique: true },
-    },
+    styles: { 30: { paliers: PALIERS_ZONES, surfacique: true }, 31: { paliers: PALIERS_ZONES, surfacique: true } },
   }),
-  carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE),
-  carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE),
+  carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE, { couverture: NICE_SEULEMENT }),
+  carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE,
+    { couverture: NICE_SEULEMENT }),
   carteLue("forets", "Bois et forêts", "Servitudes", SERV, [20], classerForets, "Aucune forêt relevant du régime forestier", MENTION_SERVITUDE,
-    { styles: { 20: { rendu: RENDU_FORETS } } }),
-  carteLue("captages", "Captages d'eau", "Servitudes", SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE),
+    { couverture: NICE_SEULEMENT, styles: { 20: { rendu: RENDU_FORETS } } }),
+  carteLue("captages", "Captages d'eau", "Servitudes", SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE,
+    { couverture: NICE_SEULEMENT }),
   carteLue("ppr-paillon", "PPR du Paillon", "Servitudes", SERV, [25], classerPpr, "Aucune cote de référence à moins de 25 m",
-    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", { tolerance: 95 }),
+    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", { tolerance: 95, couverture: NICE_SEULEMENT }),
+  carteGpu("ppr", "Plans de prévention des risques", "Servitudes", [
+    { gpu: "assiette_sup_s", filtre: "suptype='pm1'", champs: ["nomass", "fichier"], rendu: RENDU_PPR },
+  ], classerRisquesGpu, "Aucun plan de prévention des risques", MENTION_SERVITUDE),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
@@ -115,8 +162,21 @@ export function couchesTraits(service) {
   return [...couches].reverse().map((id) => ({ url: `${service.url}/${id}`, facteur }));
 }
 
+/**
+ * Requête GetFeature (paramètres du flux URL_GPU) d'une couche du GPU sur toute l'emprise de la
+ * Métropole, en Lambert 93, avec ses champs et sa géométrie.
+ */
+export function parametresGpu({ gpu, filtre, champs }) {
+  return {
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
+    outputFormat: "application/json", srsName: "EPSG:2154", propertyName: [...champs, "the_geom"].join(","),
+    cql_filter: `(${filtre}) AND BBOX(the_geom,${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`,
+  };
+}
+
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien", "electricite", "plum"];
+export const ORDRE_CARTE = ["cadastre", "spr", "ppr", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien",
+  "electricite", "radio", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`

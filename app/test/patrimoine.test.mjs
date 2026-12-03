@@ -2,11 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTRAINTES,
-  texte, rangerElements, classerMonuments, classerSites, classerSpr,
-  classerMonumentsGpu, classerSitesGpu,
+  texte, rangerElements, classerSpr, classerMonumentsGpu, classerSitesGpu,
 } from "../patrimoine.js";
 
-const serv = (layerId, attributes) => ({ layerId, layerName: "x", attributes });
 const spr = (attributes) => ({ layerId: 0, layerName: "AVAP_SPR", attributes });
 
 const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
@@ -54,40 +52,6 @@ test("ranger_elements_detail", () => {
   assert.deepEqual(r, [el("a", "1", "y", "d1"), el("a", "1", "y", "d2")]);
 });
 
-test("classer_monuments_numeros", () => {
-  const r = classerMonuments([
-    serv(21, { IDENT: "64", LIBELLE: "Musée Masséna", TYPE_: "I" }),
-    serv(0, { IDENT: "64", LIBELLE_: "Musée Masséna", TYPE_: "I" }),
-    serv(0, { IDENT: "3", LIBELLE_: "La Cathédrale de Nice", TYPE_: "C" }),
-    serv(0, { IDENT: "Null", LIBELLE_: "Fort Y", TYPE_: "Null" }),
-    serv(21, { IDENT: "103", LIBELLE: "Porte Pairolière", TYPE_: "C" }),
-    serv(21, { IDENT: "7", LIBELLE: "Sans statut", TYPE_: " " }),
-    serv(22, { IDENT: "1", TYPE_: "C", LIBELLE: "Colline du Château" }),
-  ]);
-  assert.deepEqual(r, [
-    el("mh-classe", "3", "La Cathédrale de Nice"),
-    el("mh-inscrit", "64", "Musée Masséna"),
-    el("mh", "", "Fort Y"),
-    el("abords", "64", "Musée Masséna (inscrit)"),
-    el("abords", "103", "Porte Pairolière (classé)"),
-    el("abords", "7", "Sans statut"),
-  ]);
-});
-
-test("classer_sites_numeros", () => {
-  const r = classerSites([
-    serv(22, { IDENT: "3", TYPE_: "I", LIBELLE: "Ensemble formé par la Place Garibaldi", NOM: "AC2" }),
-    serv(22, { IDENT: "1", TYPE_: "C", LIBELLE: "La Colline du Château", NOM: "AC2" }),
-    serv(22, { IDENT: "Null", TYPE_: "Z", LIBELLE: "Null", NOM: "Vallon" }),
-    serv(0, { IDENT: "64", LIBELLE_: "Musée Masséna", TYPE_: "I" }),
-  ]);
-  assert.deepEqual(r, [
-    el("site-classe", "1", "La Colline du Château"),
-    el("site-inscrit", "3", "Ensemble formé par la Place Garibaldi"),
-    el("site", "", "Vallon"),
-  ]);
-});
-
 test("classer_spr_elements", () => {
   const SPR = spr({ AVAP: "Null", TYPE: "SPR", LIBELLE: "Null", NOM: "Null" });
   const SECTEUR = spr({ AVAP: "AVAP", TYPE: " ", LIBELLE: "S1", NOM: "PROMENADE ANGLAIS" });
@@ -100,8 +64,6 @@ test("classer_spr_elements", () => {
 });
 
 test("classer_elements_sans_attributs", () => {
-  assert.deepEqual(classerMonuments([{ layerId: 0 }, null]), [el("mh", "", "")]);
-  assert.deepEqual(classerSites(undefined), []);
   assert.deepEqual(classerSpr([{ layerId: 0 }]), [el("spr", "", "")]);
 });
 

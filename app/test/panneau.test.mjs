@@ -151,7 +151,7 @@ test("liste_cartes", () => {
   const titres = [];
   (function parcourir(e) { if (e.tagName === "H2") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
   assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes"]);
-  assert.equal(Object.keys(boutons).length, 11);
+  assert.equal(Object.keys(boutons).length, 13);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
   assert.equal(b.type, "button");

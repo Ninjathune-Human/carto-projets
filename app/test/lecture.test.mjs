@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  requeteIdentify, requeteIdentifyPlum, requeteParcelle, lirePlum, lireParcelle, lirePoint,
+  requeteIdentify, requeteIdentifyPlum, requeteParcelle, requeteGpu, lirePlum, lireParcelle, lireGpu, lirePoint,
 } from "../lecture.js";
 import { CALQUES, COUCHES_PLUM } from "../calques.js";
 
@@ -179,16 +179,20 @@ test("lire_point_deja_abandonne", async () => {
   assert.deepEqual(r, { cadastre: { erreur: true } });
 });
 
-const SERV = CALQUES.find((c) => c.id === "monuments").services[0].url;
+const SERV = CALQUES.find((c) => c.id === "gaz").services[0].url;
 const URL_SPR = CALQUES.find((c) => c.id === "spr").services[0].url;
+const GPU = "https://data.geopf.fr/wfs/ows";
 const couchesDe = (adresse) => new URL(adresse).searchParams.get("layers");
 
-// fetch factice des cartes lues : répond selon le service et les couches interrogés.
+// fetch factice des cartes lues : répond selon le service et les couches (ou le type WFS du GPU) interrogés.
 function fetchCartes(reponses) {
   const appels = [];
   const f = async (adresse) => {
     appels.push(adresse);
-    const r = reponses[`${adresse.startsWith(URL_SPR) ? "spr" : "serv"} ${couchesDe(adresse)}`] ?? ok({ results: [] });
+    const gpu = adresse.startsWith(GPU + "?");
+    const cle = gpu ? `gpu ${new URL(adresse).searchParams.get("typeNames")}`
+      : `${adresse.startsWith(URL_SPR) ? "spr" : "serv"} ${couchesDe(adresse)}`;
+    const r = reponses[cle] ?? ok(gpu ? { features: [] } : { results: [] });
     return typeof r === "function" ? r() : r;
   };
   f.appels = appels;
@@ -205,23 +209,61 @@ test("requete_identify_tolerance", () => {
   assert.equal(new URL(requeteIdentify(SERV, POINT, [25], 95)).searchParams.get("tolerance"), "95");
 });
 
+test("requete_gpu", () => {
+  const s = { gpu: "assiette_sup_s", filtre: "suptype='ac1'", champs: ["typeass", "nomsuplitt"] };
+  const u = new URL(requeteGpu(s, [1044500, 6298800]));
+  const d = 3 * 0.26458333333333334;
+  assert.equal(u.origin + u.pathname, "https://data.geopf.fr/wfs/ows");
+  assert.deepEqual(Object.fromEntries([...u.searchParams].filter(([k]) => k !== "cql_filter")), { service: "WFS", version: "2.0.0",
+    request: "GetFeature", typeNames: "wfs_sup:assiette_sup_s", outputFormat: "application/json", propertyName: "typeass,nomsuplitt", count: "50" });
+  const [x1, y1, x2, y2] = [1044500 - d, 6298800 - d, 1044500 + d, 6298800 + d];
+  assert.equal(u.searchParams.get("cql_filter"),
+    `(suptype='ac1') AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`);
+});
+
+test("lire_gpu", () => {
+  assert.deepEqual(lireGpu({ features: [{ properties: { type: "Classé" } }, {}] }, "generateur_sup_s"),
+    [{ layerId: "generateur_sup_s", attributes: { type: "Classé" } }, { layerId: "generateur_sup_s", attributes: {} }]);
+  assert.throws(() => lireGpu({}, "x"));
+  assert.throws(() => lireGpu(null, "x"));
+});
+
 test("lire_point_monuments", async () => {
-  const f = fetchCartes({ "serv all:0,21": ok({ results: [
-    { layerId: 21, layerName: "x", attributes: { IDENT: "64", LIBELLE: "Musée Masséna", TYPE_: "I" } },
-  ] }) });
+  const f = fetchCartes({
+    "gpu wfs_sup:generateur_sup_s": ok({ features: [{ properties: { type: "Classé", nomsuplitt: "Cathédrale" } }] }),
+    "gpu wfs_sup:assiette_sup_s": ok({ features: [{ properties: { typeass: "Périmètre des abords", nomsuplitt: "Musée Masséna" } }] }),
+  });
   const r = await lirePoint({ point: POINT, calques: ["monuments"], fetch: f });
-  assert.deepEqual(r, { monuments: { elements: [{ type: "abords", numero: "64", nom: "Musée Masséna (inscrit)", detail: "" }] } });
-  assert.deepEqual(f.appels.map(couchesDe), ["all:0,21"]);
+  assert.deepEqual(r, { monuments: { elements: [
+    { type: "mh-classe", numero: "", nom: "Cathédrale", detail: "" },
+    { type: "abords", numero: "", nom: "Musée Masséna", detail: "" },
+  ] } });
+  assert.equal(f.appels.length, 2);
+  assert.ok(f.appels.every((a) => a.startsWith(GPU + "?")), f.appels.join("\n"));
+});
+
+// Une couche du GPU en échec rend toute la carte injoignable, pas une liste partielle ; les autres cartes restent lues.
+test("lire_point_gpu_echec", async () => {
+  const cas = [{ ok: false, status: 503 }, { ok: true, json: async () => { throw new SyntaxError("rapport d'exception XML"); } },
+    ok({}), () => { throw new TypeError("réseau"); }];
+  const abords = ok({ features: [{ properties: { typeass: "Périmètre des abords", nomsuplitt: "Musée Masséna" } }] });
+  for (const panne of cas) {
+    let f = fetchCartes({ "gpu wfs_sup:generateur_sup_s": panne, "gpu wfs_sup:assiette_sup_s": abords });
+    assert.deepEqual(await lirePoint({ point: POINT, calques: ["monuments"], fetch: f }), { monuments: { erreur: true } });
+    f = fetchCartes({ "gpu wfs_sup:generateur_sup_s": panne, "gpu wfs_sup:assiette_sup_s": abords, "spr all:0": ok({ results: [] }) });
+    assert.deepEqual(await lirePoint({ point: POINT, calques: ["monuments", "spr"], fetch: f }),
+      { monuments: { erreur: true }, spr: { elements: [] } });
+  }
 });
 
 test("lire_point_meme_service", async () => {
   const f = fetchCartes({
-    "serv all:0,21": ok({ results: [{ layerId: 0, layerName: "x", attributes: { IDENT: "3", LIBELLE_: "Cathédrale", TYPE_: "C" } }] }),
-    "serv all:28,29,30,31": ok({ results: [{ layerId: 29, layerName: "x", attributes: { BUFFERDIST: "50" } }] }),
+    "serv all:30,31": ok({ results: [{ layerId: 30, layerName: "x", attributes: { LIBELLE: "PT1 Mont Alban", ETEND_SER: "Zone de garde" } }] }),
+    "serv all:26,27": ok({ results: [{ layerId: 26, layerName: "x", attributes: {} }] }),
   });
-  const r = await lirePoint({ point: POINT, calques: ["monuments", "electricite"], fetch: f });
-  assert.deepEqual(r.monuments.elements.map((e) => e.type), ["mh-classe"]);
-  assert.deepEqual(r.electricite.elements.map((e) => e.type), ["corridor-electrique"]);
+  const r = await lirePoint({ point: POINT, calques: ["radio", "gaz"], fetch: f });
+  assert.deepEqual(r.radio.elements.map((e) => e.type), ["pt1"]);
+  assert.deepEqual(r.gaz.elements.map((e) => e.type), ["canalisation-gaz"]);
   assert.equal(f.appels.length, 2);
 });
 
@@ -236,9 +278,9 @@ test("lire_point_une_carte_en_echec", async () => {
   const cas = [ok({ error: { code: 500, message: "x" } }), ok({}), () => { throw new TypeError("réseau"); },
     { ok: false, status: 503, json: async () => ({}) }];
   for (const panne of cas) {
-    const f = fetchCartes({ "serv all:22": panne, "spr all:0": ok({ results: [] }) });
-    const r = await lirePoint({ point: POINT, calques: ["sites", "spr"], fetch: f });
-    assert.deepEqual(r, { sites: { erreur: true }, spr: { elements: [] } });
+    const f = fetchCartes({ "serv all:30,31": panne, "spr all:0": ok({ results: [] }) });
+    const r = await lirePoint({ point: POINT, calques: ["radio", "spr"], fetch: f });
+    assert.deepEqual(r, { radio: { erreur: true }, spr: { elements: [] } });
   }
 });
 
