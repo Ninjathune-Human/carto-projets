@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { texteParcelle, creerFiche } from "../fiche.js";
 import { CONTRAINTES } from "../patrimoine.js";
+import { CONTRAINTES_SERVITUDES } from "../servitudes.js";
 
 // --- DOM factice : juste ce qu'utilise creerFiche ---
 
@@ -141,9 +142,7 @@ test("fiche_fermer", () => {
   assert.equal(c.enfants.length, 0);
 });
 
-// --- Patrimoine ---
-
-const PROTECTIONS = { protections: [{ type: "mh-classe", nom: "Chapelle Saint-Pierre" }, { type: "spr", nom: "" }] };
+// --- Cartes lues ---
 
 function lignesClasse(c, classe) {
   const trouvees = [];
@@ -154,56 +153,94 @@ function lignesClasse(c, classe) {
   return trouvees;
 }
 
-test("fiche_patrimoine", () => {
+const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
+// Texte d'une ligne d'élément : ses spans mis bout à bout, sans séparateur ajouté.
+const plat = (p) => p.enfants.map((s) => s.textContent).join("");
+const titresDe = (c) => {
+  const titres = [];
+  (function parcourir(e) { if (e.tagName === "H3") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
+  return titres;
+};
+
+test("fiche_monuments", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ patrimoine: PROTECTIONS });
-  const t = texteTotal(c);
-  for (const s of ["Patrimoine", "Chapelle Saint-Pierre", "Indicatif, à confirmer auprès de l'UDAP 06"]) assert.ok(t.includes(s), t);
-  const lignes = lignesClasse(c, "fiche-protection");
-  assert.equal(lignes.length, 2);
-  assert.equal(chercher(lignes[0], e => e.classes?.has("fiche-protection-type")).textContent, CONTRAINTES["mh-classe"].libelle);
-  assert.equal(texteTotal(lignes[0]).replace(/\s+/g, " "), `${CONTRAINTES["mh-classe"].libelle} Chapelle Saint-Pierre`);
-  assert.equal(texteTotal(lignes[1]), CONTRAINTES.spr.libelle);
-  const contraintes = lignesClasse(c, "fiche-contrainte");
-  assert.deepEqual(contraintes.map(e => e.textContent), [CONTRAINTES["mh-classe"].contrainte, CONTRAINTES.spr.contrainte]);
+  creerFiche(c, { fermer() {} }).afficher({ monuments: { elements: [
+    el("mh-inscrit", "64", "Musée Masséna"), el("abords", "64", "Musée Masséna (inscrit)"), el("abords", "103", "Porte Pairolière (classé)"),
+  ] } });
+  const lignes = lignesClasse(c, "fiche-element");
+  assert.equal(lignes.length, 3);
+  assert.equal(chercher(lignes[0], (e) => e.classes?.has("fiche-element-type")).textContent, "Monument historique inscrit");
+  assert.equal(plat(lignes[0]), "Monument historique inscrit n°\u00a064, Musée Masséna");
+  assert.equal(plat(lignes[1]), "Abords du monument historique n°\u00a064, Musée Masséna (inscrit)");
+  assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent),
+    [CONTRAINTES["mh-inscrit"].contrainte, CONTRAINTES.abords.contrainte]);
   assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Indicatif, à confirmer auprès de l'UDAP 06");
+  assert.ok(texteTotal(c).includes("Monuments historiques"));
 });
 
-test("fiche_patrimoine_vide", () => {
+test("fiche_contrainte_commune", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ patrimoine: { protections: [] } });
-  const t = texteTotal(c);
-  assert.ok(t.includes("Patrimoine"), t);
-  assert.ok(t.includes("Aucune protection patrimoniale"), t);
-  assert.ok(t.includes("Indicatif, à confirmer auprès de l'UDAP 06"), t);
+  creerFiche(c, { fermer() {} }).afficher({ electricite: { elements: [el("ligne-aerienne", "", ""), el("ligne-souterraine", "", "")] } });
+  assert.equal(lignesClasse(c, "fiche-element").length, 2);
+  assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent), [CONTRAINTES_SERVITUDES["ligne-aerienne"].contrainte]);
 });
 
-test("fiche_patrimoine_erreur", () => {
+test("fiche_element_sans_numero_ni_nom", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ patrimoine: { erreur: true } });
+  creerFiche(c, { fermer() {} }).afficher({ spr: { elements: [el("spr", "", "")] }, gaz: { elements: [el("zone-gaz", "", "")] } });
+  const lignes = lignesClasse(c, "fiche-element");
+  assert.equal(plat(lignes[0]), CONTRAINTES.spr.libelle);
+  assert.equal(plat(lignes[1]), CONTRAINTES_SERVITUDES["zone-gaz"].libelle);
+  assert.ok(!texteTotal(c).includes("n°"));
+});
+
+test("fiche_element_nom_sans_numero", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ forets: { elements: [el("foret", "", "Mont Boron")] } });
+  assert.equal(plat(lignesClasse(c, "fiche-element")[0]), `${CONTRAINTES_SERVITUDES.foret.libelle}, Mont Boron`);
+});
+
+test("fiche_detail", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ electricite: { elements: [
+    el("pt2", "", "Antibes décret du 08 octobre 2008", "Zone primaire de protection R=200m, H= 24m"),
+  ] } });
+  assert.equal(lignesClasse(c, "fiche-detail")[0].textContent, "Zone primaire de protection R=200m, H= 24m");
+  assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Indicatif, à confirmer auprès du gestionnaire de la servitude");
+});
+
+test("fiche_carte_vide", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ "ppr-paillon": { elements: [] }, sites: { elements: [el("inconnu", "", "x")] } });
   const t = texteTotal(c);
-  assert.ok(t.includes("Patrimoine injoignable"), t);
-  assert.equal(chercher(c, e => e.tagName === "H3"), null);
+  for (const s of ["PPR du Paillon", "Aucune cote de référence à moins de 25 m",
+    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", "Aucun site classé ou inscrit"]) {
+    assert.ok(t.includes(s), `${s} : ${t}`);
+  }
+});
+
+test("fiche_carte_erreur", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ monuments: { erreur: true }, cadastre: PARCELLE });
+  const t = texteTotal(c);
+  assert.ok(t.includes("Monuments historiques injoignable"), t);
+  assert.ok(t.includes("section LA n° 51"), t);
   assert.ok(!t.includes("Indicatif"), t);
+  assert.deepEqual(titresDe(c), ["Parcelle"]);
 });
 
-test("fiche_patrimoine_absent", () => {
+test("fiche_ordre_du_menu", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({
+    electricite: { elements: [] }, cadastre: PARCELLE, monuments: { elements: [] }, plum: { zones: [], prescriptions: [] },
+  });
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Électricité et radioélectricité"]);
+});
+
+test("fiche_cartes_absentes", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ cadastre: PARCELLE });
   const t = texteTotal(c);
-  assert.ok(!t.includes("Patrimoine"), t);
   assert.ok(!t.includes("Indicatif"), t);
-});
-
-test("fiche_patrimoine_ordre", () => {
-  const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({
-    plum: { zones: [], prescriptions: [] }, cadastre: PARCELLE, patrimoine: PROTECTIONS,
-  });
-  const titres = [];
-  (function parcourir(e) {
-    if (e.tagName === "H3") titres.push(e.textContent);
-    for (const f of e.enfants ?? []) parcourir(f);
-  })(c);
-  assert.deepEqual(titres, ["Zone", "Prescriptions", "Parcelle", "Patrimoine"]);
+  assert.deepEqual(titresDe(c), ["Parcelle"]);
 });

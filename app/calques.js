@@ -1,48 +1,77 @@
-// Calques de la carte (PLUm, cadastre et patrimoine de la Métropole) en Lambert 93 : description, ordre de pose,
-// mémoire de ceux qui sont allumés. Module pur, sans ArcGIS : app/carte.js construit les couches.
+// Cartes thématiques de la Métropole (PLUm, cadastre, patrimoine, servitudes) en Lambert 93 : description,
+// ordre de pose, mémoire de celles qui sont allumées. Module pur, sans ArcGIS : app/carte.js construit les
+// couches, app/lecture.js interroge les cartes qui ont un classement. Ajouter une carte = une entrée de
+// CALQUES (et son id dans ORDRE_CARTE).
+
+import { classerMonuments, classerSites, classerSpr } from "./patrimoine.js";
+import { classerElectricite, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr } from "./servitudes.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
+const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
+const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
+const ATTRIBUTION = "Métropole Nice Côte d'Azur";
+
+/** Sous-couches du PLUm retenues : 0 à 83 (hors fond de plan), puis 95 et 96. */
+export const COUCHES_PLUM = [...Array(84).keys(), 95, 96];
+
+export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
+export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
+
+// Carte lue : identify sur services[0] (couches), résultats classés par `classer`.
+const carteLue = (id, nom, groupe, url, couches, classer, vide, mention, tolerance) => ({
+  id, nom, groupe, services: [{ url, couches }], opacite: 0.8, attribution: ATTRIBUTION,
+  classer, vide, mention, ...(tolerance ? { tolerance } : {}),
+});
 
 /**
- * Calques proposés, dans l'ordre des boutons du panneau. Un calque est posé comme un groupe de
+ * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches, une par service.
- * - services : { url, masquer } ; masquer = sous-couches du service à ne pas afficher ;
+ * - groupe : titre de la section du panneau ;
+ * - services : { url, couches? } ; couches = sous-couches feuilles retenues (un id de groupe est ignoré), les autres
+ *   sont retirées de l'affichage ; sans couches, le service s'affiche en entier ;
  * - opacite : appliquée au groupe ;
- * - attribution : crédit à afficher, null pour laisser celui des services.
+ * - attribution : crédit à afficher, null pour laisser celui des services ;
+ * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0] ; absent
+ *   pour les cartes lues autrement (PLUm, cadastre) ;
+ * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments ;
+ * - tolerance : tolérance d'identify en pixels (3 par défaut).
  */
 export const CALQUES = [
-  {
-    id: "plum",
-    nom: "PLUm",
-    services: [
-      { url: SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer", masquer: [84] }, // groupe « FOND DE PLAN » (84, sous-couches 85 à 93)
-    ],
-    opacite: 0.8,
-    attribution: "Métropole Nice Côte d'Azur",
-  },
-  {
-    id: "cadastre",
-    nom: "Cadastre",
-    services: [
-      { url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", masquer: [] },
-    ],
-    opacite: 1,
-    attribution: null,
-  },
-  {
-    id: "patrimoine",
-    nom: "Patrimoine",
-    services: [
-      { url: SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer", masquer: [20, 23, 24, 7, 10, 13, 30, 31, 32, 19] },
-      { url: SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer", masquer: [] },
-    ],
-    opacite: 0.8,
-    attribution: "Métropole Nice Côte d'Azur",
-  },
+  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
+  { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer" }], opacite: 1, attribution: null },
+  carteLue("monuments", "Monuments historiques", "Patrimoine", SERV, [0, 21], classerMonuments, "Aucun monument historique", MENTION_UDAP),
+  carteLue("sites", "Sites classés et inscrits", "Patrimoine", SERV, [22], classerSites, "Aucun site classé ou inscrit", MENTION_UDAP),
+  carteLue("spr", "Site patrimonial remarquable", "Patrimoine", SPR, [0], classerSpr, "Aucun site patrimonial remarquable", MENTION_UDAP),
+  carteLue("electricite", "Électricité et radioélectricité", "Servitudes", SERV, [28, 29, 30, 31], classerElectricite, "Aucune servitude électrique ou radioélectrique", MENTION_SERVITUDE),
+  carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE),
+  carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE),
+  carteLue("forets", "Bois et forêts", "Servitudes", SERV, [20], classerForets, "Aucune forêt relevant du régime forestier", MENTION_SERVITUDE),
+  carteLue("captages", "Captages d'eau", "Servitudes", SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE),
+  carteLue("ppr-paillon", "PPR du Paillon", "Servitudes", SERV, [25], classerPpr, "Aucune cote de référence à moins de 25 m",
+    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", 95),
 ];
 
+/** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
+export function groupesCalques(calques = CALQUES) {
+  const groupes = [];
+  for (const c of calques) {
+    let g = groupes.find((x) => x.nom === c.groupe);
+    if (!g) groupes.push(g = { nom: c.groupe, calques: [] });
+    g.calques.push(c);
+  }
+  return groupes;
+}
+
+/**
+ * Sous-couches de `ids` rangées dans l'ordre `ordre` (celui du service, de bas en haut) ; les ids
+ * absents de `ordre` sont ignorés.
+ */
+export function ordonnerSousCouches(ids, ordre) {
+  return ordre.filter((id) => ids.includes(id));
+}
+
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "patrimoine", "plum"];
+export const ORDRE_CARTE = ["cadastre", "spr", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien", "electricite", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`
