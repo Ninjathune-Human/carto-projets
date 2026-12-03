@@ -1,9 +1,11 @@
 // Fiche du point touché : rendu, dans le panneau latéral, de ce qui a été lu en un point de la carte
-// (zone et prescriptions du PLUm, parcelle du cadastre, protections patrimoniales). Sans ArcGIS. Les
+// (zone et prescriptions du PLUm, parcelle du cadastre, éléments de chaque carte lue). Sans ArcGIS. Les
 // éléments sont créés par le document du conteneur (ownerDocument), ce qui permet de tester en Node
 // avec un DOM factice.
 
+import { CALQUES } from "./calques.js";
 import { CONTRAINTES } from "./patrimoine.js";
+import { CONTRAINTES_SERVITUDES } from "./servitudes.js";
 
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
@@ -100,21 +102,28 @@ export function creerFiche(conteneur, { fermer }) {
     return rubrique("Parcelle", ligne(reference), ...(contenance ? [ligne(contenance)] : []));
   }
 
-  // Une protection : sa ligne (libellé puis nom éventuel) suivie de sa contrainte. Type inconnu : ignoré.
-  function lignesProtection({ type, nom }) {
-    const texte = CONTRAINTES[type];
-    if (!texte) return [];
-    const l = noeud("p", "fiche-ligne fiche-protection");
-    l.append(noeud("span", "fiche-protection-type", texte.libelle));
-    if (nom) l.append(noeud("span", "fiche-protection-nom", ` ${nom}`));
-    return [l, noeud("p", "fiche-ligne fiche-contrainte", texte.contrainte)];
+  const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type];
+
+  // Un élément : sa ligne (libellé, numéro, nom) puis son détail éventuel. Type inconnu : ignoré.
+  function ligneElement({ type, numero, nom, detail }) {
+    const l = noeud("p", "fiche-ligne fiche-element");
+    l.append(noeud("span", "fiche-element-type", texteType(type).libelle));
+    if (numero) l.append(noeud("span", "fiche-element-numero", ` n° ${numero}`));
+    if (nom) l.append(noeud("span", "fiche-element-nom", `, ${nom}`));
+    return detail ? [l, noeud("p", "fiche-ligne fiche-detail", detail)] : [l];
   }
 
-  function rubriquePatrimoine(patrimoine) {
-    if (patrimoine.erreur) return erreurSeule("Patrimoine injoignable");
-    const lignes = patrimoine.protections.flatMap(lignesProtection);
-    if (!lignes.length) lignes.push(vide("Aucune protection patrimoniale"));
-    return rubrique("Patrimoine", ...lignes, noeud("p", "fiche-ligne fiche-mention", "Indicatif, à confirmer auprès de l'UDAP 06"));
+  // La contrainte suit le dernier élément de chaque suite d'éléments de même type.
+  function rubriqueCarte(calque, lu) {
+    if (lu.erreur) return erreurSeule(`${calque.nom} injoignable`);
+    const connus = lu.elements.filter((e) => texteType(e.type));
+    const lignes = connus.flatMap((e, i) => {
+      const suite = ligneElement(e);
+      if (connus[i + 1]?.type !== e.type) suite.push(noeud("p", "fiche-ligne fiche-contrainte", texteType(e.type).contrainte));
+      return suite;
+    });
+    if (!lignes.length) lignes.push(vide(calque.vide));
+    return rubrique(calque.nom, ...lignes, noeud("p", "fiche-ligne fiche-mention", calque.mention));
   }
 
   function montrer(...contenu) {
@@ -128,9 +137,13 @@ export function creerFiche(conteneur, { fermer }) {
     },
     afficher(resultat) {
       const blocs = [];
-      if (resultat.plum) blocs.push(...rubriquesPlum(resultat.plum));
-      if (resultat.cadastre) blocs.push(rubriqueParcelle(resultat.cadastre));
-      if (resultat.patrimoine) blocs.push(rubriquePatrimoine(resultat.patrimoine));
+      for (const calque of CALQUES) {
+        const lu = resultat[calque.id];
+        if (!lu) continue;
+        if (calque.id === "plum") blocs.push(...rubriquesPlum(lu));
+        else if (calque.id === "cadastre") blocs.push(rubriqueParcelle(lu));
+        else if (calque.classer) blocs.push(rubriqueCarte(calque, lu));
+      }
       montrer(...blocs);
     },
     vider() {
