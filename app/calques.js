@@ -27,8 +27,8 @@ const carteLue = (id, nom, groupe, url, couches, classer, vide, mention, toleran
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches, une par service.
  * - groupe : titre de la section du panneau ;
- * - services : { url, couches? } ; couches = sous-couches retenues, les autres sont retirées de
- *   l'affichage ; sans couches, le service s'affiche en entier ;
+ * - services : { url, couches? } ; couches = sous-couches feuilles retenues (un id de groupe est ignoré), les autres
+ *   sont retirées de l'affichage ; sans couches, le service s'affiche en entier ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
  * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0] ; absent

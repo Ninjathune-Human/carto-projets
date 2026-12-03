@@ -108,18 +108,18 @@ export function creerFiche(conteneur, { fermer }) {
   function ligneElement({ type, numero, nom, detail }) {
     const l = noeud("p", "fiche-ligne fiche-element");
     l.append(noeud("span", "fiche-element-type", texteType(type).libelle));
-    if (numero) l.append(noeud("span", "fiche-element-numero", ` n° ${numero}`));
+    if (numero) l.append(noeud("span", "fiche-element-numero", ` n°\u00a0${numero}`));
     if (nom) l.append(noeud("span", "fiche-element-nom", `, ${nom}`));
     return detail ? [l, noeud("p", "fiche-ligne fiche-detail", detail)] : [l];
   }
 
-  // La contrainte suit le dernier élément de chaque suite d'éléments de même type.
+  // La contrainte suit le dernier élément de chaque suite d'éléments qui portent le même texte de contrainte.
   function rubriqueCarte(calque, lu) {
     if (lu.erreur) return erreurSeule(`${calque.nom} injoignable`);
     const connus = lu.elements.filter((e) => texteType(e.type));
     const lignes = connus.flatMap((e, i) => {
       const suite = ligneElement(e);
-      if (connus[i + 1]?.type !== e.type) suite.push(noeud("p", "fiche-ligne fiche-contrainte", texteType(e.type).contrainte));
+      if ((connus[i + 1] && texteType(connus[i + 1].type).contrainte) !== texteType(e.type).contrainte) suite.push(noeud("p", "fiche-ligne fiche-contrainte", texteType(e.type).contrainte));
       return suite;
     });
     if (!lignes.length) lignes.push(vide(calque.vide));

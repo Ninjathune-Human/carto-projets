@@ -67,7 +67,7 @@ test("classer_ppr", () => {
     r(25, { COTE_PPR: "20.38" }), r(25, { COTE_PPR: "19.32" }), r(25, { COTE_PPR: "19.32" }),
     r(25, { COTE_PPR: "Null" }), r(25, { COTE_PPR: "abc" }), r(25, { COTE_PPR: "9.5" }), r(24, { COTE_PPR: "1.00" }),
   ]), [
-    el("cote-ppr", "", "9,50 m NGF"), el("cote-ppr", "", "19,32 m NGF"), el("cote-ppr", "", "20,38 m NGF"),
+    el("cote-ppr", "", "9,50 m\u00a0NGF"), el("cote-ppr", "", "19,32 m\u00a0NGF"), el("cote-ppr", "", "20,38 m\u00a0NGF"),
   ]);
   assert.deepEqual(classerPpr(undefined), []);
 });

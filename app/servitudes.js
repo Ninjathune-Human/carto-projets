@@ -126,5 +126,5 @@ export function classerPpr(resultats) {
     if (texte(attrs(r).COTE_PPR) !== "" && Number.isFinite(v)) cotes.push(v);
   }
   cotes.sort((a, b) => a - b);
-  return rangerElements(cotes.map((v) => el("cote-ppr", `${FORMAT_COTE.format(v)} m NGF`)), ORDRE);
+  return rangerElements(cotes.map((v) => el("cote-ppr", `${FORMAT_COTE.format(v)} m\u00a0NGF`)), ORDRE);
 }

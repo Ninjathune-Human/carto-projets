@@ -2,7 +2,7 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
-// Couches, de bas en haut : fond (carte.basemap), calques (Cadastre, Patrimoine puis PLUm, afficherCalque),
+// Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
 // la Métropole reste ainsi visible sous le voile.
 
@@ -355,10 +355,11 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     try {
       await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }))), DELAI_FOND_MS);
       // Les services en cache sans couches dynamiques refusent `visible = false` (SDK 5.2) : on remplace
-      // les sous-couches par celles retenues, dans l'ordre du service.
+      // les sous-couches par celles retenues, dans l'ordre du service. Seules les feuilles comptent : un
+      // groupe listé avec ses enfants ferait passer l'export en couches dynamiques, refusées par ces services.
       services.forEach((s, i) => {
         const couches = calque.services[i].couches;
-        if (couches) s.sublayers = ordonnerSousCouches(couches, s.allSublayers.toArray().map(c => c.id)).map(id => ({ id }));
+        if (couches) s.sublayers = ordonnerSousCouches(couches, s.allSublayers.toArray().filter(c => !c.sublayers?.length).map(c => c.id)).map(id => ({ id }));
       });
     } catch {
       if (essai !== jetonsCalques.get(id)) { for (const s of services) s.cancelLoad(); return false; }

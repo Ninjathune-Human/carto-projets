@@ -72,8 +72,13 @@ function segment(groupe, valeur, texte, coche, choisir) {
 const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
 nombreCartes.id = "vue-nombre";
 nombreCartes.className = "vues-nombre";
+nombreCartes.setAttribute("aria-hidden", "true");
+const nombreCartesVoix = document.createElement("span"); // lu par les lecteurs d'écran : « Cartes, 2 allumées »
+nombreCartesVoix.className = "visuellement-cache";
+// Le span caché étant positionné en absolu, le calcul du nom accessible glisse une espace avant la virgule :
+// le nom complet est donc aussi posé sur le bouton radio (aria-label), pour lire « Cartes, 2 allumées ».
 const [choixCartes, etiquetteCartes] = segment("vue", "cartes", "Cartes", false, montrerVue);
-etiquetteCartes.append(nombreCartes); // « Cartes » puis le nombre
+etiquetteCartes.append(nombreCartes, nombreCartesVoix); // « Cartes » puis le nombre
 $("vues").replaceChildren(...segment("vue", "projets", "Projets", true, montrerVue), choixCartes, etiquetteCartes);
 
 function montrerVue(id) {
@@ -102,6 +107,9 @@ const allumes = () => CALQUES.filter(c => boutonsCalques[c.id].getAttribute("ari
 function majNombreCartes() {
   const n = allumes().length;
   nombreCartes.textContent = n ? String(n) : "";
+  nombreCartesVoix.textContent = n ? `, ${n} ${n > 1 ? "allumées" : "allumée"}` : "";
+  if (n) choixCartes.setAttribute("aria-label", `Cartes${nombreCartesVoix.textContent}`);
+  else choixCartes.removeAttribute("aria-label");
 }
 
 // Mémoire : un seul identifiant change à la fois, les autres restent comme ils sont (un calque en échec
@@ -297,8 +305,12 @@ function supprimerProjet(id) {
   bandeau.montrer(`${nomDe(entree.fiche)} supprimé`, () => {
     const depuisBandeau = $("bandeau").contains(document.activeElement);
     restaurerProjet(entree);
-    // Annuler au clavier : le focus revient au Supprimer de la ligne rétablie.
-    if (depuisBandeau) [...liste.children].find(li => li.dataset.id === id)?.querySelector(".btn")?.focus();
+    // Annuler au clavier : le focus revient au Supprimer de la ligne rétablie ; si la liste est masquée
+    // (vue Cartes), au segment de vue coché, la ligne n'étant pas atteignable.
+    if (depuisBandeau) {
+      if ($("projets").hidden) $("vues").querySelector("input:checked")?.focus();
+      else [...liste.children].find(li => li.dataset.id === id)?.querySelector(".btn")?.focus();
+    }
   });
   // Au clavier, le focus passe à Annuler plutôt que de se perdre avec la ligne retirée.
   if (focusDansLigne) $("bandeau").querySelector("button").focus();

@@ -170,12 +170,19 @@ test("fiche_monuments", () => {
   const lignes = lignesClasse(c, "fiche-element");
   assert.equal(lignes.length, 3);
   assert.equal(chercher(lignes[0], (e) => e.classes?.has("fiche-element-type")).textContent, "Monument historique inscrit");
-  assert.equal(plat(lignes[0]), "Monument historique inscrit n° 64, Musée Masséna");
-  assert.equal(plat(lignes[1]), "Abords du monument historique n° 64, Musée Masséna (inscrit)");
+  assert.equal(plat(lignes[0]), "Monument historique inscrit n°\u00a064, Musée Masséna");
+  assert.equal(plat(lignes[1]), "Abords du monument historique n°\u00a064, Musée Masséna (inscrit)");
   assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent),
     [CONTRAINTES["mh-inscrit"].contrainte, CONTRAINTES.abords.contrainte]);
   assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Indicatif, à confirmer auprès de l'UDAP 06");
   assert.ok(texteTotal(c).includes("Monuments historiques"));
+});
+
+test("fiche_contrainte_commune", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ electricite: { elements: [el("ligne-aerienne", "", ""), el("ligne-souterraine", "", "")] } });
+  assert.equal(lignesClasse(c, "fiche-element").length, 2);
+  assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent), [CONTRAINTES_SERVITUDES["ligne-aerienne"].contrainte]);
 });
 
 test("fiche_element_sans_numero_ni_nom", () => {
