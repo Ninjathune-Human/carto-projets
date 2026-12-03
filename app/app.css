@@ -113,7 +113,7 @@ body {
 /* ---------------------------------------------------------------- boutons de calque */
 
 .calques { display: flex; gap: 8px; }
-.calques > .btn { flex: 1 1 0; min-inline-size: 0; }
+.calques > .btn { flex: 1 1 0; min-inline-size: 0; --btn-pad: 0.4375rem; }   /* marge réduite : « Patrimoine » tient dans un tiers de 22rem et d'un iPhone de 375 px */
 /* Allumé : rempli ; éteint : le contour du bouton secondaire, comme le sélecteur de fond. */
 .calques > .btn[aria-pressed="true"] { --btn-bg: var(--accent); --btn-fg: var(--on-accent); box-shadow: none; }
 
@@ -189,6 +189,10 @@ body {
 .fiche-lecture, .fiche-vide { color: var(--gris); }
 .fiche-lecture { margin-block-start: 0.5rem; }
 .fiche-code { font-weight: 600; margin-inline-end: 0.5rem; }
+.fiche-protection-type { font-weight: 600; }
+.fiche-contrainte { color: var(--encre); }
+.fiche-contrainte + .fiche-protection { margin-block-start: 0.5rem; }
+.fiche-ligne.fiche-mention { margin-block-start: 0.375rem; color: var(--gris); font-size: 0.75rem; }
 .fiche-lien { position: relative; margin-inline-start: 0.5rem; color: var(--encre); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
 .fiche-lien::before { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (1lh - 44px) / 2); }
 .fiche-lien:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -32,7 +32,7 @@ document.addEventListener("click", e => {
   if (e.target.closest('[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 
-// Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-plum », « calque-cadastre » (carte), « projet » (file et
+// Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-plum », « calque-cadastre », « calque-patrimoine » (carte), « projet » (file et
 // import), « stock » (stockage et fiches illisibles), « couche » (couche des projets).
 const message = creerMessages($("messages"));
 

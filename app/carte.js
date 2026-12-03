@@ -2,7 +2,7 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
-// Couches, de bas en haut : fond (carte.basemap), calques (Cadastre puis PLUm, afficherCalque),
+// Couches, de bas en haut : fond (carte.basemap), calques (Cadastre, Patrimoine puis PLUm, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
 // la Métropole reste ainsi visible sous le voile.
 
@@ -103,7 +103,7 @@ function renduContour(echelleMin) {
 /**
  * Crée la carte dans conteneur (élément DOM).
  * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond », « contour »,
- * « calque-plum » et « calque-cadastre » ; un texte null efface la clé.
+ * « calque-plum », « calque-cadastre » et « calque-patrimoine » ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
  * poserRepere(point), modules } quand la
@@ -113,10 +113,11 @@ function renduContour(echelleMin) {
  * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix une fois
  *   le fond chargé ; un fond qui échoue ou ne répond pas en DELAI_FOND_MS laisse à l'écran le fond qui
  *   y était ; rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
- * - afficherCalque(id, allume) : « plum » ou « cadastre » (CALQUES). Allumer charge le service sous
- *   DELAI_FOND_MS, masque ses sous-couches à masquer et le pose tout en bas des couches de la carte
- *   (sous les projets), Cadastre sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
- *   « calque-<id> » et rend true une fois sa vue créée. Un échec (délai, erreur du service ou de sa vue) retire le calque,
+ * - afficherCalque(id, allume) : « plum », « cadastre » ou « patrimoine » (CALQUES). Allumer charge
+ *   tous les services du calque ensemble sous DELAI_FOND_MS, masque leurs sous-couches à masquer et
+ *   pose le calque, en groupe de couches, tout en bas des couches de la carte (sous les projets),
+ *   Cadastre sous Patrimoine sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
+ *   « calque-<id> » et rend true une fois créées la vue du groupe et celles de ses services. Un échec (délai, erreur du service ou de sa vue) retire le calque,
  *   donne le message « calque-<id> » en alerte et rend false, le fond restant intact. Éteindre le
  *   retire (et abandonne un chargement en cours), efface le message et rend true. Seule la dernière
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
@@ -144,6 +145,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/geometry/Extent.js",
       "@arcgis/core/layers/WMTSLayer.js",
       "@arcgis/core/layers/MapImageLayer.js",
+      "@arcgis/core/layers/GroupLayer.js",
       "@arcgis/core/layers/Layer.js",
       "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
       "@arcgis/core/layers/support/TileInfo.js",
@@ -154,7 +156,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer,
-    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, Layer, BaseLayerViewGL2D, TileInfo,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo,
   ] = modules;
 
   const carte = new EsriMap();
@@ -298,24 +300,31 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   });
 
   // ------------------------------------------------------------ calques
-  const calquesPoses = new Map(); // id -> MapImageLayer en chargement ou sur la carte
+  // id -> { services: MapImageLayer[], groupe: GroupLayer | null } ; groupe reste null tant que les
+  // services se chargent, puis c'est lui qui figure dans carte.layers.
+  const calquesPoses = new Map();
   const jetonsCalques = new Map(); // id -> numéro de la dernière demande
   const calqueDe = id => CALQUES.find(c => c.id === id);
-  const idsAffiches = () => CALQUES.map(c => c.id).filter(id => carte.layers.includes(calquesPoses.get(id)));
+  const idsAffiches = () => CALQUES.map(c => c.id).filter(id => {
+    const groupe = calquesPoses.get(id)?.groupe;
+    return groupe && carte.layers.includes(groupe);
+  });
 
-  function creerCoucheCalque(calque) {
-    const options = { url: calque.url, opacity: calque.opacite };
-    if (calque.attribution) options.copyright = calque.attribution;
-    return new MapImageLayer(options);
+  function creerServicesCalque(calque) {
+    return calque.services.map(service => {
+      const options = { url: service.url };
+      if (calque.attribution) options.copyright = calque.attribution;
+      return new MapImageLayer(options);
+    });
   }
 
-  // Retire le calque de la carte et l'oublie (abandonne son chargement s'il est en cours).
+  // Retire le calque de la carte et l'oublie (abandonne le chargement de ses services s'il est en cours).
   function retirerCalque(id) {
-    const couche = calquesPoses.get(id);
-    if (!couche) return;
+    const pose = calquesPoses.get(id);
+    if (!pose) return;
     calquesPoses.delete(id);
-    couche.cancelLoad(); // sans effet sur une couche chargée ou en échec
-    carte.remove(couche);
+    for (const service of pose.services) service.cancelLoad(); // sans effet sur un service chargé ou en échec
+    if (pose.groupe) carte.remove(pose.groupe);
   }
 
   function calqueRefuse(calque) {
@@ -334,42 +343,53 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       onMessage(cle, null);
       return true;
     }
-    if (carte.layers.includes(calquesPoses.get(id))) { // déjà posé : rien à refaire
+    const existant = calquesPoses.get(id)?.groupe;
+    if (existant && carte.layers.includes(existant)) { // déjà posé : rien à refaire
       onMessage(cle, null);
       return true;
     }
     retirerCalque(id); // chargement antérieur supplanté
-    const couche = creerCoucheCalque(calque);
-    calquesPoses.set(id, couche);
+    const services = creerServicesCalque(calque);
+    const pose = { services, groupe: null };
+    calquesPoses.set(id, pose);
     try {
-      await sousDelai(signal => couche.load({ signal }), DELAI_FOND_MS);
-      for (const n of calque.masquer) {
-        const sous = couche.findSublayerById(n);
-        if (sous) sous.visible = false;
-      }
+      await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }))), DELAI_FOND_MS);
+      services.forEach((s, i) => {
+        for (const n of calque.services[i].masquer) {
+          const sous = s.findSublayerById(n);
+          if (sous) sous.visible = false;
+        }
+      });
     } catch {
-      if (essai !== jetonsCalques.get(id)) { couche.cancelLoad(); return false; }
+      if (essai !== jetonsCalques.get(id)) { for (const s of services) s.cancelLoad(); return false; }
       calqueRefuse(calque);
       return false;
     }
     if (essai !== jetonsCalques.get(id)) return false;
-    carte.add(couche, indexCalque(id, idsAffiches()));
-    // Affiché seulement une fois sa vue créée : une erreur de vue vaut échec (le gestionnaire de
+    const groupe = new GroupLayer({ layers: services, opacity: calque.opacite, title: calque.nom, listMode: "hide" });
+    pose.groupe = groupe;
+    carte.add(groupe, indexCalque(id, idsAffiches()));
+    // Affiché seulement une fois créées la vue du groupe et celles de ses services (la vue du groupe
+    // n'attend pas celles de ses enfants) : une erreur de vue vaut échec (le gestionnaire de
     // layerview-create-error a pu retirer le calque et donner le message avant ce rejet).
     try {
-      await sousDelai(() => vue.whenLayerView(couche), DELAI_FOND_MS);
+      await sousDelai(() => Promise.all([groupe, ...services].map(c => vue.whenLayerView(c))), DELAI_FOND_MS);
     } catch {
-      if (essai === jetonsCalques.get(id) && calquesPoses.get(id) === couche) calqueRefuse(calque);
+      if (essai === jetonsCalques.get(id) && calquesPoses.get(id) === pose) calqueRefuse(calque);
       return false;
     }
-    if (essai !== jetonsCalques.get(id)) return false;
+    if (essai !== jetonsCalques.get(id) || calquesPoses.get(id) !== pose) return false;
     onMessage(cle, null);
     return true;
   }
 
-  // Un calque dont la vue échoue une fois posé est retiré comme un calque qui ne se charge pas.
+  // Un calque dont la vue échoue une fois posé (celle du groupe ou de l'un de ses services) est
+  // retiré comme un calque qui ne se charge pas.
   function calqueDeCouche(couche) {
-    return CALQUES.find(c => couche && calquesPoses.get(c.id) === couche);
+    return CALQUES.find(c => {
+      const pose = calquesPoses.get(c.id);
+      return couche && pose && (pose.groupe === couche || pose.services.includes(couche));
+    });
   }
 
   // ------------------------------------------------------------ repère

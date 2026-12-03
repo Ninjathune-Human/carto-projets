@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { texteParcelle, creerFiche } from "../fiche.js";
+import { CONTRAINTES } from "../patrimoine.js";
 
 // --- DOM factice : juste ce qu'utilise creerFiche ---
 
@@ -138,4 +139,71 @@ test("fiche_fermer", () => {
   fiche.vider();
   assert.equal(c.hidden, true);
   assert.equal(c.enfants.length, 0);
+});
+
+// --- Patrimoine ---
+
+const PROTECTIONS = { protections: [{ type: "mh-classe", nom: "Chapelle Saint-Pierre" }, { type: "spr", nom: "" }] };
+
+function lignesClasse(c, classe) {
+  const trouvees = [];
+  (function parcourir(e) {
+    if (e.classes?.has(classe)) trouvees.push(e);
+    for (const f of e.enfants ?? []) parcourir(f);
+  })(c);
+  return trouvees;
+}
+
+test("fiche_patrimoine", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ patrimoine: PROTECTIONS });
+  const t = texteTotal(c);
+  for (const s of ["Patrimoine", "Chapelle Saint-Pierre", "Indicatif, à confirmer auprès de l'UDAP 06"]) assert.ok(t.includes(s), t);
+  const lignes = lignesClasse(c, "fiche-protection");
+  assert.equal(lignes.length, 2);
+  assert.equal(chercher(lignes[0], e => e.classes?.has("fiche-protection-type")).textContent, CONTRAINTES["mh-classe"].libelle);
+  assert.equal(texteTotal(lignes[0]).replace(/\s+/g, " "), `${CONTRAINTES["mh-classe"].libelle} Chapelle Saint-Pierre`);
+  assert.equal(texteTotal(lignes[1]), CONTRAINTES.spr.libelle);
+  const contraintes = lignesClasse(c, "fiche-contrainte");
+  assert.deepEqual(contraintes.map(e => e.textContent), [CONTRAINTES["mh-classe"].contrainte, CONTRAINTES.spr.contrainte]);
+  assert.equal(lignesClasse(c, "fiche-mention")[0].textContent, "Indicatif, à confirmer auprès de l'UDAP 06");
+});
+
+test("fiche_patrimoine_vide", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ patrimoine: { protections: [] } });
+  const t = texteTotal(c);
+  assert.ok(t.includes("Patrimoine"), t);
+  assert.ok(t.includes("Aucune protection patrimoniale"), t);
+  assert.ok(t.includes("Indicatif, à confirmer auprès de l'UDAP 06"), t);
+});
+
+test("fiche_patrimoine_erreur", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ patrimoine: { erreur: true } });
+  const t = texteTotal(c);
+  assert.ok(t.includes("Patrimoine injoignable"), t);
+  assert.equal(chercher(c, e => e.tagName === "H3"), null);
+  assert.ok(!t.includes("Indicatif"), t);
+});
+
+test("fiche_patrimoine_absent", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ cadastre: PARCELLE });
+  const t = texteTotal(c);
+  assert.ok(!t.includes("Patrimoine"), t);
+  assert.ok(!t.includes("Indicatif"), t);
+});
+
+test("fiche_patrimoine_ordre", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({
+    plum: { zones: [], prescriptions: [] }, cadastre: PARCELLE, patrimoine: PROTECTIONS,
+  });
+  const titres = [];
+  (function parcourir(e) {
+    if (e.tagName === "H3") titres.push(e.textContent);
+    for (const f of e.enfants ?? []) parcourir(f);
+  })(c);
+  assert.deepEqual(titres, ["Zone", "Prescriptions", "Parcelle", "Patrimoine"]);
 });
