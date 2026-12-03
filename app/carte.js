@@ -2,11 +2,13 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
-// Couches, de bas en haut : fond (carte.basemap), couches ajoutées par ajouterCouche (projets),
-// voile, contour. Ce qui sort de la Métropole reste ainsi visible sous le voile.
+// Couches, de bas en haut : fond (carte.basemap), calques (Cadastre puis PLUm, afficherCalque),
+// couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
+// la Métropole reste ainsi visible sous le voile.
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
+import { CALQUES, indexCalque, texteCalqueInjoignable } from "./calques.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -38,7 +40,8 @@ const CADRE_VOILE = {
 
 const MSG_CONTOUR_ABSENT = "Contour absent";
 
-const couleurFond = () => getComputedStyle(document.documentElement).getPropertyValue("--fond").trim() || "#f7f6f2";
+const variableCss = (nom, defaut) => getComputedStyle(document.documentElement).getPropertyValue(nom).trim() || defaut;
+const couleurFond = () => variableCss("--fond", "#f7f6f2");
 
 // localStorage peut lever dès son accès (stockage désactivé, navigation privée).
 export function stockageLocal() {
@@ -99,16 +102,26 @@ function renduContour(echelleMin) {
 
 /**
  * Crée la carte dans conteneur (élément DOM).
- * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond » et « contour » ;
- * un texte null efface la clé.
+ * onMessage(cle, texte, alerte) : messages à afficher, clés « sdk », « fond », « contour »,
+ * « calque-plum » et « calque-cadastre » ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
- * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), modules } quand la
+ * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
+ * poserRepere(point), modules } quand la
  * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
  * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
- * - ajouterCouche(couche) : au-dessus du fond, sous le voile et le contour ;
+ * - ajouterCouche(couche) : au-dessus du fond et des calques, sous le repère, le voile et le contour ;
  * - choisirFond(id) : « aerien » ou « plan » ; garde le centre et l'échelle, mémorise le choix une fois
  *   le fond chargé ; un fond qui échoue ou ne répond pas en DELAI_FOND_MS laisse à l'écran le fond qui
  *   y était ; rend une promesse de booléen (fond affiché ou non), jamais rejetée ;
+ * - afficherCalque(id, allume) : « plum » ou « cadastre » (CALQUES). Allumer charge le service sous
+ *   DELAI_FOND_MS, masque ses sous-couches à masquer et le pose tout en bas des couches de la carte
+ *   (sous les projets), Cadastre sous PLUm, quel que soit l'ordre d'allumage, puis efface le message
+ *   « calque-<id> » et rend true. Un échec (délai, erreur du service ou de sa vue) retire le calque,
+ *   donne le message « calque-<id> » en alerte et rend false, le fond restant intact. Éteindre le
+ *   retire (et abandonne un chargement en cours), efface le message et rend true. Seule la dernière
+ *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
+ * - poserRepere([x, y] | null) : un seul repère (point plein, liseré clair) en Lambert 93, au-dessus
+ *   des projets et sous le voile ; null le retire ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
 export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
@@ -147,6 +160,9 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const carte = new EsriMap();
   // Couches posées au-dessus de celles d'ajouterCouche, de bas en haut.
   const dessus = [];
+  // Repère du point touché : juste au-dessus des projets, sous le voile et le contour.
+  const coucheRepere = new GraphicsLayer({ title: "Repère", listMode: "hide" });
+  dessus.push(coucheRepere);
 
   const contour = await promesseContour;
   const tailleVue = () => [Math.max(1, conteneur.clientWidth), Math.max(1, conteneur.clientHeight)];
@@ -181,8 +197,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       legendEnabled: false,
     });
     dessus.push(trait);
-    carte.addMany(dessus);
   }
+  carte.addMany(dessus);
 
   const centre = contour
     ? [(contour.etendue.xmin + contour.etendue.xmax) / 2, (contour.etendue.ymin + contour.etendue.ymax) / 2]
@@ -274,10 +290,95 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   vue.on("layerview-create-error", ev => {
+    const calque = calqueDeCouche(ev.layer);
+    if (calque) { calqueRefuse(calque); return; }
     if (!estDuFond(ev.layer)) return; // les autres couches sont suivies par l'appelant
     const fond = FONDS.find(f => fondsCharges.get(f.id)?.baseLayers.includes(ev.layer));
     if (fond) fondRefuse(fond);
   });
+
+  // ------------------------------------------------------------ calques
+  const calquesPoses = new Map(); // id -> MapImageLayer en chargement ou sur la carte
+  const jetonsCalques = new Map(); // id -> numéro de la dernière demande
+  const calqueDe = id => CALQUES.find(c => c.id === id);
+  const idsAffiches = () => CALQUES.map(c => c.id).filter(id => carte.layers.includes(calquesPoses.get(id)));
+
+  function creerCoucheCalque(calque) {
+    const options = { url: calque.url, opacity: calque.opacite };
+    if (calque.attribution) options.copyright = calque.attribution;
+    return new MapImageLayer(options);
+  }
+
+  // Retire le calque de la carte et l'oublie (abandonne son chargement s'il est en cours).
+  function retirerCalque(id) {
+    const couche = calquesPoses.get(id);
+    if (!couche) return;
+    calquesPoses.delete(id);
+    couche.cancelLoad(); // sans effet sur une couche chargée ou en échec
+    carte.remove(couche);
+  }
+
+  function calqueRefuse(calque) {
+    retirerCalque(calque.id);
+    onMessage("calque-" + calque.id, texteCalqueInjoignable(calque.nom), true);
+  }
+
+  async function afficherCalque(id, allume) {
+    const calque = calqueDe(id);
+    if (!calque) return false;
+    const essai = (jetonsCalques.get(id) ?? 0) + 1;
+    jetonsCalques.set(id, essai);
+    const cle = "calque-" + id;
+    if (!allume) {
+      retirerCalque(id);
+      onMessage(cle, null);
+      return true;
+    }
+    if (carte.layers.includes(calquesPoses.get(id))) { // déjà posé : rien à refaire
+      onMessage(cle, null);
+      return true;
+    }
+    retirerCalque(id); // chargement antérieur supplanté
+    const couche = creerCoucheCalque(calque);
+    calquesPoses.set(id, couche);
+    try {
+      await sousDelai(signal => couche.load({ signal }), DELAI_FOND_MS);
+      for (const n of calque.masquer) {
+        const sous = couche.findSublayerById(n);
+        if (sous) sous.visible = false;
+      }
+    } catch {
+      if (essai !== jetonsCalques.get(id)) { couche.cancelLoad(); return false; }
+      calqueRefuse(calque);
+      return false;
+    }
+    if (essai !== jetonsCalques.get(id)) return false;
+    carte.add(couche, indexCalque(id, idsAffiches()));
+    onMessage(cle, null);
+    return true;
+  }
+
+  // Un calque dont la vue échoue une fois posé est retiré comme un calque qui ne se charge pas.
+  function calqueDeCouche(couche) {
+    return CALQUES.find(c => calquesPoses.get(c.id) === couche);
+  }
+
+  // ------------------------------------------------------------ repère
+  function poserRepere(point) {
+    coucheRepere.removeAll();
+    if (!point) return;
+    coucheRepere.add(new Graphic({
+      geometry: new Point({ x: point[0], y: point[1], spatialReference: SR }),
+      // Tailles en points : 9 pt font 12 px.
+      symbol: {
+        type: "simple-marker",
+        style: "circle",
+        size: 9,
+        color: variableCss("--encre", COULEUR_CONTOUR),
+        outline: { color: couleurFond(), width: 1.5 },
+      },
+    }));
+  }
 
   try {
     await vue.when();
@@ -323,5 +424,5 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     carte.add(couche, i >= 0 ? i : carte.layers.length);
   }
 
-  return { vue, carte, cadrer, ajouterCouche, choisirFond, modules: { Layer, BaseLayerViewGL2D, TileInfo } };
+  return { vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, modules: { Layer, BaseLayerViewGL2D, TileInfo } };
 }
