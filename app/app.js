@@ -7,6 +7,9 @@
 
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
+import { CALQUES, calquesMemorises, memoriserCalques } from "./calques.js";
+import { lirePoint } from "./lecture.js";
+import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
@@ -29,7 +32,7 @@ document.addEventListener("click", e => {
   if (e.target.closest('[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 
-// Zone de message, une ligne par clé : « sdk », « fond », « contour » (carte), « projet » (file et
+// Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-plum », « calque-cadastre » (carte), « projet » (file et
 // import), « stock » (stockage et fiches illisibles), « couche » (couche des projets).
 const message = creerMessages($("messages"));
 
@@ -67,6 +70,111 @@ segments.replaceChildren(...FONDS.flatMap(f => {
   etiquette.append(libelle);
   return [choix, etiquette];
 }));
+
+// ---------------------------------------------------------------- calques et fiche du point touché
+
+// Le bouton enfoncé dit « allumé ». Un jeton par calque écarte le résultat d'un allumage dépassé par
+// un toucher plus récent (afficherCalque rend false aussi quand sa demande est remplacée).
+const boutonsCalques = {};
+const jetonsCalques = {};
+const allumes = () => CALQUES.filter(c => boutonsCalques[c.id].getAttribute("aria-pressed") === "true").map(c => c.id);
+
+// Mémoire : un seul identifiant change à la fois, les autres restent comme ils sont (un calque en échec
+// au démarrage garde donc sa place).
+function memoriser(id, allume) {
+  const ids = calquesMemorises(stockageLocal()).filter(x => x !== id);
+  if (allume) ids.push(id);
+  memoriserCalques(stockageLocal(), CALQUES.map(c => c.id).filter(x => ids.includes(x)));
+}
+
+const memorises = calquesMemorises(stockageLocal());
+for (const c of CALQUES) {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className = "btn";
+  bouton.dataset.variant = "secondaire";
+  bouton.setAttribute("aria-pressed", String(memorises.includes(c.id)));
+  const libelle = document.createElement("span");
+  libelle.textContent = c.nom;
+  bouton.append(libelle);
+  bouton.addEventListener("click", () => basculerCalque(c.id, bouton.getAttribute("aria-pressed") !== "true"));
+  boutonsCalques[c.id] = bouton;
+  jetonsCalques[c.id] = 0;
+}
+$("calques").replaceChildren(...CALQUES.map(c => boutonsCalques[c.id]));
+
+function basculerCalque(id, allume) {
+  boutonsCalques[id].setAttribute("aria-pressed", String(allume));
+  if (allume) {
+    if (carte) allumerCalque(id); // sinon : appliqué à la carte prête, comme le fond
+    majFicheCalques(true);
+  } else {
+    jetonsCalques[id]++;
+    memoriser(id, false);
+    carte?.afficherCalque(id, false);
+    majFicheCalques(false);
+  }
+}
+
+async function allumerCalque(id) {
+  const jeton = ++jetonsCalques[id];
+  const affiche = await carte.afficherCalque(id, true);
+  if (jeton !== jetonsCalques[id]) return; // un toucher plus récent a la main
+  if (affiche) {
+    memoriser(id, true);
+  } else {
+    boutonsCalques[id].setAttribute("aria-pressed", "false"); // le message « calque-<id> » est déjà donné
+    majFicheCalques(false);
+  }
+}
+
+// Fiche du point touché : dernier point lu, dernier résultat et lecture en cours.
+let dernierPoint = null;
+let dernierResultat = null;
+let abandonLecture = null; // AbortController de la lecture en cours
+let jetonLecture = 0;
+
+const fichePoint = creerFiche($("fiche"), { fermer: fermerFiche });
+
+const filtrer = resultat => Object.fromEntries(allumes().filter(id => id in resultat).map(id => [id, resultat[id]]));
+
+function abandonnerLecture() {
+  abandonLecture?.abort();
+  abandonLecture = null;
+  jetonLecture++;
+}
+
+function fermerFiche() {
+  abandonnerLecture();
+  dernierPoint = null;
+  dernierResultat = null;
+  fichePoint.vider();
+  carte?.poserRepere(null);
+}
+
+function lireDernierPoint() {
+  abandonnerLecture();
+  dernierResultat = null;
+  const jeton = jetonLecture;
+  abandonLecture = new AbortController();
+  fichePoint.lecture();
+  lirePoint({ point: dernierPoint, calques: allumes(), fetch: globalThis.fetch.bind(globalThis), signal: abandonLecture.signal })
+    .then(resultat => {
+      if (jeton !== jetonLecture) return;
+      abandonLecture = null;
+      dernierResultat = resultat;
+      if (allumes().length) fichePoint.afficher(filtrer(resultat)); else fermerFiche();
+    });
+}
+
+// Un calque vient d'être allumé (relire le point) ou éteint (fiche réaffichée sans sa partie, ou
+// fermée s'il n'en reste aucun).
+function majFicheCalques(allume) {
+  if (!dernierPoint) return;
+  if (!allumes().length) fermerFiche();
+  else if (allume) lireDernierPoint();
+  else if (dernierResultat) fichePoint.afficher(filtrer(dernierResultat)); // sinon : filtré à l'arrivée
+}
 
 // ---------------------------------------------------------------- projets
 
@@ -236,6 +344,13 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   // Fond choisi pendant le chargement de la carte.
   const coche = segments.querySelector("input:checked")?.value;
   if (coche && coche !== fondMemorise(stockageLocal())) c.choisirFond(coche);
+  for (const id of allumes()) allumerCalque(id); // mémorisés au démarrage, ou touchés avant la carte
+  c.vue.on("click", ev => {
+    if (!allumes().length) return;
+    dernierPoint = [ev.mapPoint.x, ev.mapPoint.y];
+    c.poserRepere(dernierPoint);
+    lireDernierPoint();
+  });
   await pret;
   redessiner();
 }, () => { /* message « sdk » déjà affiché ; la liste reste utilisable */ });
