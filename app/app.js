@@ -7,7 +7,7 @@
 
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
-import { CALQUES, calquesMemorises, memoriserCalques } from "./calques.js";
+import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques } from "./calques.js";
 import { lirePoint } from "./lecture.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
@@ -15,7 +15,7 @@ import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
 import { creerFile } from "./file-import.js";
 import { boutonImport } from "./bouton-import.js";
-import { ligneProjet, creerBandeau, creerMessages, appliquerRestauration } from "./panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, creerListeCartes, appliquerRestauration } from "./panneau.js";
 import { lireScene } from "../essais/commun/scene.js";
 import { creerImporteur, messageErreur } from "../essais/commun/import-projet.js";
 import { empriseACadrer } from "../essais/commun/rendu-scene.js";
@@ -32,7 +32,7 @@ document.addEventListener("click", e => {
   if (e.target.closest('[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 
-// Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-plum », « calque-cadastre », « calque-patrimoine » (carte), « projet » (file et
+// Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-<id> » (carte), « projet » (file et
 // import), « stock » (stockage et fiches illisibles), « couche » (couche des projets).
 const message = creerMessages($("messages"));
 
@@ -48,6 +48,42 @@ replier.addEventListener("click", () => deplier(replier.getAttribute("aria-expan
 
 const bandeau = creerBandeau($("bandeau"));
 
+// Segment d'un contrôle segmenté (fonds, vues) : bouton radio `<groupe>-<valeur>` et son étiquette,
+// libellé dans un span. choisir(valeur) est appelé quand le segment est coché.
+function segment(groupe, valeur, texte, coche, choisir) {
+  const choix = document.createElement("input");
+  choix.type = "radio";
+  choix.name = groupe;
+  choix.id = `${groupe}-${valeur}`;
+  choix.value = valeur;
+  choix.checked = coche;
+  choix.addEventListener("change", () => { if (choix.checked) choisir(valeur); });
+  const etiquette = document.createElement("label");
+  etiquette.htmlFor = choix.id;
+  const libelle = document.createElement("span");
+  libelle.textContent = texte;
+  etiquette.append(libelle);
+  return [choix, etiquette];
+}
+
+// Vues du panneau : Projets (import et liste des projets) ou Cartes (liste des cartes thématiques).
+// Messages, choix du dessin maître, fiche et bandeau restent visibles dans les deux. Projets au
+// démarrage, non mémorisée.
+const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
+nombreCartes.id = "vue-nombre";
+nombreCartes.className = "vues-nombre";
+const [choixCartes, etiquetteCartes] = segment("vue", "cartes", "Cartes", false, montrerVue);
+etiquetteCartes.append(nombreCartes); // « Cartes » puis le nombre
+$("vues").replaceChildren(...segment("vue", "projets", "Projets", true, montrerVue), choixCartes, etiquetteCartes);
+
+function montrerVue(id) {
+  $(`vue-${id}`).checked = true;
+  const cartes = id === "cartes";
+  $("import").hidden = cartes;
+  $("projets").hidden = cartes;
+  $("cartes").hidden = !cartes;
+}
+
 // ---------------------------------------------------------------- carte et fonds
 
 let carte = null; // creerCarte, une fois la vue prête
@@ -55,29 +91,18 @@ let coucheProjets = null; // creerCoucheProjets, une fois la vue prête
 
 const segments = $("fonds");
 const fondInitial = fondMemorise(stockageLocal());
-segments.replaceChildren(...FONDS.flatMap(f => {
-  const choix = document.createElement("input");
-  choix.type = "radio";
-  choix.name = "fond";
-  choix.id = `fond-${f.id}`;
-  choix.value = f.id;
-  choix.checked = f.id === fondInitial;
-  choix.addEventListener("change", () => { if (choix.checked) carte?.choisirFond(f.id); });
-  const etiquette = document.createElement("label");
-  etiquette.htmlFor = choix.id;
-  const libelle = document.createElement("span");
-  libelle.textContent = f.nom;
-  etiquette.append(libelle);
-  return [choix, etiquette];
-}));
+segments.replaceChildren(...FONDS.flatMap(f => segment("fond", f.id, f.nom, f.id === fondInitial, id => carte?.choisirFond(id))));
 
 // ---------------------------------------------------------------- calques et fiche du point touché
 
-// Le bouton enfoncé dit « allumé ». Un jeton par calque écarte le résultat d'un allumage dépassé par
+// L'interrupteur coché dit « allumé ». Un jeton par calque écarte le résultat d'un allumage dépassé par
 // un toucher plus récent (afficherCalque rend false aussi quand sa demande est remplacée).
-const boutonsCalques = {};
-const jetonsCalques = {};
-const allumes = () => CALQUES.filter(c => boutonsCalques[c.id].getAttribute("aria-pressed") === "true").map(c => c.id);
+const jetonsCalques = Object.fromEntries(CALQUES.map(c => [c.id, 0]));
+const allumes = () => CALQUES.filter(c => boutonsCalques[c.id].getAttribute("aria-checked") === "true").map(c => c.id);
+function majNombreCartes() {
+  const n = allumes().length;
+  nombreCartes.textContent = n ? String(n) : "";
+}
 
 // Mémoire : un seul identifiant change à la fois, les autres restent comme ils sont (un calque en échec
 // au démarrage garde donc sa place).
@@ -87,24 +112,16 @@ function memoriser(id, allume) {
   memoriserCalques(stockageLocal(), CALQUES.map(c => c.id).filter(x => ids.includes(x)));
 }
 
-const memorises = calquesMemorises(stockageLocal());
-for (const c of CALQUES) {
-  const bouton = document.createElement("button");
-  bouton.type = "button";
-  bouton.className = "btn";
-  bouton.dataset.variant = "secondaire";
-  bouton.setAttribute("aria-pressed", String(memorises.includes(c.id)));
-  const libelle = document.createElement("span");
-  libelle.textContent = c.nom;
-  bouton.append(libelle);
-  bouton.addEventListener("click", () => basculerCalque(c.id, bouton.getAttribute("aria-pressed") !== "true"));
-  boutonsCalques[c.id] = bouton;
-  jetonsCalques[c.id] = 0;
-}
-$("calques").replaceChildren(...CALQUES.map(c => boutonsCalques[c.id]));
+const boutonsCalques = creerListeCartes($("cartes"), {
+  groupes: groupesCalques(),
+  allumees: calquesMemorises(stockageLocal()),
+  basculer: basculerCalque,
+});
+majNombreCartes();
 
 function basculerCalque(id, allume) {
-  boutonsCalques[id].setAttribute("aria-pressed", String(allume));
+  boutonsCalques[id].setAttribute("aria-checked", String(allume));
+  majNombreCartes();
   if (allume) {
     if (carte) allumerCalque(id); // sinon : appliqué à la carte prête, comme le fond
     majFicheCalques(true);
@@ -123,7 +140,8 @@ async function allumerCalque(id) {
   if (affiche) {
     memoriser(id, true);
   } else {
-    boutonsCalques[id].setAttribute("aria-pressed", "false"); // le message « calque-<id> » est déjà donné
+    boutonsCalques[id].setAttribute("aria-checked", "false"); // le message « calque-<id> » est déjà donné
+    majNombreCartes();
     majFicheCalques(false);
   }
 }
@@ -151,7 +169,7 @@ function fermerFiche() {
   dernierResultat = null;
   fichePoint.vider();
   carte?.poserRepere(null);
-  if (focusDansFiche) $("calques").querySelector("button")?.focus({ preventScroll: true });
+  if (focusDansFiche) $("vues").querySelector("input:checked")?.focus({ preventScroll: true });
 }
 
 function lireDernierPoint() {
@@ -450,5 +468,5 @@ const file = creerFile({
 const zoneImport = $("import");
 boutonImport(zoneImport);
 zoneImport.addEventListener("fichiers", e => file.ajouter(e.detail));
-zoneImport.addEventListener("survol-fichier", () => deplier(true));
+zoneImport.addEventListener("survol-fichier", () => { deplier(true); montrerVue("projets"); });
 zoneImport.addEventListener("depot-hors-bouton", () => file.noter(TEXTE_DEPOT_HORS_BOUTON, true));

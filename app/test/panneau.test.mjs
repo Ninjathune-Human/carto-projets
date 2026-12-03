@@ -1,8 +1,9 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration } from "../panneau.js";
+import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration, creerListeCartes } from "../panneau.js";
+import { groupesCalques } from "../calques.js";
 
-// --- DOM factice : juste ce qu'utilisent creerBandeau et creerMessages ---
+// --- DOM factice : juste ce qu'utilisent creerBandeau, creerMessages et creerListeCartes ---
 
 function element(nom, doc) {
   return {
@@ -23,6 +24,7 @@ function element(nom, doc) {
     append(...e) { this.enfants.push(...e); },
     replaceChildren(...e) { this.enfants = e; },
     setAttribute(n, v) { this.attributs[n] = String(v); },
+    getAttribute(n) { return this.attributs[n] ?? null; },
     addEventListener(type, f) { (this.ecouteurs[type] ??= []).push(f); },
     click() { for (const f of this.ecouteurs.click ?? []) f({ type: "click", currentTarget: this }); },
   };
@@ -138,6 +140,29 @@ test("messages_une_ligne_par_cle", () => {
   assert.deepEqual(liste.enfants.map(li => li.textContent), ["Prêt", "a.zip n'est pas un ZIP eTransmit d'AutoCAD."], "une clé garde sa place");
   message("sdk", null);
   assert.deepEqual(liste.enfants.map(li => li.textContent), ["a.zip n'est pas un ZIP eTransmit d'AutoCAD."]);
+});
+
+// --- creerListeCartes ---
+
+test("liste_cartes", () => {
+  const c = conteneurFactice();
+  const appels = [];
+  const boutons = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], basculer: (id, allume) => appels.push([id, allume]) });
+  const titres = [];
+  (function parcourir(e) { if (e.tagName === "H2") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
+  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes"]);
+  assert.equal(Object.keys(boutons).length, 11);
+  const b = boutons.monuments;
+  assert.equal(b.tagName, "BUTTON");
+  assert.equal(b.type, "button");
+  assert.equal(b.attributs.role, "switch");
+  assert.equal(b.attributs["aria-checked"], "true");
+  assert.equal(boutons.plum.attributs["aria-checked"], "false");
+  assert.equal(chercher(b, (e) => e.classes?.has("carte-nom")).textContent, "Monuments historiques");
+  assert.equal(chercher(b, (e) => e.classes?.has("interrupteur")).attributs["aria-hidden"], "true");
+  b.click();
+  boutons.plum.click();
+  assert.deepEqual(appels, [["monuments", false], ["plum", true]]);
 });
 
 // --- appliquerRestauration (R8 : une seule entrée par clé après Annuler) ---

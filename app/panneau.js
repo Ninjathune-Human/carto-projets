@@ -1,5 +1,5 @@
 // Panneau de l'appli : texte des lignes de la liste des projets, bandeau d'annulation et zone de
-// message, règle de restauration de la liste. Sans ArcGIS. Les éléments sont créés par le document du
+// message, liste des cartes thématiques, règle de restauration de la liste. Sans ArcGIS. Les éléments sont créés par le document du
 // conteneur (ownerDocument), ce qui permet de tester ces fonctions en Node avec un DOM factice.
 
 import { comparerFiches } from "./stock.js";
@@ -86,6 +86,46 @@ export function creerMessages(liste) {
       return li;
     }));
   };
+}
+
+/**
+ * Liste des cartes thématiques dans `conteneur`, dont elle remplace le contenu : par groupe
+ * (sortie de groupesCalques), une section avec son titre puis une ligne par carte. Chaque ligne est
+ * un interrupteur (button role="switch", aria-checked), allumé au départ si son id est dans
+ * `allumees`. Le clic appelle basculer(id, allume) avec l'état demandé, le contraire de
+ * aria-checked, sans changer lui-même l'état : l'appli le règle. Rend { [id]: bouton }.
+ */
+export function creerListeCartes(conteneur, { groupes, allumees, basculer }) {
+  const doc = conteneur.ownerDocument;
+  const boutons = {};
+  const sections = groupes.map(g => {
+    const section = doc.createElement("section");
+    section.className = "cartes-groupe";
+    const titre = doc.createElement("h2");
+    titre.className = "cartes-groupe-titre";
+    titre.textContent = g.nom;
+    section.append(titre);
+    for (const c of g.calques) {
+      const bouton = doc.createElement("button");
+      bouton.type = "button";
+      bouton.className = "carte-ligne";
+      bouton.setAttribute("role", "switch");
+      bouton.setAttribute("aria-checked", String(allumees.includes(c.id)));
+      const nom = doc.createElement("span");
+      nom.className = "carte-nom";
+      nom.textContent = c.nom;
+      const interrupteur = doc.createElement("span");
+      interrupteur.className = "interrupteur";
+      interrupteur.setAttribute("aria-hidden", "true");
+      bouton.append(nom, interrupteur);
+      bouton.addEventListener("click", () => basculer(c.id, bouton.getAttribute("aria-checked") !== "true"));
+      boutons[c.id] = bouton;
+      section.append(bouton);
+    }
+    return section;
+  });
+  conteneur.replaceChildren(...sections);
+  return boutons;
 }
 
 /**
