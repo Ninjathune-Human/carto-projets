@@ -9,6 +9,7 @@ export const CONTRAINTES = {
   "mh-inscrit": { libelle: "Monument historique inscrit", contrainte: "Toute modification déclarée au préfet de région quatre mois avant." },
   "mh": { libelle: "Monument historique", contrainte: "Travaux soumis à autorisation ou déclaration auprès du préfet de région." },
   "abords": { libelle: "Abords du monument historique", contrainte: "Accord de l'ABF en cas de covisibilité (rayon de 500 m)." },
+  "abords-pda": { libelle: "Abords du monument historique (périmètre délimité)", contrainte: "Accord de l'ABF pour les travaux, sans condition de covisibilité." },
   "site-classe": { libelle: "Site classé", contrainte: "Autorisation spéciale, jamais tacite." },
   "site-inscrit": { libelle: "Site inscrit", contrainte: "Déclaration quatre mois avant les travaux, avis simple de l'ABF (accord pour une démolition)." },
   "site": { libelle: "Site protégé", contrainte: "Travaux soumis à déclaration ou autorisation, avis de l'ABF." },
@@ -122,4 +123,46 @@ export function classerSpr(resultats) {
   }
   const avecSecteur = elements.some((e) => e.type === "secteur-avap");
   return rangerElements(avecSecteur ? elements.filter((e) => e.type !== "spr") : elements, ORDRE);
+}
+
+// Statut d'un générateur du GPU : "Classé" ou "Inscrit" (casse ignorée), sinon "".
+function statutGpu(attributes) {
+  const t = texte(attributes && attributes.type).toLowerCase();
+  return t === "classé" ? "classe" : t === "inscrit" ? "inscrit" : "";
+}
+
+/**
+ * Éléments de la carte Monuments historiques à partir du GPU : générateurs (statut dans `type`) et
+ * assiettes (`typeass`) ; l'assiette « Monument historique » est ignorée, celle d'un périmètre
+ * « délimité » donne `abords-pda`, les autres `abords`.
+ */
+export function classerMonumentsGpu(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r) continue;
+    const a = r.attributes || {};
+    const nom = texte(a.nomsuplitt);
+    if (r.layerId === "generateur_sup_s") {
+      const statut = statutGpu(a);
+      elements.push({ type: statut ? `mh-${statut}` : "mh", numero: "", nom, detail: "" });
+    } else if (r.layerId === "assiette_sup_s") {
+      const typeass = texte(a.typeass).toLowerCase();
+      if (typeass === "monument historique") continue;
+      elements.push({ type: typeass.includes("délimité") ? "abords-pda" : "abords", numero: "", nom, detail: "" });
+    }
+  }
+  return rangerElements(elements, ORDRE);
+}
+
+/** Éléments de la carte Sites à partir du GPU : générateurs seuls, nom sans le préfixe « Site Classé - ». */
+export function classerSitesGpu(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r || r.layerId !== "generateur_sup_s") continue;
+    const a = r.attributes || {};
+    const statut = statutGpu(a);
+    const nom = texte(a.nomsuplitt).replace(/^Site (Classé|Inscrit)\s*-\s*/i, "");
+    elements.push({ type: statut ? `site-${statut}` : "site", numero: "", nom, detail: "" });
+  }
+  return rangerElements(elements, ORDRE);
 }

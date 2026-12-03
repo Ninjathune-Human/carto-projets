@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   CONTRAINTES,
   texte, rangerElements, classerMonuments, classerSites, classerSpr,
+  classerMonumentsGpu, classerSitesGpu,
 } from "../patrimoine.js";
 
 const serv = (layerId, attributes) => ({ layerId, layerName: "x", attributes });
@@ -11,7 +12,7 @@ const spr = (attributes) => ({ layerId: 0, layerName: "AVAP_SPR", attributes });
 const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
 
 test("contraintes_textes", () => {
-  assert.deepEqual(Object.keys(CONTRAINTES), ["mh-classe", "mh-inscrit", "mh", "abords", "site-classe",
+  assert.deepEqual(Object.keys(CONTRAINTES), ["mh-classe", "mh-inscrit", "mh", "abords", "abords-pda", "site-classe",
     "site-inscrit", "site", "psmv", "pss", "secteur-avap", "spr"]);
   assert.deepEqual(CONTRAINTES["mh-classe"], { libelle: "Monument historique classé", contrainte: "Travaux soumis à autorisation du préfet de région." });
   assert.equal(CONTRAINTES["mh-inscrit"].contrainte, "Toute modification déclarée au préfet de région quatre mois avant.");
@@ -102,4 +103,37 @@ test("classer_elements_sans_attributs", () => {
   assert.deepEqual(classerMonuments([{ layerId: 0 }, null]), [el("mh", "", "")]);
   assert.deepEqual(classerSites(undefined), []);
   assert.deepEqual(classerSpr([{ layerId: 0 }]), [el("spr", "", "")]);
+});
+
+test("classer_monuments_gpu", () => {
+  const g = (attributes) => ({ layerId: "generateur_sup_s", attributes });
+  const a = (attributes) => ({ layerId: "assiette_sup_s", attributes });
+  assert.deepEqual(classerMonumentsGpu([
+    a({ typeass: "Périmètre des abords", nomsuplitt: "Musée Masséna" }),
+    g({ type: "Classé", nomsuplitt: "Cathédrale Sainte-Réparate" }),
+    g({ type: "Inscrit", nomsuplitt: " Villa  Arson " }),
+    g({ type: "sans objet", nomsuplitt: "" }),
+    a({ typeass: "Monument historique", nomsuplitt: "Musée Masséna" }),
+    a({ typeass: "Périmètre délimité des abords", nomsuplitt: "Château" }),
+  ]), [el("mh-classe", "", "Cathédrale Sainte-Réparate"), el("mh-inscrit", "", "Villa Arson"), el("mh", "", ""),
+    el("abords", "", "Musée Masséna"), el("abords-pda", "", "Château")]);
+  assert.deepEqual(classerMonumentsGpu([null, { layerId: "generateur_sup_s" }]), [el("mh", "", "")]);
+});
+
+test("classer_sites_gpu", () => {
+  const g = (attributes) => ({ layerId: "generateur_sup_s", attributes });
+  const a = (attributes) => ({ layerId: "assiette_sup_s", attributes });
+  assert.deepEqual(classerSitesGpu([
+    g({ type: "Inscrit", nomsuplitt: "Site Inscrit - Village de Sainte Agnès et abords" }),
+    g({ type: "Classé", nomsuplitt: "Site Classé - Cap Ferrat" }),
+    g({ type: "", nomsuplitt: "Baie de Villefranche" }),
+    a({ typeass: "Enceinte du site", nomsuplitt: "x" }),
+  ]), [el("site-classe", "", "Cap Ferrat"), el("site-inscrit", "", "Village de Sainte Agnès et abords"), el("site", "", "Baie de Villefranche")]);
+  assert.deepEqual(classerSitesGpu(undefined), []);
+});
+
+test("contraintes_abords_pda", () => {
+  assert.equal(CONTRAINTES["abords-pda"].libelle, "Abords du monument historique (périmètre délimité)");
+  assert.equal(CONTRAINTES["abords-pda"].contrainte, "Accord de l'ABF pour les travaux, sans condition de covisibilité.");
+  assert.deepEqual(Object.keys(CONTRAINTES).slice(3, 5), ["abords", "abords-pda"]);
 });
