@@ -2,8 +2,9 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
-// Cartes thématiques : services de la Métropole (images ou entités ArcGIS) et du Géoportail de
-// l'urbanisme (flux WFS de la Géoplateforme, GeoJSON en WGS84 reprojeté en Lambert 93).
+// Cartes thématiques : services de la Métropole (images ou entités ArcGIS), du Géoportail de
+// l'urbanisme (flux WFS de la Géoplateforme, GeoJSON en WGS84 reprojeté en Lambert 93) et de
+// Géorisques (images du WMS du BRGM, en Lambert 93).
 //
 // Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
@@ -154,6 +155,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/layers/Layer.js",
       "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
       "@arcgis/core/layers/support/TileInfo.js",
+      "@arcgis/core/layers/WMSLayer.js",
     ]);
   } catch (e) {
     onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
@@ -161,7 +163,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
-    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, WMSLayer,
   ] = modules;
 
   const carte = new EsriMap();
@@ -305,7 +307,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   });
 
   // ------------------------------------------------------------ calques
-  // id -> { services: couches de la carte (MapImageLayer, FeatureLayer ou GeoJSONLayer), groupe: GroupLayer | null } ;
+  // id -> { services: couches de la carte (MapImageLayer, FeatureLayer, GeoJSONLayer ou WMSLayer), groupe: GroupLayer | null } ;
   // groupe reste null tant que les couches se chargent, puis c'est lui qui figure dans carte.layers.
   const calquesPoses = new Map();
   const jetonsCalques = new Map(); // id -> numéro de la dernière demande
@@ -327,7 +329,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   // couche -> réglage de son rendu une fois le rendu du service chargé (voir styles.js)
   const ajustements = new WeakMap();
 
-  // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
+  // Couches d'une carte, de bas en haut. Un service de Géorisques donne l'image de sa seule couche WMS
+  // (styles du serveur). Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
   // de la Géoplateforme (WGS84, reprojetée en Lambert 93 par le SDK), dessinée avec le rendu réglé du service (épaisseur des traits
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
@@ -337,6 +340,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   function creerServicesCalque(calque) {
     const credit = calque.attribution ? { copyright: calque.attribution } : {};
     return calque.services.flatMap(service => {
+      if (service.wms) return [new WMSLayer({ url: service.wms, sublayers: [{ name: service.couche }], ...credit })];
       if (service.gpu) return [new GeoJSONLayer({
         url: URL_GPU, customParameters: parametresGpu(service), spatialReference: SR, outFields: ["*"],
         // Type fixé d'après le suffixe du type WFS (_l : lignes), pour qu'une réponse vide ne fasse pas échouer le chargement.
