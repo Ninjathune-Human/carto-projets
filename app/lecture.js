@@ -1,9 +1,10 @@
-// Lecture d'un point de la carte : PLUm (identify), parcelle cadastrale (query) et cartes thématiques
-// classées (patrimoine, servitudes : identify sur leurs sous-couches, résultats classés par la carte) de
-// la Métropole, en Lambert 93. Module pur, sans ArcGIS : construit les adresses, lit le JSON, lance les
-// requêtes en parallèle avec un fetch injecté. app/fiche.js affiche le résultat.
+// Lecture d'un point de la carte, en Lambert 93 : PLUm (identify), parcelle cadastrale (query) et cartes
+// thématiques classées (patrimoine, servitudes), de la Métropole (identify sur leurs sous-couches) ou du
+// Géoportail de l'urbanisme (GPU : une requête WFS GetFeature par couche de la carte), résultats classés
+// par la carte. Module pur, sans ArcGIS : construit les adresses, lit le JSON, lance les requêtes en
+// parallèle avec un fetch injecté. app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU } from "./calques.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
 
@@ -15,6 +16,10 @@ const COUCHE_PARCELLES = 8;
 const WKID = 2154;
 // Étendue d'un affichage de 400 px à 96 ppp au 1/1000 : 400 × 1000 × 0.0254 / 96 m de côté.
 const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
+// Côté d'un pixel de cet affichage, en m : la tolérance d'identify (en pixels) convertie pour le GPU.
+const PIXEL_M = DEMI_COTE_M / 200;
+// Entités lues au plus par couche du GPU (large : une liste tronquée passerait pour complète).
+const MAX_ENTITES_GPU = 200;
 
 /** Adresse d'un identify sur les sous-couches `couches` du service `url`, au point [x, y] (Lambert 93). */
 export function requeteIdentify(url, [x, y], couches, tolerance = 3) {
@@ -49,6 +54,22 @@ export function requeteParcelle(url, [x, y]) {
     f: "json",
   });
   return `${url}/${COUCHE_PARCELLES}/query?${p}`;
+}
+
+/**
+ * Adresse de la lecture au point [x, y] (Lambert 93) d'une couche du GPU { gpu, filtre, champs } :
+ * entités qui coupent le carré de demi-côté `tolerance` pixels centré au point, sans géométrie.
+ * Le préfixe SRID=2154; est indispensable : sans lui le GPU ne renvoie rien.
+ */
+export function requeteGpu({ gpu, filtre, champs }, [x, y], tolerance = 3) {
+  const d = tolerance * PIXEL_M;
+  const [x1, y1, x2, y2] = [x - d, y - d, x + d, y + d];
+  const p = new URLSearchParams({
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
+    outputFormat: "application/json", propertyName: champs.join(","), count: String(MAX_ENTITES_GPU),
+    cql_filter: `(${filtre}) AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`,
+  });
+  return `${URL_GPU}?${p}`;
 }
 
 /**
@@ -98,6 +119,15 @@ export function lireParcelle(json) {
   };
 }
 
+/**
+ * Entités GeoJSON d'une couche du GPU remises sous la forme d'un identify : [{ layerId: couche, attributes }].
+ * Lève si la réponse n'a pas de liste features.
+ */
+export function lireGpu(json, couche) {
+  if (!json || !Array.isArray(json.features)) throw new Error("réponse GPU sans features");
+  return json.features.map((f) => ({ layerId: couche, attributes: (f && f.properties) || {} }));
+}
+
 // Lit une adresse sous délai ; tout échec (réseau, HTTP, JSON, erreur ArcGIS, délai, abandon) vaut
 // { erreur: true }. L'abandon du signal externe interrompt aussi le signal donné à fetch.
 async function lireService(fetchFn, adresse, analyser, delai, externe) {
@@ -134,7 +164,8 @@ async function lireService(fetchFn, adresse, analyser, delai, externe) {
  * Lit le point [x, y] pour les calques allumés (identifiants de CALQUES), en parallèle.
  * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions } et/ou
  * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz...), { elements: [{ type, numero,
- * nom, detail }] }, ou { erreur: true } pour un service en échec. Les identifiants sans lecture sont ignorés.
+ * nom, detail }] }, ou { erreur: true } pour un service en échec (pour une carte du GPU, une seule de ses
+ * couches en échec suffit : pas de liste partielle). Les identifiants sans lecture sont ignorés.
  * `signal` interrompu : le signal reçu par fetch l'est aussi, et la promesse se résout.
  */
 export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai = DELAI_FOND_MS }) {
@@ -155,10 +186,20 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
   };
   for (const c of CALQUES) {
     if (!c.classer || !calques.includes(c.id)) continue;
-    const { url, couches } = c.services[0];
-    taches.push(lireService(fetchFn, requeteIdentify(url, point, couches, c.tolerance ?? 3),
-      (j) => ({ elements: c.classer(lireResults(j)) }), delai, signal)
-      .then((r) => { resultat[c.id] = r; }));
+    const tolerance = c.tolerance ?? 3;
+    let lecture;
+    if (c.services.every((s) => s.gpu)) {
+      lecture = Promise.all(c.services.map((s) =>
+        lireService(fetchFn, requeteGpu(s, point, tolerance), (j) => lireGpu(j, s.gpu), delai, signal),
+      )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
+        // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
+        .catch(() => ({ erreur: true }));
+    } else {
+      const { url, couches } = c.services[0];
+      lecture = lireService(fetchFn, requeteIdentify(url, point, couches, tolerance),
+        (j) => ({ elements: c.classer(lireResults(j)) }), delai, signal);
+    }
+    taches.push(lecture.then((r) => { resultat[c.id] = r; }));
   }
   await Promise.all(taches);
   return resultat;

@@ -1,7 +1,7 @@
-// Protections patrimoniales en un point : classement des résultats d'identify des services
-// Servitudes du PLU et AVAP / SPR en éléments typés { type, numero, nom, detail }, une fonction par
-// carte (monuments, sites, SPR). Module pur, sans réseau. app/calques.js décrit les cartes,
-// app/lecture.js lit les services, app/fiche.js affiche le résultat.
+// Protections patrimoniales en un point : classement des entités du Géoportail de l'urbanisme
+// (monuments, sites) et des résultats d'identify du service AVAP / SPR en éléments typés
+// { type, numero, nom, detail }, une fonction par carte. Module pur, sans réseau. app/calques.js décrit
+// les cartes, app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 /** Types de protection : libellé affiché et contrainte, dans l'ordre d'affichage. */
 export const CONTRAINTES = {
@@ -9,6 +9,7 @@ export const CONTRAINTES = {
   "mh-inscrit": { libelle: "Monument historique inscrit", contrainte: "Toute modification déclarée au préfet de région quatre mois avant." },
   "mh": { libelle: "Monument historique", contrainte: "Travaux soumis à autorisation ou déclaration auprès du préfet de région." },
   "abords": { libelle: "Abords du monument historique", contrainte: "Accord de l'ABF en cas de covisibilité (rayon de 500 m)." },
+  "abords-pda": { libelle: "Abords du monument historique (périmètre délimité)", contrainte: "Accord de l'ABF pour les travaux, sans condition de covisibilité." },
   "site-classe": { libelle: "Site classé", contrainte: "Autorisation spéciale, jamais tacite." },
   "site-inscrit": { libelle: "Site inscrit", contrainte: "Déclaration quatre mois avant les travaux, avis simple de l'ABF (accord pour une démolition)." },
   "site": { libelle: "Site protégé", contrainte: "Travaux soumis à déclaration ou autorisation, avis de l'ABF." },
@@ -25,30 +26,6 @@ export function texte(valeur) {
   if (typeof valeur !== "string") return "";
   const t = valeur.trim().replace(/\s+/g, " ");
   return t === "Null" ? "" : t;
-}
-
-function suffixe(statut, classe, inscrit) {
-  return statut === "C" ? classe : statut === "I" ? inscrit : null;
-}
-
-// Protection d'un résultat de servitudes, ou null.
-function depuisServitudes(r) {
-  const a = (r && r.attributes) || {};
-  const statut = texte(a.TYPE_);
-  if (r.layerId === 0) {
-    const type = statut === "C" ? "mh-classe" : statut === "I" ? "mh-inscrit" : "mh";
-    return { type, nom: texte(a.LIBELLE_) };
-  }
-  if (r.layerId === 21) {
-    const libelle = texte(a.LIBELLE);
-    const parenthese = suffixe(statut, "(classé)", "(inscrit)");
-    return { type: "abords", nom: parenthese ? `${libelle} ${parenthese}`.trim() : libelle };
-  }
-  if (r.layerId === 22) {
-    const type = statut === "C" ? "site-classe" : statut === "I" ? "site-inscrit" : "site";
-    return { type, nom: texte(a.LIBELLE) || texte(a.NOM) };
-  }
-  return null;
 }
 
 // Protection d'un résultat AVAP / SPR, ou null.
@@ -86,32 +63,6 @@ export function rangerElements(elements, ordre) {
     .map(([e]) => e);
 }
 
-// Élément numéroté { type, numero, nom, detail } à partir d'une protection et du résultat d'identify.
-function element(p, r) {
-  const a = (r && r.attributes) || {};
-  return { type: p.type, numero: texte(a.IDENT), nom: p.nom, detail: "" };
-}
-
-/** Éléments de la carte Monuments historiques : monuments (couche 0) et abords (couche 21). */
-export function classerMonuments(resultats) {
-  const elements = [];
-  for (const r of resultats || []) {
-    if (!r || (r.layerId !== 0 && r.layerId !== 21)) continue;
-    elements.push(element(depuisServitudes(r), r));
-  }
-  return rangerElements(elements, ORDRE);
-}
-
-/** Éléments de la carte Sites classés et inscrits (couche 22 seulement). */
-export function classerSites(resultats) {
-  const elements = [];
-  for (const r of resultats || []) {
-    if (!r || r.layerId !== 22) continue;
-    elements.push(element(depuisServitudes(r), r));
-  }
-  return rangerElements(elements, ORDRE);
-}
-
 /** Éléments de la carte AVAP / SPR, sans numéro ; `spr` est retiré en présence d'un secteur d'AVAP. */
 export function classerSpr(resultats) {
   const elements = [];
@@ -122,4 +73,46 @@ export function classerSpr(resultats) {
   }
   const avecSecteur = elements.some((e) => e.type === "secteur-avap");
   return rangerElements(avecSecteur ? elements.filter((e) => e.type !== "spr") : elements, ORDRE);
+}
+
+// Statut d'un générateur du GPU : "Classé" ou "Inscrit" (casse ignorée), sinon "".
+function statutGpu(attributes) {
+  const t = texte(attributes && attributes.type).toLowerCase();
+  return t === "classé" ? "classe" : t === "inscrit" ? "inscrit" : "";
+}
+
+/**
+ * Éléments de la carte Monuments historiques à partir du GPU : générateurs (statut dans `type`) et
+ * assiettes (`typeass`) ; l'assiette « Monument historique » est ignorée, celle d'un périmètre
+ * « délimité » donne `abords-pda`, les autres `abords`.
+ */
+export function classerMonumentsGpu(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r) continue;
+    const a = r.attributes || {};
+    const nom = texte(a.nomsuplitt);
+    if (r.layerId === "generateur_sup_s") {
+      const statut = statutGpu(a);
+      elements.push({ type: statut ? `mh-${statut}` : "mh", numero: "", nom, detail: "" });
+    } else if (r.layerId === "assiette_sup_s") {
+      const typeass = texte(a.typeass).toLowerCase();
+      if (typeass === "monument historique") continue;
+      elements.push({ type: typeass.includes("délimité") ? "abords-pda" : "abords", numero: "", nom, detail: "" });
+    }
+  }
+  return rangerElements(elements, ORDRE);
+}
+
+/** Éléments de la carte Sites à partir du GPU : générateurs seuls, nom sans le préfixe « Site Classé - ». */
+export function classerSitesGpu(resultats) {
+  const elements = [];
+  for (const r of resultats || []) {
+    if (!r || r.layerId !== "generateur_sup_s") continue;
+    const a = r.attributes || {};
+    const statut = statutGpu(a);
+    const nom = texte(a.nomsuplitt).replace(/^Site (Classé|Inscrit)\s*-\s*/i, "");
+    elements.push({ type: statut ? `site-${statut}` : "site", numero: "", nom, detail: "" });
+  }
+  return rangerElements(elements, ORDRE);
 }

@@ -123,6 +123,7 @@ export function creerFiche(conteneur, { fermer }) {
       return suite;
     });
     if (!lignes.length) lignes.push(vide(calque.vide));
+    if (calque.couverture) lignes.push(noeud("p", "fiche-ligne fiche-mention", `Donnée disponible à ${calque.couverture}.`));
     return rubrique(calque.nom, ...lignes, noeud("p", "fiche-ligne fiche-mention", calque.mention));
   }
 

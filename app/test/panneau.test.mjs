@@ -151,7 +151,7 @@ test("liste_cartes", () => {
   const titres = [];
   (function parcourir(e) { if (e.tagName === "H2") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
   assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes"]);
-  assert.equal(Object.keys(boutons).length, 11);
+  assert.equal(Object.keys(boutons).length, 13);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
   assert.equal(b.type, "button");
@@ -163,6 +163,20 @@ test("liste_cartes", () => {
   b.click();
   boutons.plum.click();
   assert.deepEqual(appels, [["monuments", false], ["plum", true]]);
+});
+
+test("liste_cartes_couverture", () => {
+  const boutons = creerListeCartes(conteneurFactice(), { groupes: groupesCalques(), allumees: [], basculer() {} });
+  const gaz = boutons.gaz;
+  const texte = gaz.enfants[0];
+  assert.ok(texte.classes.has("carte-texte"));
+  assert.equal(texte.enfants[0].className, "carte-nom");
+  assert.equal(texte.enfants[0].textContent, "Gaz");
+  assert.equal(texte.enfants[1].className, "carte-couverture");
+  assert.equal(texte.enfants[1].textContent, "Nice seulement");
+  assert.ok(gaz.enfants.at(-1).classes.has("interrupteur"));
+  assert.equal(chercher(boutons.monuments, (e) => e.classes?.has("carte-couverture")), null);
+  assert.ok(boutons.monuments.enfants.at(-1).classes.has("interrupteur"));
 });
 
 // --- appliquerRestauration (R8 : une seule entrée par clé après Annuler) ---

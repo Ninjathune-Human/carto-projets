@@ -2,13 +2,16 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
+// Cartes thématiques : services de la Métropole (images ou entités ArcGIS) et du Géoportail de
+// l'urbanisme (flux WFS de la Géoplateforme, couches GeoJSON en Lambert 93).
+//
 // Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
 // la Métropole reste ainsi visible sous le voile.
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
-import { CALQUES, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
+import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
@@ -140,6 +143,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/Graphic.js",
       "@arcgis/core/layers/GraphicsLayer.js",
       "@arcgis/core/layers/FeatureLayer.js",
+      "@arcgis/core/layers/GeoJSONLayer.js",
       "@arcgis/core/geometry/Polygon.js",
       "@arcgis/core/geometry/Polyline.js",
       "@arcgis/core/geometry/Point.js",
@@ -156,7 +160,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     throw e;
   }
   const [
-    EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer,
+    EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
     Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo,
   ] = modules;
 
@@ -301,7 +305,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   });
 
   // ------------------------------------------------------------ calques
-  // id -> { services: couches de la carte (MapImageLayer ou FeatureLayer), groupe: GroupLayer | null } ;
+  // id -> { services: couches de la carte (MapImageLayer, FeatureLayer ou GeoJSONLayer), groupe: GroupLayer | null } ;
   // groupe reste null tant que les couches se chargent, puis c'est lui qui figure dans carte.layers.
   const calquesPoses = new Map();
   const jetonsCalques = new Map(); // id -> numéro de la dernière demande
@@ -311,9 +315,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return groupe && carte.layers.includes(groupe);
   });
 
-  // Texte affiché sur la carte (numéros des monuments et des sites, libellés des zones PT1 et PT2).
-  const etiquetteDe = ({ champ, couleur, echelleMax }) => ({
-    labelExpressionInfo: { expression: `$feature.${champ}` },
+  // Texte affiché sur la carte (noms des monuments et des sites, libellés des zones PT1 et PT2) :
+  // une expression Arcade, ou à défaut la valeur du champ.
+  const etiquetteDe = ({ champ, expression, couleur, echelleMax }) => ({
+    labelExpressionInfo: { expression: expression ?? `$feature.${champ}` },
     labelPlacement: "always-horizontal",
     ...(echelleMax ? { minScale: echelleMax } : {}),
     symbol: { type: "text", color: couleur, haloColor: [255, 255, 255, 1], haloSize: 1, font: { size: 9, weight: "bold" } },
@@ -322,12 +327,23 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   // couche -> réglage de son rendu une fois le rendu du service chargé (voir styles.js)
   const ajustements = new WeakMap();
 
-  // Couches d'une carte, de bas en haut. Un service dessiné par entités (son serveur ignore le filtre de
-  // couches de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service
-  // sauf style réglé ; les autres donnent l'image du service entier, puis ses traits épaissis s'il en a.
+  // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
+  // de la Géoplateforme (Lambert 93), dessinée avec le rendu réglé du service (épaisseur des traits
+  // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
+  // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
+  // de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service sauf
+  // style réglé ; les autres donnent l'image du service entier, puis ses traits épaissis s'il en a.
   function creerServicesCalque(calque) {
     const credit = calque.attribution ? { copyright: calque.attribution } : {};
     return calque.services.flatMap(service => {
+      if (service.gpu) return [new GeoJSONLayer({
+        url: URL_GPU, customParameters: parametresGpu(service), spatialReference: SR, outFields: ["*"],
+        // Type fixé d'après le suffixe du type WFS (_l : lignes), pour qu'une réponse vide ne fasse pas échouer le chargement.
+        geometryType: service.gpu.endsWith("_l") ? "polyline" : "polygon",
+        ...credit, ...optionsEntites,
+        renderer: service.paliers ? traitsSelonEchelle(structuredClone(service.rendu), service.paliers, service.surfacique) : service.rendu,
+        ...(service.etiquette ? { labelsVisible: true, labelingInfo: [etiquetteDe(service.etiquette)] } : {}),
+      })];
       if (service.entites) return couchesDessinees(service).map(({ url, etiquette, style }) => {
         const couche = new FeatureLayer({
           url, ...credit, ...optionsEntites,
