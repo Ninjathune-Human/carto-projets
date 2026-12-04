@@ -81,7 +81,7 @@ test("services_gpu", () => {
   assert.deepEqual(gpu("electricite"), [["assiette_sup_s", "suptype='i4'", ["typeass"]], ["generateur_sup_l", "suptype='i4'", ["type"]]]);
   assert.deepEqual(gpu("ppr"), [["assiette_sup_s", "suptype='pm1'", ["nomass", "fichier"]]]);
   assert.deepEqual(parametresGpu(par.sites.services[0]), { service: "WFS", version: "2.0.0", request: "GetFeature",
-    typeNames: "wfs_sup:generateur_sup_s", outputFormat: "application/json", srsName: "EPSG:2154", propertyName: "type,nomsuplitt,the_geom",
+    typeNames: "wfs_sup:generateur_sup_s", outputFormat: "application/json", srsName: "CRS:84", propertyName: "type,nomsuplitt,the_geom",
     cql_filter: "(suptype='ac2') AND BBOX(the_geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
   assert.equal(URL_GPU, "https://data.geopf.fr/wfs/ows");
   assert.deepEqual(EMPRISE_METROPOLE, [1002044, 6291137, 1055972, 6370110]);

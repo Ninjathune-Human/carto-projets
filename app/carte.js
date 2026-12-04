@@ -3,7 +3,7 @@
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
 // Cartes thématiques : services de la Métropole (images ou entités ArcGIS) et du Géoportail de
-// l'urbanisme (flux WFS de la Géoplateforme, couches GeoJSON en Lambert 93).
+// l'urbanisme (flux WFS de la Géoplateforme, GeoJSON en WGS84 reprojeté en Lambert 93).
 //
 // Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
@@ -328,7 +328,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const ajustements = new WeakMap();
 
   // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
-  // de la Géoplateforme (Lambert 93), dessinée avec le rendu réglé du service (épaisseur des traits
+  // de la Géoplateforme (WGS84, reprojetée en Lambert 93 par le SDK), dessinée avec le rendu réglé du service (épaisseur des traits
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
   // de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service sauf
