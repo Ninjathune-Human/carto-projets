@@ -332,7 +332,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
   // de l'export) donne une couche d'entités par sous-couche retenue, symbolisée par le service sauf
-  // style réglé ; les autres donnent l'image du service entier, puis ses traits épaissis s'il en a.
+  // style réglé ; les autres donnent l'image du service (limitée à ses sous-couches si seules), puis
+  // ses traits épaissis s'il en a.
   function creerServicesCalque(calque) {
     const credit = calque.attribution ? { copyright: calque.attribution } : {};
     return calque.services.flatMap(service => {
@@ -358,7 +359,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         ajustements.set(couche, rendu => epaissirTraits(rendu, facteur));
         return couche;
       });
-      return [new MapImageLayer({ url: service.url, ...credit }), ...traits];
+      // seules : image limitée aux sous-couches de la carte ; le SDK liste ses sous-couches de bas en
+      // haut, couches de haut en bas (dans l'ordre inverse, la demande reste un simple layers=show).
+      const sousCouches = service.seules ? { sublayers: [...service.couches].reverse().map((id) => ({ id })) } : {};
+      return [new MapImageLayer({ url: service.url, ...credit, ...sousCouches }), ...traits];
     });
   }
 

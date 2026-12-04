@@ -6,7 +6,7 @@ import {
   couchesDessinees, couchesTraits, URL_GPU, EMPRISE_METROPOLE, NICE_SEULEMENT, parametresGpu,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
-import { classerElectriciteGpu, classerRadio, classerRisquesGpu } from "../servitudes.js";
+import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements } from "../servitudes.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -19,7 +19,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppr"]);
+    "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -35,21 +35,32 @@ test("calques_descriptions", () => {
   assert.equal(par.radio.nom, "Radioélectricité");
   assert.equal(par.radio.services[0].url, SERV);
   assert.deepEqual(par.radio.services[0].couches, [30, 31]);
-  assert.equal(par.ppr.nom, "Plans de prévention des risques");
+  const PPR = racine + "heberge/rest/services/PPR/MapServer";
+  assert.equal(par.ppri.nom, "PPR inondation");
+  assert.equal(par.pprmvt.nom, "PPR mouvements de terrain");
+  assert.deepEqual(par.ppri.services, [{ url: PPR, couches: [2, 3], seules: true }]);
+  assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4], seules: true }]);
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 2);
+  // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
+  for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
+    assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
   assert.equal(par.electricite.vide, "Aucune servitude électrique");
   assert.equal(par.radio.vide, "Aucune servitude radioélectrique");
-  assert.equal(par.ppr.vide, "Aucun plan de prévention des risques");
-  assert.deepEqual([par.monuments.classer, par.sites.classer, par.electricite.classer, par.radio.classer, par.ppr.classer],
-    [classerMonumentsGpu, classerSitesGpu, classerElectriciteGpu, classerRadio, classerRisquesGpu]);
+  assert.equal(par.ppri.vide, "Aucune zone du PPR inondation");
+  assert.equal(par.pprmvt.vide, "Aucune zone du PPR mouvements de terrain");
+  assert.deepEqual([par.monuments.classer, par.sites.classer, par.electricite.classer, par.radio.classer, par.ppri.classer, par.pprmvt.classer],
+    [classerMonumentsGpu, classerSitesGpu, classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements]);
   assert.equal(par["ppr-paillon"].tolerance, 95);
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
-  for (const id of ["electricite", "radio", "gaz", "ppr"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
+  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
   assert.equal(par["ppr-paillon"].mention, "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur");
-  const GPU = ["monuments", "sites", "electricite", "ppr"];
+  const GPU = ["monuments", "sites", "electricite"];
+  const DDTM = ["ppri", "pprmvt"];
   for (const c of CALQUES) {
     assert.ok(c.nom && c.groupe, c.id);
-    if (c.id !== "cadastre") assert.equal(c.attribution, GPU.includes(c.id) ? "Géoportail de l'urbanisme" : "Métropole Nice Côte d'Azur", c.id);
+    if (c.id !== "cadastre") assert.equal(c.attribution, GPU.includes(c.id) ? "Géoportail de l'urbanisme"
+      : DDTM.includes(c.id) ? "Métropole Nice Côte d'Azur ; DDTM" : "Métropole Nice Côte d'Azur", c.id);
     if (c.id === "plum" || c.id === "cadastre") { assert.equal(c.classer, undefined); continue; }
     assert.equal(typeof c.classer, "function", c.id);
     assert.ok(c.services.length >= 1, c.id);
@@ -57,7 +68,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "ppr", "sites", "monuments", "forets", "captages", "gaz",
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "pprmvt", "ppri", "sites", "monuments", "forets", "captages", "gaz",
     "ppr-paillon", "aerien", "electricite", "radio", "plum"]);
 });
 
@@ -79,7 +90,6 @@ test("services_gpu", () => {
     ["generateur_sup_s", "suptype='ac1'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("sites"), [["generateur_sup_s", "suptype='ac2'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("electricite"), [["assiette_sup_s", "suptype='i4'", ["typeass"]], ["generateur_sup_l", "suptype='i4'", ["type"]]]);
-  assert.deepEqual(gpu("ppr"), [["assiette_sup_s", "suptype='pm1'", ["nomass", "fichier"]]]);
   assert.deepEqual(parametresGpu(par.sites.services[0]), { service: "WFS", version: "2.0.0", request: "GetFeature",
     typeNames: "wfs_sup:generateur_sup_s", outputFormat: "application/json", srsName: "CRS:84", propertyName: "type,nomsuplitt,the_geom",
     cql_filter: "(suptype='ac2') AND BBOX(the_geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
@@ -91,7 +101,7 @@ test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
-    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppr"]],
+    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt"]],
   ]);
 });
 
@@ -116,6 +126,7 @@ test("memoire_calques", () => {
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: "{" })), [], "JSON illisible");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '"plum"' })), [], "pas une liste");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["inconnu","plum","plum"]' })), ["plum"]);
+  assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["ppr","ppri"]' })), ["ppri"], "carte PPR du GPU retirée");
   assert.deepEqual(calquesMemorises(undefined), []);
   const quiLeve = { getItem() { throw new DOMException("refusé", "SecurityError"); }, setItem() { throw new DOMException("quota", "QuotaExceededError"); } };
   assert.deepEqual(calquesMemorises(quiLeve), []);
@@ -162,7 +173,7 @@ test("etiquettes", () => {
   assert.deepEqual(par.sites.services[0].etiquette, {
     expression: 'Replace(Replace($feature.nomsuplitt, "Site Classé - ", ""), "Site Inscrit - ", "")', couleur: VIOLET, echelleMax: 25000,
   });
-  for (const s of [abords, ...par.electricite.services, ...par.ppr.services]) assert.equal(s.etiquette, undefined, s.gpu);
+  for (const s of [abords, ...par.electricite.services]) assert.equal(s.etiquette, undefined, s.gpu);
   const radio = par.radio.services[0].etiquettes;
   assert.deepEqual(Object.fromEntries(Object.entries(radio).map(([k, e]) => [k, [e.champ, e.echelleMax]])),
     { 30: ["LIBELLE", 60000], 31: ["LIBELLE", 60000] });
@@ -199,8 +210,6 @@ test("styles_cartes", () => {
   assert.deepEqual(surface(gpu("monuments", "assiette_sup_s")), ["simple", "solid", [232, 190, 255, 0.5], "solid", [255, 0, 197, 0.5], 2]);
   assert.deepEqual(surface(gpu("monuments", "generateur_sup_s")), ["simple", "solid", [255, 190, 232, 0.5], "solid", [169, 0, 230, 0.5], 2]);
   assert.deepEqual(surface(gpu("electricite", "assiette_sup_s")), ["simple", "solid", [190, 232, 255, 0.4], "solid", [110, 110, 110, 0.4], 0.4]);
-  const ppr = surface(gpu("ppr", "assiette_sup_s"));
-  assert.deepEqual([ppr[0], ppr[1], ...ppr.slice(3)], ["simple", "none", "solid", [0, 150, 136, 1], 1.5]);
   // seules les lignes ont une épaisseur selon l'échelle parmi les couches du GPU
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.gpu && s !== lignes)) assert.equal(s.paliers, undefined, s.gpu);
   // forêts : trame verticale opaque, distincte des diagonales

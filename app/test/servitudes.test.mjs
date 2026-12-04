@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerRisquesGpu, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+  classerPprInondation, classerPprMouvements,
 } from "../servitudes.js";
 import { CONTRAINTES } from "../patrimoine.js";
 
@@ -12,7 +13,7 @@ test("contraintes_servitudes", () => {
   assert.deepEqual(Object.keys(CONTRAINTES_SERVITUDES), ["ligne-aerienne", "ligne-souterraine", "ligne",
     "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4", "foret",
     "captage-rapproche", "captage-eloigne", "captage", "cote-ppr",
-    "ppr-inondation", "ppr-mouvement", "ppr-incendie", "ppr-seisme", "ppr-avalanche", "ppr"]);
+    "ppri-rouge", "ppri-bleue", "ppri", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt"]);
   for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
     libelle: "Protection radioélectrique contre les obstacles (PT2)",
@@ -57,9 +58,11 @@ test("classer_ppr", () => {
 });
 
 test("resultats_absents_ou_sans_attributs", () => {
-  for (const f of [classerElectriciteGpu, classerRadio, classerRisquesGpu, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr]) {
+  for (const f of [classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+    classerPprInondation, classerPprMouvements]) {
     assert.deepEqual(f(undefined), []);
-    assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: "assiette_sup_s" }, { layerId: "generateur_sup_l" }]));
+    assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: 2 }, { layerId: 3 }, { layerId: 4 },
+      { layerId: "assiette_sup_s" }, { layerId: "generateur_sup_l" }]));
   }
 });
 
@@ -89,28 +92,33 @@ test("classer_radio", () => {
   assert.deepEqual(classerRadio(undefined), []);
 });
 
-test("classer_risques_gpu", () => {
-  const p = (nomass, fichier) => ({ layerId: "assiette_sup_s", attributes: { nomass, fichier } });
-  assert.deepEqual(classerRisquesGpu([
-    p("PM1_PPRI_NICE_ass", "PM1_PPRI_NICE_20111209_act.pdf"),
-    p("PM1_PPRMVT_NICE_CIMIEZ_ass", "PM1_PPRMVT_NICE_CIMIEZ_20081205_act.pdf"),
-    p("PM1_PPRIF_VENCE_ass", "PM1_PPRIF_VENCE_00000000_act.pdf"),
-    p("PM1_PPRSISM_NICE_ass", "PM1_PPRSISM_NICE_20191332_act.pdf"),
-    p("PM1_PPRA_ISOLA_ass", undefined),
-    p("PM1_Uvernet-Fours_ass", "x.pdf"),
-  ]), [el("ppr-inondation", "", "", "acte du 9 décembre 2011"), el("ppr-mouvement", "", "", "acte du 5 décembre 2008"),
-    el("ppr-incendie", "", ""), el("ppr-seisme", "", ""), el("ppr-avalanche", "", ""), el("ppr", "", "")]);
-  assert.deepEqual(classerRisquesGpu(undefined), []);
-});
-
 test("contraintes_gpu", () => {
   assert.equal(CONTRAINTES_SERVITUDES["zone-ligne"].libelle, "Zone de protection d'une ligne électrique (I4)");
   assert.equal(CONTRAINTES_SERVITUDES["zone-ligne"].contrainte, CONTRAINTES_SERVITUDES["ligne"].contrainte);
-  const types = ["ppr-inondation", "ppr-mouvement", "ppr-incendie", "ppr-seisme", "ppr-avalanche", "ppr"];
+});
+
+const zone = (layerId, nom, code) => r(layerId, { "Nom de la Zone": nom, "Code de la Zone": code, "Id Gaspar": "NI_IN_2023" });
+
+test("classer_ppr_inondation", () => {
+  assert.deepEqual(classerPprInondation([
+    zone(3, "R1", "R"), zone(3, "B4", "B"), zone(3, " B2 ", " b "), zone(3, "NR", "NR"), zone(3, "PA", ""), zone(3, "IGA", undefined),
+    zone(2, "V12", "V"), zone(4, "SEb", "B"), r(25, { COTE_PPR: "19,32" }),
+  ]), [el("ppri-rouge", "", "R1"), el("ppri-bleue", "", "B4"), el("ppri-bleue", "", "B2"), el("ppri", "", "NR"), el("ppri", "", "PA"),
+    el("ppri", "", "IGA"), el("vallon", "", "V12")]);
+  assert.deepEqual(classerPprInondation([r(3, {})]), [el("ppri", "", "")]);
+});
+
+test("classer_ppr_mouvements", () => {
+  assert.deepEqual(classerPprMouvements([
+    zone(4, "SEb", "B"), zone(4, "R", "R"), zone(4, "C", "HZ"), zone(4, "GAEb3Ra3", "GAEb3Ra3"), zone(3, "R1", "R"), zone(2, "V", "V"),
+  ]), [el("pprmvt-rouge", "", "R"), el("pprmvt-bleue", "", "SEb"), el("pprmvt", "", "C"), el("pprmvt", "", "GAEb3Ra3")]);
+});
+
+test("contraintes_ppr_metropole", () => {
+  const types = ["ppri-rouge", "ppri-bleue", "ppri", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt"];
   assert.deepEqual(types.map((t) => CONTRAINTES_SERVITUDES[t].libelle), [
-    "Plan de prévention du risque inondation (PM1)", "Plan de prévention des risques de mouvements de terrain (PM1)",
-    "Plan de prévention du risque incendie de forêt (PM1)", "Plan de prévention du risque sismique (PM1)",
-    "Plan de prévention du risque avalanche (PM1)", "Plan de prévention des risques naturels (PM1)"]);
+    "Zone rouge du PPR inondation", "Zone bleue du PPR inondation", "Zone du PPR inondation", "Vallon du PPR inondation",
+    "Zone rouge du PPR mouvements de terrain", "Zone bleue du PPR mouvements de terrain", "Zone du PPR mouvements de terrain"]);
   for (const t of types)
     assert.equal(CONTRAINTES_SERVITUDES[t].contrainte, "Règlement du plan selon la zone (rouge, bleue) ; zonage détaillé dans le document du PPR.");
 });
