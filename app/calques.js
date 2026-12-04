@@ -164,12 +164,14 @@ export function couchesTraits(service) {
 
 /**
  * Requête GetFeature (paramètres du flux URL_GPU) d'une couche du GPU sur toute l'emprise de la
- * Métropole, en Lambert 93, avec ses champs et sa géométrie.
+ * Métropole, avec ses champs et sa géométrie. Le GeoJSON est demandé en WGS84 (CRS:84, longitude
+ * puis latitude) : la GeoJSONLayer du SDK refuse tout autre membre `crs` et reprojette elle-même
+ * en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
  */
 export function parametresGpu({ gpu, filtre, champs }) {
   return {
     service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
-    outputFormat: "application/json", srsName: "EPSG:2154", propertyName: [...champs, "the_geom"].join(","),
+    outputFormat: "application/json", srsName: "CRS:84", propertyName: [...champs, "the_geom"].join(","),
     cql_filter: `(${filtre}) AND BBOX(the_geom,${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`,
   };
 }
