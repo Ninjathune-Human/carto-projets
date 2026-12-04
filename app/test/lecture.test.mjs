@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  requeteIdentify, requeteIdentifyPlum, requeteParcelle, requeteGpu, lirePlum, lireParcelle, lireGpu, lirePoint,
+  requeteIdentify, requeteIdentifyPlum, requeteParcelle, requeteGpu, requeteGeorisques, lirePlum, lireParcelle, lireGpu, lirePoint,
 } from "../lecture.js";
+import { versL93 } from "../l93.js";
 import { CALQUES, COUCHES_PLUM } from "../calques.js";
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
@@ -302,4 +303,60 @@ test("lire_point_ppr_metropole", async () => {
   assert.deepEqual(r.pprmvt.elements, [{ type: "pprmvt-bleue", numero: "", nom: "SEb", detail: "" }]);
   assert.ok(f.appels.every((a) => a.startsWith(PPR + "/identify?")), f.appels.join("\n"));
   assert.deepEqual(f.appels.map((a) => new URL(a).searchParams.get("tolerance")), ["3", "3"]);
+});
+
+// --- Géorisques : API v1 au point converti en WGS84 ---
+
+const API = "https://www.georisques.gouv.fr/api/v1";
+
+test("requete_georisques", () => {
+  const point = versL93(7.262, 43.7031);
+  assert.equal(requeteGeorisques({ api: "rga" }, point), `${API}/rga?latlon=7.262000,43.703100`);
+  assert.equal(requeteGeorisques({ api: "cavites", rayon: 500 }, point), `${API}/cavites?latlon=7.262000,43.703100&rayon=500&page_size=100`);
+});
+
+// Réponse de l'API : statut, corps texte (vide pour un 204).
+const api = (corps, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => (typeof corps === "string" ? corps : JSON.stringify(corps)) });
+
+// fetch factice de l'API : répond selon le point d'entrée (rga, cavites...).
+function fetchGeorisques(reponses) {
+  const appels = [];
+  const f = async (adresse) => {
+    appels.push(adresse);
+    const r = reponses[new URL(adresse).pathname.split("/").pop()] ?? api({ data: [] });
+    return typeof r === "function" ? r() : r;
+  };
+  f.appels = appels;
+  return f;
+}
+
+test("lire_point_georisques", async () => {
+  const f = fetchGeorisques({
+    rga: api({ codeExposition: "2", exposition: "Exposition moyenne" }),
+    zonage_sismique: api({ results: 1, data: [{ code_zone: "4", zone_sismicite: "4 - MOYENNE" }] }),
+    cavites: api({ results: 2, data: [{ nom: "Grotte Grosso", type: "naturelle" }, { nom: "Canal des Moulins", type: "ouvrage civil" }] }),
+  });
+  const r = await lirePoint({ point: POINT, calques: ["argiles", "sismicite", "cavites"], fetch: f });
+  assert.equal(r.argiles.elements[0].type, "argiles-moyenne");
+  assert.equal(r.sismicite.elements[0].type, "sismicite-4");
+  assert.deepEqual(r.cavites.elements.map((e) => e.nom), ["Grotte Grosso", "Canal des Moulins"]);
+  assert.equal(f.appels.length, 3);
+  assert.ok(f.appels.every((a) => a.startsWith(API + "/")), f.appels.join("\n"));
+});
+
+// Hors zone exposée, l'API des argiles ne renvoie pas de JSON : aucune exposition connue, pas une panne.
+test("lire_point_georisques_vide", async () => {
+  for (const vide of [api("", 204), api(""), api("  \n")]) {
+    const r = await lirePoint({ point: POINT, calques: ["argiles"], fetch: fetchGeorisques({ rga: vide }) });
+    assert.deepEqual(r, { argiles: { elements: [] } });
+  }
+});
+
+test("lire_point_georisques_echec", async () => {
+  for (const panne of [api({ message: "erreur" }, 500), api("<html>"), () => { throw new TypeError("CORS"); }]) {
+    const f = fetchGeorisques({ rga: panne, zonage_sismique: api({ data: [{ code_zone: "4" }] }) });
+    const r = await lirePoint({ point: POINT, calques: ["argiles", "sismicite"], fetch: f });
+    assert.deepEqual(r.argiles, { erreur: true });
+    assert.equal(r.sismicite.elements[0].type, "sismicite-4");
+  }
 });
