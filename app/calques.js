@@ -4,13 +4,17 @@
 // ont un classement. Ajouter une carte = une entrée de CALQUES (et son id dans ORDRE_CARTE).
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
-import { classerElectriciteGpu, classerRadio, classerRisquesGpu, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr } from "./servitudes.js";
+import {
+  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr, classerPprInondation, classerPprMouvements,
+} from "./servitudes.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
 const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
+const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
+const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
 /** Flux WFS 2.0 de la Géoplateforme qui publie les servitudes du GPU. */
 export const URL_GPU = "https://data.geopf.fr/wfs/ows";
@@ -45,8 +49,6 @@ const RENDU_LIGNES = {
   type: "unique-value", field: "type", defaultSymbol: trait("solid", BLEU_AERIEN),
   uniqueValueInfos: [{ value: "Aérien", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", symbol: trait("dash", [205, 137, 102, 1]) }],
 };
-// PPR : contour seul, sans aplat, d'une couleur distincte des autres cartes.
-const RENDU_PPR = { type: "simple", symbol: trame({ style: "none", couleur: [0, 0, 0, 0], contour: [0, 150, 136, 1], largeur: 1.5 }) };
 // Épaisseur en pt selon l'échelle de la vue, [échelle, taille], bornée aux extrêmes : lignes électriques,
 // contours des zones radioélectriques.
 const PALIERS_LIGNES = [[2000, 5], [10000, 3], [50000, 1.5], [250000, 0.75]];
@@ -58,10 +60,12 @@ export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnair
 
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes sont dessinées par entités (voir CALQUES).
-const carteLue = (id, nom, groupe, url, couches, classer, vide, mention, { tolerance, etiquettes, styles, couverture } = {}) => ({
+const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
+  { tolerance, etiquettes, styles, couverture, seules, attribution = ATTRIBUTION } = {}) => ({
   id, nom, groupe,
-  services: [{ url, couches, ...(url === SERV ? { entites: true } : {}), ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
-  opacite: 0.8, attribution: ATTRIBUTION, classer, vide, mention, ...(tolerance ? { tolerance } : {}), ...(couverture ? { couverture } : {}),
+  services: [{ url, couches, ...(url === SERV ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
+    ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
+  opacite: 0.8, attribution, classer, vide, mention, ...(tolerance ? { tolerance } : {}), ...(couverture ? { couverture } : {}),
 });
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
@@ -73,8 +77,10 @@ const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches : une par service, ou une par sous-couche pour un service dessiné par entités.
  * - groupe : titre de la section du panneau ;
- * - services de la Métropole : { url, couches?, entites?, etiquettes? } ; couches = sous-couches lues au
- *   toucher (et dessinées si entites) ; sans entites, le service s'affiche en entier : les services en
+ * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes? } ; couches = sous-couches
+ *   lues au toucher (et dessinées si entites ou seules) ; seules : image du serveur limitée à ces
+ *   sous-couches, la première listée en haut (service dynamique, qui respecte le filtre : PPR) ; sans
+ *   entites ni seules, le service s'affiche en entier : les services en
  *   cache de la Métropole (PLU_Servitudes, PLUm) dessinent toutes leurs couches quel que soit le filtre
  *   demandé (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par
  *   sous-couche de couches, la première listée en haut ; etiquettes = { sous-couche: { champ, couleur,
@@ -128,9 +134,10 @@ export const CALQUES = [
     { couverture: NICE_SEULEMENT }),
   carteLue("ppr-paillon", "PPR du Paillon", "Servitudes", SERV, [25], classerPpr, "Aucune cote de référence à moins de 25 m",
     "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", { tolerance: 95, couverture: NICE_SEULEMENT }),
-  carteGpu("ppr", "Plans de prévention des risques", "Servitudes", [
-    { gpu: "assiette_sup_s", filtre: "suptype='pm1'", champs: ["nomass", "fichier"], rendu: RENDU_PPR },
-  ], classerRisquesGpu, "Aucun plan de prévention des risques", MENTION_SERVITUDE),
+  carteLue("ppri", "PPR inondation", "Servitudes", PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
+    { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("pprmvt", "PPR mouvements de terrain", "Servitudes", PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
@@ -177,7 +184,7 @@ export function parametresGpu({ gpu, filtre, champs }) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "ppr", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien",
+export const ORDRE_CARTE = ["cadastre", "spr", "pprmvt", "ppri", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien",
   "electricite", "radio", "plum"];
 
 /**

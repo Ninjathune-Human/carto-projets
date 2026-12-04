@@ -64,6 +64,10 @@ Ordre de pose (ORDRE_CARTE), de bas en haut : `cadastre`, `spr`, `ppr`, `sites`,
 
 Les quatre cartes du GPU s'éteignaient « injoignable ». Le flux répond bien depuis le site publié (CORS accepté, vérifié dans le navigateur), mais la `GeoJSONLayer` du SDK 5.2 valide le membre `crs` du GeoJSON contre WGS84 seulement, quelle que soit sa `spatialReference` (`GeoJSONSourceWorker._fetch` appelle la validation sans référence) : le membre `urn:ogc:def:crs:EPSG::2154` était refusé (« unsupported GeoJSON 'crs' member »). La lecture du code faite en conception s'était arrêtée à la fonction de validation, sans voir son appel. Correction : le dessin demande le GeoJSON en `CRS:84` (longitude puis latitude, membre `crs` en 4326 accepté), la couche garde `spatialReference` 2154 et le SDK reprojette. Vérifié dans le navigateur sur les six couches : sites 78, monuments 318, abords 320, zones de lignes 103, lignes 103, PPR 140 ; GeoJSON plus léger (1,3 Mo au lieu de 1,9 Mo pour les sites). La lecture au point, sans géométrie, ne change pas.
 
+## Retrait de la carte PPR du GPU (4 décembre 2026)
+
+La carte « Plans de prévention des risques » du GPU ne montrait que l'enveloppe des plans. Elle est remplacée par les cartes PPR inondation et PPR mouvements de terrain du service `heberge/PPR` de la Métropole, qui publie le zonage réglementaire détaillé de toute la Métropole : voir `2026-12-04-ppr-metropole-design.md`.
+
 ## Laissé au constructeur
 
 - Découpage des modules (fichier dédié au GPU ou extension de `lecture.js`, `patrimoine.js`, `servitudes.js`).

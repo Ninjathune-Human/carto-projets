@@ -1,6 +1,6 @@
 // Servitudes d'utilité publique : classement en éléments typés des entités du Géoportail de l'urbanisme
-// (électricité, plans de prévention des risques) et des résultats d'identify du service de servitudes de
-// la Métropole (radio, gaz, aérien, forêts, captages, PPR du Paillon).
+// (électricité) et des résultats d'identify des services de la Métropole : servitudes (radio, gaz, aérien,
+// forêts, captages, PPR du Paillon) et zonages des PPR inondation et mouvements de terrain.
 // Module pur, sans ArcGIS ni réseau. app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 import { texte, rangerElements } from "./patrimoine.js";
@@ -65,12 +65,6 @@ export const CONTRAINTES_SERVITUDES = {
   "pprmvt-rouge": { libelle: "Zone rouge du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt-bleue": { libelle: "Zone bleue du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt": { libelle: "Zone du PPR mouvements de terrain", contrainte: TEXTE_PPR },
-  "ppr-inondation": { libelle: "Plan de prévention du risque inondation (PM1)", contrainte: TEXTE_PPR },
-  "ppr-mouvement": { libelle: "Plan de prévention des risques de mouvements de terrain (PM1)", contrainte: TEXTE_PPR },
-  "ppr-incendie": { libelle: "Plan de prévention du risque incendie de forêt (PM1)", contrainte: TEXTE_PPR },
-  "ppr-seisme": { libelle: "Plan de prévention du risque sismique (PM1)", contrainte: TEXTE_PPR },
-  "ppr-avalanche": { libelle: "Plan de prévention du risque avalanche (PM1)", contrainte: TEXTE_PPR },
-  "ppr": { libelle: "Plan de prévention des risques naturels (PM1)", contrainte: TEXTE_PPR },
 };
 
 const ORDRE = Object.keys(CONTRAINTES_SERVITUDES);
@@ -167,30 +161,4 @@ export function classerPprInondation(resultats) {
 /** PPR mouvements de terrain de la Métropole (couche 4). */
 export function classerPprMouvements(resultats) {
   return classer(resultats, [4], (r, a) => zonePpr("pprmvt", a));
-}
-
-const TYPES_PPR = { PPRI: "ppr-inondation", PPRMVT: "ppr-mouvement", PPRIF: "ppr-incendie", PPRSISM: "ppr-seisme", PPRA: "ppr-avalanche" };
-
-const FORMAT_ACTE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-// « acte du 9 décembre 2011 » d'après le nom du fichier (..._AAAAMMJJ_act.pdf), vide si la date est absente ou impossible.
-function detailActe(fichier) {
-  const m = /_(\d{4})(\d{2})(\d{2})_act\.pdf$/.exec(texte(fichier));
-  if (!m) return "";
-  const [annee, mois, jour] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const d = new Date(Date.UTC(annee, mois - 1, jour));
-  if (d.getUTCFullYear() !== annee || d.getUTCMonth() !== mois - 1 || d.getUTCDate() !== jour) return "";
-  return `acte du ${FORMAT_ACTE.format(d)}`;
-}
-
-/** Plans de prévention des risques naturels (PM1) du Géoportail de l'urbanisme (assiette_sup_s), selon le code du nom. */
-export function classerRisquesGpu(resultats) {
-  const elements = [];
-  for (const r of resultats || []) {
-    if (!r || r.layerId !== "assiette_sup_s") continue;
-    const a = attrs(r);
-    const code = /^PM1_([A-Za-z]+)_/.exec(texte(a.nomass));
-    elements.push(el(TYPES_PPR[code ? code[1].toUpperCase() : ""] || "ppr", "", detailActe(a.fichier)));
-  }
-  return rangerElements(elements, ORDRE);
 }
