@@ -41,6 +41,9 @@ test("calques_descriptions", () => {
   assert.deepEqual(par.ppri.services, [{ url: PPR, couches: [2, 3], seules: true }]);
   assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4], seules: true }]);
   assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 2);
+  // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
+  for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
+    assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
   assert.equal(par.electricite.vide, "Aucune servitude électrique");
   assert.equal(par.radio.vide, "Aucune servitude radioélectrique");
   assert.equal(par.ppri.vide, "Aucune zone du PPR inondation");

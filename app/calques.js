@@ -79,7 +79,9 @@ const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
  * - groupe : titre de la section du panneau ;
  * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes? } ; couches = sous-couches
  *   lues au toucher (et dessinées si entites ou seules) ; seules : image du serveur limitée à ces
- *   sous-couches, la première listée en haut (service dynamique, qui respecte le filtre : PPR) ; sans
+ *   sous-couches, listées dans l'ordre du service (ids croissants, la première en haut) : un autre ordre
+ *   passerait en dynamicLayers, que le service PPR refuse (image vide) ; service dynamique, qui respecte
+ *   le filtre ; sans
  *   entites ni seules, le service s'affiche en entier : les services en
  *   cache de la Métropole (PLU_Servitudes, PLUm) dessinent toutes leurs couches quel que soit le filtre
  *   demandé (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par

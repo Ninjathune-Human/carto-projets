@@ -147,7 +147,7 @@ export function classerPpr(resultats) {
 }
 
 // Zone d'un PPR de la Métropole (attributs d'identify par alias) : rouge si « Code de la Zone » vaut R,
-// bleue s'il vaut B, sinon zone sans couleur ; nom = « Nom de la Zone » (code de la zone, par exemple R1).
+// bleue s'il vaut B (casse et espaces ignorés), sinon zone sans couleur ; nom = « Nom de la Zone » (code de la zone, par exemple R1).
 function zonePpr(prefixe, a) {
   const code = texte(a["Code de la Zone"]).toUpperCase();
   return el(code === "R" ? `${prefixe}-rouge` : code === "B" ? `${prefixe}-bleue` : prefixe, texte(a["Nom de la Zone"]));
