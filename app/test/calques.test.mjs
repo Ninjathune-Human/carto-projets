@@ -4,9 +4,11 @@ import {
   CALQUES, ORDRE_CARTE, indexCalque, CLE_CALQUES, calquesMemorises, memoriserCalques,
   texteCalqueInjoignable, COUCHES_PLUM, MENTION_UDAP, MENTION_SERVITUDE, groupesCalques,
   couchesDessinees, couchesTraits, URL_GPU, EMPRISE_METROPOLE, NICE_SEULEMENT, parametresGpu,
+  URL_GEORISQUES_WMS, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements } from "../servitudes.js";
+import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb } from "../risques.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -19,7 +21,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt"]);
+    "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -57,10 +59,12 @@ test("calques_descriptions", () => {
   assert.equal(par["ppr-paillon"].mention, "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur");
   const GPU = ["monuments", "sites", "electricite"];
   const DDTM = ["ppri", "pprmvt"];
+  const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
   for (const c of CALQUES) {
     assert.ok(c.nom && c.groupe, c.id);
     if (c.id !== "cadastre") assert.equal(c.attribution, GPU.includes(c.id) ? "Géoportail de l'urbanisme"
-      : DDTM.includes(c.id) ? "Métropole Nice Côte d'Azur ; DDTM" : "Métropole Nice Côte d'Azur", c.id);
+      : DDTM.includes(c.id) ? "Métropole Nice Côte d'Azur ; DDTM" : GEORISQUES.includes(c.id) ? "Géorisques (BRGM)"
+        : "Métropole Nice Côte d'Azur", c.id);
     if (c.id === "plum" || c.id === "cadastre") { assert.equal(c.classer, undefined); continue; }
     assert.equal(typeof c.classer, "function", c.id);
     assert.ok(c.services.length >= 1, c.id);
@@ -68,8 +72,8 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "pprmvt", "ppri", "sites", "monuments", "forets", "captages", "gaz",
-    "ppr-paillon", "aerien", "electricite", "radio", "plum"]);
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "forets",
+    "captages", "gaz", "ppr-paillon", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
@@ -101,8 +105,50 @@ test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
-    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt"]],
+    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"]],
+    ["Risques et bruit", ["ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]],
   ]);
+});
+
+// Cartes de Géorisques (BRGM) : image WMS, lecture au toucher par l'API v1 (rayon pour les recensements).
+test("cartes_georisques", () => {
+  assert.equal(URL_GEORISQUES_WMS, "https://www.georisques.gouv.fr/services");
+  assert.equal(URL_GEORISQUES_API, "https://www.georisques.gouv.fr/api/v1");
+  assert.equal(MENTION_GEORISQUES, "Indicatif, d'après Géorisques (BRGM)");
+  const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
+  const WMS = "https://www.georisques.gouv.fr/services";
+  assert.deepEqual(par.argiles.services, [{ wms: WMS, couche: "ALEARG_REALISE", api: "rga" }]);
+  assert.deepEqual(par.cavites.services, [{ wms: WMS, couche: "CAVITE_LOCALISEE", api: "cavites", rayon: 500 }]);
+  assert.deepEqual(par.mvt.services, [{ wms: WMS, couche: "MVT_LOCALISE", api: "mvt", rayon: 500 }]);
+  assert.deepEqual(par.sismicite.services, [{ wms: WMS, couche: "risq_zonage_sismique", api: "zonage_sismique" }]);
+  const ids = ["argiles", "cavites", "mvt", "sismicite"];
+  assert.deepEqual(ids.map((id) => [par[id].nom, par[id].classer, par[id].vide]), [
+    ["Argiles (retrait-gonflement)", classerArgiles, "Exposition a priori nulle au retrait-gonflement des argiles"],
+    ["Cavités souterraines", classerCavites, "Aucune cavité recensée à moins de 500 m"],
+    ["Mouvements de terrain recensés", classerMouvements, "Aucun mouvement de terrain recensé à moins de 500 m"],
+    ["Sismicité", classerSismicite, "Zonage sismique non renseigné"],
+  ]);
+  for (const id of ids) assert.equal(par[id].mention, MENTION_GEORISQUES, id);
+});
+
+// PEB de l'aéroport : sous-couche 3 du PLUm (en cache), dessinée par entités avec un rendu par zone.
+test("carte_peb", () => {
+  const peb = CALQUES.find((c) => c.id === "peb");
+  assert.equal(peb.nom, "Bruit de l'aéroport (PEB)");
+  const [service] = peb.services;
+  assert.equal(service.url, "https://cartes.nicecotedazur.org/heberge2/rest/services/PLU/PLUm/MapServer");
+  assert.deepEqual([service.couches, service.entites], [[3], true]);
+  assert.equal(peb.classer, classerPeb);
+  assert.equal(peb.vide, "Hors des zones du plan d'exposition au bruit");
+  assert.equal(peb.mention, "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC");
+  const rendu = service.styles[3].rendu;
+  assert.deepEqual([rendu.type, rendu.field], ["unique-value", "TXT"]);
+  const zone = (rgb) => ["solid", [...rgb, 0.25], [...rgb, 0.9], 1.5];
+  const symbole = (s) => [s.style, s.color, s.outline.color, s.outline.width];
+  assert.deepEqual(rendu.uniqueValueInfos.map((i) => [i.value, ...symbole(i.symbol)]), [
+    ["Zone A", ...zone([230, 0, 0])], ["Zone B", ...zone([255, 128, 0])], ["Zone C", ...zone([255, 210, 0])], ["Zone D", ...zone([255, 235, 140])],
+  ]);
+  assert.deepEqual(symbole(rendu.defaultSymbol), zone([160, 160, 160]));
 });
 
 test("index_calque", () => {
@@ -127,6 +173,7 @@ test("memoire_calques", () => {
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '"plum"' })), [], "pas une liste");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["inconnu","plum","plum"]' })), ["plum"]);
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["ppr","ppri"]' })), ["ppri"], "carte PPR du GPU retirée");
+  assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["peb","pprmvt","ppri"]' })), ["ppri", "pprmvt", "peb"], "PPR passés au groupe Risques et bruit");
   assert.deepEqual(calquesMemorises(undefined), []);
   const quiLeve = { getItem() { throw new DOMException("refusé", "SecurityError"); }, setItem() { throw new DOMException("quota", "QuotaExceededError"); } };
   assert.deepEqual(calquesMemorises(quiLeve), []);
@@ -139,12 +186,14 @@ test("texte_injoignable", () => {
   assert.equal(texteCalqueInjoignable("Monuments historiques"), "Calque Monuments historiques injoignable.");
 });
 
-// Le serveur PLU_Servitudes dessine toutes ses couches quel que soit le filtre demandé : ses cartes
-// sont dessinées par le navigateur, une couche d'entités par sous-couche.
+// Les serveurs en cache PLU_Servitudes et PLUm dessinent toutes leurs couches quel que soit le filtre
+// demandé : leurs cartes (sauf le PLUm lui-même) sont dessinées par le navigateur, une couche d'entités
+// par sous-couche.
 test("cartes_dessinees_par_entites", () => {
   const SERV = "https://cartes.nicecotedazur.org/heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
-  const parEntites = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
-  assert.deepEqual(parEntites, ["radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"]);
+  const duServiceServitudes = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
+  assert.deepEqual(duServiceServitudes, ["radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"]);
+  const parEntites = [...duServiceServitudes, "peb"];
   for (const c of CALQUES) assert.equal(c.services[0].entites === true, parEntites.includes(c.id), c.id);
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
   for (const id of ["gaz", "aerien", "forets", "captages", "ppr-paillon"]) assert.equal(par[id].services[0].etiquettes, undefined, id);

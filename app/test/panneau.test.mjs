@@ -150,8 +150,8 @@ test("liste_cartes", () => {
   const boutons = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], basculer: (id, allume) => appels.push([id, allume]) });
   const titres = [];
   (function parcourir(e) { if (e.tagName === "H2") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
-  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes"]);
-  assert.equal(Object.keys(boutons).length, 14);
+  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes", "Risques et bruit"]);
+  assert.equal(Object.keys(boutons).length, 19);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
   assert.equal(b.type, "button");
