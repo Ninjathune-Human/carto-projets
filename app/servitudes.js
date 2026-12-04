@@ -58,6 +58,13 @@ export const CONTRAINTES_SERVITUDES = {
     libelle: "Cote de référence",
     contrainte: "Planchers à caler au-dessus de la cote de référence, interpolée entre les cotes voisines.",
   },
+  "ppri-rouge": { libelle: "Zone rouge du PPR inondation", contrainte: TEXTE_PPR },
+  "ppri-bleue": { libelle: "Zone bleue du PPR inondation", contrainte: TEXTE_PPR },
+  "ppri": { libelle: "Zone du PPR inondation", contrainte: TEXTE_PPR },
+  "vallon": { libelle: "Vallon du PPR inondation", contrainte: TEXTE_PPR },
+  "pprmvt-rouge": { libelle: "Zone rouge du PPR mouvements de terrain", contrainte: TEXTE_PPR },
+  "pprmvt-bleue": { libelle: "Zone bleue du PPR mouvements de terrain", contrainte: TEXTE_PPR },
+  "pprmvt": { libelle: "Zone du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "ppr-inondation": { libelle: "Plan de prévention du risque inondation (PM1)", contrainte: TEXTE_PPR },
   "ppr-mouvement": { libelle: "Plan de prévention des risques de mouvements de terrain (PM1)", contrainte: TEXTE_PPR },
   "ppr-incendie": { libelle: "Plan de prévention du risque incendie de forêt (PM1)", contrainte: TEXTE_PPR },
@@ -143,6 +150,23 @@ export function classerPpr(resultats) {
   }
   cotes.sort((a, b) => a - b);
   return rangerElements(cotes.map((v) => el("cote-ppr", `${FORMAT_COTE.format(v)} m\u00a0NGF`)), ORDRE);
+}
+
+// Zone d'un PPR de la Métropole (attributs d'identify par alias) : rouge si « Code de la Zone » vaut R,
+// bleue s'il vaut B, sinon zone sans couleur ; nom = « Nom de la Zone » (code de la zone, par exemple R1).
+function zonePpr(prefixe, a) {
+  const code = texte(a["Code de la Zone"]).toUpperCase();
+  return el(code === "R" ? `${prefixe}-rouge` : code === "B" ? `${prefixe}-bleue` : prefixe, texte(a["Nom de la Zone"]));
+}
+
+/** PPR inondation de la Métropole : vallons (couche 2) et zonages (couche 3). */
+export function classerPprInondation(resultats) {
+  return classer(resultats, [2, 3], (r, a) => (r.layerId === 2 ? el("vallon", texte(a["Nom de la Zone"])) : zonePpr("ppri", a)));
+}
+
+/** PPR mouvements de terrain de la Métropole (couche 4). */
+export function classerPprMouvements(resultats) {
+  return classer(resultats, [4], (r, a) => zonePpr("pprmvt", a));
 }
 
 const TYPES_PPR = { PPRI: "ppr-inondation", PPRMVT: "ppr-mouvement", PPRIF: "ppr-incendie", PPRSISM: "ppr-seisme", PPRA: "ppr-avalanche" };
