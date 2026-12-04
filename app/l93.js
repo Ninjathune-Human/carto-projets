@@ -1,4 +1,4 @@
-// Conversion WGS84 vers Lambert 93 (EPSG:2154) et tuilage L93 de la couche WebGL.
+// Conversions WGS84 et Lambert 93 (EPSG:2154), tuilage L93 de la couche WebGL.
 // Conique conforme de Lambert à deux parallèles sécants, ellipsoïde GRS80, sans dépendance.
 
 const A = 6378137;
@@ -30,6 +30,22 @@ export function versL93(lon, lat) {
   const rho = A * G * Math.pow(t(lat * Math.PI / 180), N);
   const theta = N * (lon * Math.PI / 180 - LAMBDA0);
   return [X0 + rho * Math.sin(theta), Y0 + RHO0 - rho * Math.cos(theta)];
+}
+
+/** [x, y] en Lambert 93 (mètres) vers longitude et latitude WGS84 (degrés) : inverse de versL93. */
+export function versWgs84(x, y) {
+  const dx = x - X0;
+  const dy = Y0 + RHO0 - y;
+  const tt = Math.pow(Math.hypot(dx, dy) / (A * G), 1 / N);
+  let phi = Math.PI / 2 - 2 * Math.atan(tt);
+  for (let i = 0; i < 20; i++) {
+    const s = E * Math.sin(phi);
+    const suivant = Math.PI / 2 - 2 * Math.atan(tt * Math.pow((1 - s) / (1 + s), E / 2));
+    const ecart = Math.abs(suivant - phi);
+    phi = suivant;
+    if (ecart < 1e-12) break;
+  }
+  return [(LAMBDA0 + Math.atan2(dx, dy) / N) * 180 / Math.PI, phi * 180 / Math.PI];
 }
 
 function polygonesGeoJSON(g) {

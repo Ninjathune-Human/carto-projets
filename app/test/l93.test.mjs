@@ -1,19 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { versL93, contourL93, TUILAGE_L93, echelleDeResolution } from "../l93.js";
+import { versL93, versWgs84, contourL93, TUILAGE_L93, echelleDeResolution } from "../l93.js";
+
+const refs = [
+  [3.0, 46.5, 700000.000, 6600000.000],
+  [7.262, 43.7031, 1043452.727, 6298612.153],
+  [6.8, 44.4, 1002528.086, 6374054.148],
+  [7.5, 43.6, 1063264.346, 6288236.664],
+];
 
 test("versL93_points_de_reference", () => {
-  const refs = [
-    [3.0, 46.5, 700000.000, 6600000.000],
-    [7.262, 43.7031, 1043452.727, 6298612.153],
-    [6.8, 44.4, 1002528.086, 6374054.148],
-    [7.5, 43.6, 1063264.346, 6288236.664],
-  ];
   for (const [lon, lat, x, y] of refs) {
     const [px, py] = versL93(lon, lat);
     assert.ok(Math.abs(px - x) < 0.001, `x(${lon},${lat}) = ${px}, attendu ${x}`);
     assert.ok(Math.abs(py - y) < 0.001, `y(${lon},${lat}) = ${py}, attendu ${y}`);
   }
+});
+
+test("versWgs84_aller_retour", () => {
+  const proche = ([lon, lat], [elon, elat], quoi) => {
+    assert.ok(Math.abs(lon - elon) < 1e-9 && Math.abs(lat - elat) < 1e-9, `${quoi} : ${lon},${lat}, attendu ${elon},${elat}`);
+  };
+  // points de référence : à 1 mm près en Lambert 93, soit moins de 1e-8 degré
+  for (const [lon, lat, x, y] of refs) {
+    const [plon, plat] = versWgs84(x, y);
+    assert.ok(Math.abs(plon - lon) < 1e-7 && Math.abs(plat - lat) < 1e-7, `versWgs84(${x},${y}) = ${plon},${plat}`);
+  }
+  for (const p of [[3, 46.5], [7.27, 43.66], [6.9, 44.2], [7.262, 43.7031]]) proche(versWgs84(...versL93(...p)), p, `aller-retour ${p}`);
 });
 
 const anneau = [[7.2, 43.7], [7.3, 43.7], [7.3, 43.8], [7.2, 43.8], [7.2, 43.7]];
