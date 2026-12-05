@@ -4,7 +4,7 @@ import {
   CALQUES, ORDRE_CARTE, indexCalque, CLE_CALQUES, calquesMemorises, memoriserCalques,
   texteCalqueInjoignable, COUCHES_PLUM, MENTION_UDAP, MENTION_SERVITUDE, groupesCalques,
   couchesDessinees, couchesTraits, URL_GPU, EMPRISE_METROPOLE, NICE_SEULEMENT, parametresGpu,
-  URL_GEORISQUES_WMS, URL_GEORISQUES_API, MENTION_GEORISQUES,
+  URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements } from "../servitudes.js";
@@ -110,17 +110,19 @@ test("groupes_calques", () => {
   ]);
 });
 
-// Cartes de Géorisques (BRGM) : image WMS, lecture au toucher par l'API v1 (rayon pour les recensements).
+// Cartes de Géorisques (BRGM), dessinées par l'appli : image ajustée aux échelles du serveur (argiles,
+// sismicité) ou points lus sur le WFS (cavités, mouvements) ; lecture au toucher par l'API v1.
 test("cartes_georisques", () => {
-  assert.equal(URL_GEORISQUES_WMS, "https://www.georisques.gouv.fr/services");
+  assert.equal(URL_GEORISQUES_SERVICES, "https://www.georisques.gouv.fr/services");
   assert.equal(URL_GEORISQUES_API, "https://www.georisques.gouv.fr/api/v1");
   assert.equal(MENTION_GEORISQUES, "Indicatif, d'après Géorisques (BRGM)");
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
-  const WMS = "https://www.georisques.gouv.fr/services";
-  assert.deepEqual(par.argiles.services, [{ wms: WMS, couche: "ALEARG_REALISE", api: "rga" }]);
-  assert.deepEqual(par.cavites.services, [{ wms: WMS, couche: "CAVITE_LOCALISEE", api: "cavites", rayon: 500 }]);
-  assert.deepEqual(par.mvt.services, [{ wms: WMS, couche: "MVT_LOCALISE", api: "mvt", rayon: 500 }]);
-  assert.deepEqual(par.sismicite.services, [{ wms: WMS, couche: "risq_zonage_sismique", api: "zonage_sismique" }]);
+  const S = "https://www.georisques.gouv.fr/services";
+  const point = (style, size, color) => ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+  assert.deepEqual(par.argiles.services, [{ image: S, couche: "ALEARG_REALISE", echelles: [5000, 500000], api: "rga" }]);
+  assert.deepEqual(par.cavites.services, [{ points: S, couche: "CAVITE_LOCALISEE", rendu: point("circle", 7, [110, 60, 160, 0.9]), api: "cavites", rayon: 500 }]);
+  assert.deepEqual(par.mvt.services, [{ points: S, couche: "MVT_LOCALISE", rendu: point("diamond", 8, [190, 90, 20, 0.9]), api: "mvt", rayon: 500 }]);
+  assert.deepEqual(par.sismicite.services, [{ image: S, couche: "risq_zonage_sismique", echelles: [500, 12000000], api: "zonage_sismique" }]);
   const ids = ["argiles", "cavites", "mvt", "sismicite"];
   assert.deepEqual(ids.map((id) => [par[id].nom, par[id].classer, par[id].vide]), [
     ["Argiles (retrait-gonflement)", classerArgiles, "Exposition a priori nulle au retrait-gonflement des argiles"],

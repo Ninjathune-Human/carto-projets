@@ -23,8 +23,8 @@ const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 export const URL_GPU = "https://data.geopf.fr/wfs/ows";
 /** Emprise de la Métropole en Lambert 93 [xmin, ymin, xmax, ymax] : boîte des couches du GPU dessinées. */
 export const EMPRISE_METROPOLE = [1002044, 6291137, 1055972, 6370110];
-/** WMS de Géorisques (images des cartes du BRGM) et API v1 (lecture au point, en WGS84). */
-export const URL_GEORISQUES_WMS = "https://www.georisques.gouv.fr/services";
+/** Services OGC de Géorisques (WMS pour les images, WFS pour les points) et API v1 (lecture au point, en WGS84). */
+export const URL_GEORISQUES_SERVICES = "https://www.georisques.gouv.fr/services";
 export const URL_GEORISQUES_API = "https://www.georisques.gouv.fr/api/v1";
 /** Couverture des cartes restées sur la donnée de la Métropole, qui ne reprend que les annexes du PLU de Nice. */
 export const NICE_SEULEMENT = "Nice seulement";
@@ -88,12 +88,20 @@ const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
   id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
 });
 
-// Carte de Géorisques : image de la couche `couche` du WMS, lue au toucher par l'API v1 (`api`), dans un
-// rayon de `rayon` m pour les objets recensés (cavités, mouvements de terrain).
-const carteGeorisques = (id, nom, couche, api, classer, vide, rayon) => ({
-  id, nom, groupe: RISQUES, services: [{ wms: URL_GEORISQUES_WMS, couche, api, ...(rayon ? { rayon } : {}) }],
+// Carte de Géorisques, dessinée par l'appli (`dessin` : image ou points de la couche `couche`), lue au
+// toucher par l'API v1 (`api`), dans un rayon de `rayon` m pour les objets recensés.
+const carteGeorisques = (id, nom, dessin, api, classer, vide, rayon) => ({
+  id, nom, groupe: RISQUES, services: [{ ...dessin, api, ...(rayon ? { rayon } : {}) }],
   opacite: 0.8, attribution: "Géorisques (BRGM)", classer, vide, mention: MENTION_GEORISQUES,
 });
+// Image du WMS, demandée entre les échelles [min, max] que le serveur dessine (capacités du service).
+const imageGeorisques = (couche, echelles) => ({ image: URL_GEORISQUES_SERVICES, couche, echelles });
+// Points du WFS, dessinés avec `rendu`.
+const pointsGeorisques = (couche, rendu) => ({ points: URL_GEORISQUES_SERVICES, couche, rendu });
+const repere = (style, size, color) =>
+  ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9]);
+const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9]);
 const RAYON_RECENSEMENT_M = 500;
 
 /**
@@ -119,8 +127,10 @@ const RAYON_RECENSEMENT_M = 500;
  *   et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
  *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
- * - services de Géorisques : { wms, couche, api, rayon? } ; image de la couche `couche` du WMS `wms`,
- *   lecture au toucher par l'API v1 (`api` : rga, cavites, mvt, zonage_sismique), rayon en m ;
+ * - services de Géorisques, dessinés par l'appli : { image, couche, echelles: [min, max], api } (image du
+ *   WMS `image`, demandée entre ces échelles puis agrandie ou réduite à la vue) ou { points, couche,
+ *   rendu, api, rayon } (points du WFS `points`, par pages) ; lecture au toucher par l'API v1 (`api` :
+ *   rga, cavites, mvt, zonage_sismique), rayon en m ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
  * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0], ou des
@@ -166,13 +176,14 @@ export const CALQUES = [
     { seules: true, attribution: ATTRIBUTION_PPR }),
   carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteGeorisques("argiles", "Argiles (retrait-gonflement)", "ALEARG_REALISE", "rga", classerArgiles,
+  carteGeorisques("argiles", "Argiles (retrait-gonflement)", imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
     "Exposition a priori nulle au retrait-gonflement des argiles"),
-  carteGeorisques("cavites", "Cavités souterraines", "CAVITE_LOCALISEE", "cavites", classerCavites,
+  carteGeorisques("cavites", "Cavités souterraines", pointsGeorisques("CAVITE_LOCALISEE", RENDU_CAVITES), "cavites", classerCavites,
     "Aucune cavité recensée à moins de 500 m", RAYON_RECENSEMENT_M),
-  carteGeorisques("mvt", "Mouvements de terrain recensés", "MVT_LOCALISE", "mvt", classerMouvements,
+  carteGeorisques("mvt", "Mouvements de terrain recensés", pointsGeorisques("MVT_LOCALISE", RENDU_MVT), "mvt", classerMouvements,
     "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
-  carteGeorisques("sismicite", "Sismicité", "risq_zonage_sismique", "zonage_sismique", classerSismicite, "Zonage sismique non renseigné"),
+  carteGeorisques("sismicite", "Sismicité", imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
+    "Zonage sismique non renseigné"),
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
