@@ -168,7 +168,7 @@ Conception : section « Dessin à toutes les échelles » de la spec. Remplace `
 - `dimensionsImage([xmin, ymin, xmax, ymax], largeur, hauteur, [min, max]) -> [largeur, hauteur]` : résolution r = (xmax − xmin) / largeur ; rMin = min × 0,0254 / 72 × 1,02, rMax = max × 0,0254 / 96 / 1,02 ; r < rMin : tailles × r / rMin, arrondies vers le bas (au moins 1) ; r > rMax : tailles × r / rMax, arrondies vers le haut (au plus 4 096) ; sinon inchangées.
 - `adresseImage(service, emprise, largeur, hauteur) -> { adresse, largeur, hauteur }` : GetMap WMS 1.3.0, `LAYERS` = couche, `STYLES` vide, `CRS=EPSG:2154`, `BBOX` x,y, `FORMAT=image/png`, `TRANSPARENT=TRUE`, tailles de `dimensionsImage`.
 - `verifierImage(fetchFn, service, signal)` : GetMap de 1 × 1 pixel sur `EMPRISE_METROPOLE`, sans ajustement ; lève si HTTP en échec ou si la réponse n'est pas une image (`content-type` image/…).
-- `adressePoints(service, debut) -> string` : GetFeature WFS 2.0.0, `TYPENAMES=ms:<couche>`, `STARTINDEX`, `COUNT=500`, GeoJSON, `SRSNAME=urn:ogc:def:crs:EPSG::2154`, `PROPERTYNAME=gid`, `BBOX` de `EMPRISE_METROPOLE` suivi de `,urn:ogc:def:crs:EPSG::2154`.
+- `adressePoints(service, debut) -> string` : GetFeature WFS 2.0.0, `TYPENAMES=ms:<couche>`, `STARTINDEX`, `COUNT=500`, GeoJSON, `SRSNAME=urn:ogc:def:crs:EPSG::2154`, `BBOX` de `EMPRISE_METROPOLE` suivi de `,urn:ogc:def:crs:EPSG::2154`.
 - `pointsGeojson(json) -> [[x, y]]` : géométries `Point` à coordonnées finies, le reste ignoré.
 - `chargerPoints(fetchFn, service, signal) -> [[x, y]]` : pages de 500 jusqu'à une page incomplète, 20 pages au plus ; lève sur HTTP en échec ou JSON illisible.
 
