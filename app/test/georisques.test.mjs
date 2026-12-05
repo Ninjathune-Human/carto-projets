@@ -38,10 +38,10 @@ test("adresse_image", () => {
   assert.ok(!adresse.includes("+"), "espaces encodés en %20, jamais en +");
 });
 
-// Réponse factice : statut, type de contenu, corps JSON.
+// Réponse factice : statut, type de contenu, corps (objet JSON ou texte brut).
 const reponse = ({ status = 200, type = "application/json", corps = {} } = {}) => ({
   ok: status >= 200 && status < 300, status, headers: { get: (n) => (n.toLowerCase() === "content-type" ? type : null) },
-  json: async () => (typeof corps === "string" ? JSON.parse(corps) : corps),
+  text: async () => (typeof corps === "string" ? corps : JSON.stringify(corps)),
 });
 
 test("verifier_image", async () => {
@@ -79,14 +79,16 @@ test("points_geojson", () => {
   assert.deepEqual(pointsGeojson({}), []);
 });
 
-// WFS factice : `total` points, servis par pages de 500 selon STARTINDEX.
-function wfs(total, { panne } = {}) {
+// WFS factice : pages successives (STARTINDEX par pas de 500) de `tailles` points, puis `fin`. Comme le
+// serveur de Géorisques (relevé du 5 décembre 2026) : pages souvent incomplètes, corps vide après la fin.
+function wfs(tailles, { panne, fin = "" } = {}) {
   const appels = [];
   const f = async (adresse) => {
     const debut = Number(new URL(adresse).searchParams.get("STARTINDEX"));
     appels.push(debut);
     if (panne === debut) return reponse({ status: 500 });
-    const n = Math.max(0, Math.min(500, total - debut));
+    const n = tailles[debut / 500];
+    if (n === undefined) return reponse({ corps: fin });
     return reponse({ corps: { type: "FeatureCollection", features: Array.from({ length: n }, (_, i) => point(debut + i, 0)) } });
   };
   f.appels = appels;
@@ -94,20 +96,20 @@ function wfs(total, { panne } = {}) {
 }
 
 test("charger_points", async () => {
-  const f = wfs(975);
+  const f = wfs([478, 475, 472, 388]);
   const points = await chargerPoints(f, CAVITES);
-  assert.equal(points.length, 975);
-  assert.deepEqual([points[0], points[974]], [[0, 0], [974, 0]]);
-  assert.deepEqual(f.appels, [0, 500]);
-  const juste = wfs(1000);
-  assert.equal((await chargerPoints(juste, CAVITES)).length, 1000);
-  assert.deepEqual(juste.appels, [0, 500, 1000], "page vide finale");
-  const sansFin = wfs(Infinity);
+  assert.equal(points.length, 1813, "pages incomplètes lues jusqu'à la fin");
+  assert.deepEqual([points[0], points[1812]], [[0, 0], [1887, 0]]);
+  assert.deepEqual(f.appels, [0, 500, 1000, 1500, 2000], "corps vide final");
+  const finJson = wfs([460, 480, 51], { fin: { type: "FeatureCollection", features: [] } });
+  assert.equal((await chargerPoints(finJson, CAVITES)).length, 991);
+  assert.deepEqual(finJson.appels, [0, 500, 1000, 1500], "collection vide finale");
+  const sansFin = wfs(Array(30).fill(500));
   assert.equal((await chargerPoints(sansFin, CAVITES)).length, 10000, "20 pages au plus");
   assert.equal(sansFin.appels.length, 20);
 });
 
 test("charger_points_echec", async () => {
-  await assert.rejects(chargerPoints(wfs(975, { panne: 500 }), CAVITES), "page en erreur");
+  await assert.rejects(chargerPoints(wfs([478, 475], { panne: 500 }), CAVITES), "page en erreur");
   await assert.rejects(chargerPoints(async () => reponse({ corps: "<html>" }), CAVITES), "JSON illisible");
 });

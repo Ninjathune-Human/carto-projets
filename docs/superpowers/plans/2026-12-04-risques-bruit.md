@@ -170,9 +170,9 @@ Conception : section « Dessin à toutes les échelles » de la spec. Remplace `
 - `verifierImage(fetchFn, service, signal)` : GetMap de 1 × 1 pixel sur `EMPRISE_METROPOLE`, sans ajustement ; lève si HTTP en échec ou si la réponse n'est pas une image (`content-type` image/…).
 - `adressePoints(service, debut) -> string` : GetFeature WFS 2.0.0, `TYPENAMES=ms:<couche>`, `STARTINDEX`, `COUNT=500`, GeoJSON, `SRSNAME=urn:ogc:def:crs:EPSG::2154`, `BBOX` de `EMPRISE_METROPOLE` suivi de `,urn:ogc:def:crs:EPSG::2154`.
 - `pointsGeojson(json) -> [[x, y]]` : géométries `Point` à coordonnées finies, le reste ignoré.
-- `chargerPoints(fetchFn, service, signal) -> [[x, y]]` : pages de 500 jusqu'à une page incomplète, 20 pages au plus ; lève sur HTTP en échec ou JSON illisible.
+- `chargerPoints(fetchFn, service, signal) -> [[x, y]]` : pages de 500 au plus jusqu'à une page vide (corps vide ou collection vide ; le serveur rend des pages incomplètes alors qu'il en reste), 20 pages au plus ; lève sur HTTP en échec ou JSON illisible.
 
-- [ ] Tests `app/test/georisques.test.mjs` (échelles de vue 1:1 000, 1:20 000, 1:2 000 000 ; adresses exactes ; pagination 500 + 475 → 975 ; page en erreur ; réponse XML d'exception refusée par `verifierImage`), RED puis GREEN, commit « Dessin des cartes Géorisques : adresses et pages ».
+- [ ] Tests `app/test/georisques.test.mjs` (échelles de vue 1:1 000, 1:20 000, 1:2 000 000 ; adresses exactes ; pagination 478 + 475 + 472 + 388 puis corps vide → 1 813 ; page en erreur ; réponse XML d'exception refusée par `verifierImage`), RED puis GREEN, commit « Dessin des cartes Géorisques : adresses et pages ».
 
 ### Task 7 : cartes et couches
 

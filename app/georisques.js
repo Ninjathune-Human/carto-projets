@@ -11,7 +11,7 @@ const PIXEL_MAX_M = 0.0254 / 72;
 const PIXEL_MIN_M = 0.0254 / 96;
 const MARGE = 1.02;
 const COTE_MAX_PX = 4096;
-// Plafond du serveur par réponse WFS, et nombre de pages lues au plus (10 000 points).
+// Taille des pages WFS (plafond du serveur), et nombre de pages lues au plus (10 000 points).
 const PAGE_WFS = 500;
 const PAGES_MAX = 20;
 const ERREUR = 1e-6;
@@ -77,16 +77,21 @@ export function pointsGeojson(json) {
     .map(([x, y]) => [x, y]);
 }
 
-/** Tous les points d'une carte, page après page jusqu'à une page incomplète ; lève à la première page en échec. */
+/**
+ * Tous les points d'une carte, page après page jusqu'à une page vide ; lève à la première page en échec
+ * ou illisible. Le serveur rend souvent moins de 500 objets par page alors qu'il en reste, puis un corps
+ * vide (HTTP 200) une fois la fin passée (relevé du 5 décembre 2026) : seule une page vide arrête.
+ */
 export async function chargerPoints(fetchFn, service, signal) {
   const points = [];
   for (let page = 0; page < PAGES_MAX; page++) {
     const reponse = await fetchFn(adressePoints(service, page * PAGE_WFS), { signal });
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
-    const json = await reponse.json();
-    const n = Array.isArray(json?.features) ? json.features.length : 0;
+    const corps = await reponse.text();
+    if (!corps.trim()) break;
+    const json = JSON.parse(corps);
+    if (!Array.isArray(json?.features) || json.features.length === 0) break;
     points.push(...pointsGeojson(json));
-    if (n < PAGE_WFS) break;
   }
   return points;
 }
