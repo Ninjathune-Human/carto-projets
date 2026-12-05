@@ -52,6 +52,16 @@ export function adresseImage(service, emprise, largeur, hauteur) {
   return { adresse: getMap(service, emprise, l, h), largeur: l, hauteur: h };
 }
 
+/**
+ * Image (Blob) à l'adresse donnée. Le SDK 5.2 ne transmet pas de signal à fetchImage : sans signal, la
+ * demande est abandonnée après `delai` ms, pour qu'une image muette ne fige pas la couche.
+ */
+export async function lireImage(fetchFn, adresse, signal, delai) {
+  const reponse = await fetchFn(adresse, { signal: signal ?? AbortSignal.timeout(delai) });
+  if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+  return reponse.blob();
+}
+
 /** Contrôle de chargement : image de 1 pixel sur la Métropole ; lève si le serveur ne rend pas une image. */
 export async function verifierImage(fetchFn, service, signal) {
   const reponse = await fetchFn(getMap(service, EMPRISE_METROPOLE, 1, 1), { signal });
@@ -79,7 +89,7 @@ export function pointsGeojson(json) {
 
 /**
  * Tous les points d'une carte, page après page jusqu'à une page vide ; lève à la première page en échec
- * ou illisible. Le serveur rend souvent moins de 500 objets par page alors qu'il en reste, puis un corps
+ * ou illisible, et si aucun point n'est lu (la Métropole en compte des centaines : service en panne). Le serveur rend souvent moins de 500 objets par page alors qu'il en reste, puis un corps
  * vide (HTTP 200) une fois la fin passée (relevé du 5 décembre 2026) : seule une page vide arrête.
  */
 export async function chargerPoints(fetchFn, service, signal) {
@@ -93,5 +103,6 @@ export async function chargerPoints(fetchFn, service, signal) {
     if (!Array.isArray(json?.features) || json.features.length === 0) break;
     points.push(...pointsGeojson(json));
   }
+  if (points.length === 0) throw new Error("aucun point lu");
   return points;
 }

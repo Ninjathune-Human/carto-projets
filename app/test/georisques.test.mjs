@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dimensionsImage, adresseImage, verifierImage, adressePoints, pointsGeojson, chargerPoints } from "../georisques.js";
+import { dimensionsImage, adresseImage, lireImage, verifierImage, adressePoints, pointsGeojson, chargerPoints } from "../georisques.js";
 
 const SERVICES = "https://www.georisques.gouv.fr/services";
 const ARGILES = { image: SERVICES, couche: "ALEARG_REALISE", echelles: [5000, 500000], api: "rga" };
@@ -42,6 +42,24 @@ test("adresse_image", () => {
 const reponse = ({ status = 200, type = "application/json", corps = {} } = {}) => ({
   ok: status >= 200 && status < 300, status, headers: { get: (n) => (n.toLowerCase() === "content-type" ? type : null) },
   text: async () => (typeof corps === "string" ? corps : JSON.stringify(corps)),
+});
+
+// Le SDK 5.2 ne transmet pas de signal à fetchImage : sans délai, une image muette figerait la couche.
+test("lire_image", async () => {
+  let recu;
+  const sert = async (a, o) => { recu = o; return { ok: true, status: 200, blob: async () => "png" }; };
+  assert.equal(await lireImage(sert, "https://x/i.png", undefined, 1000), "png");
+  assert.ok(recu.signal instanceof AbortSignal && !recu.signal.aborted, "délai posé sans signal du SDK");
+  const externe = new AbortController();
+  await lireImage(sert, "https://x/i.png", externe.signal, 1000);
+  assert.equal(recu.signal, externe.signal, "signal du SDK repris s'il existe");
+  // Serveur muet ; le minuteur garde retient Node, dont la boucle n'attend pas AbortSignal.timeout.
+  const muet = (a, { signal }) => new Promise((_, rejeter) => {
+    const garde = setTimeout(() => {}, 5000);
+    signal.addEventListener("abort", () => { clearTimeout(garde); rejeter(signal.reason); });
+  });
+  await assert.rejects(lireImage(muet, "https://x/i.png", undefined, 20), "abandon au délai");
+  await assert.rejects(lireImage(async () => ({ ok: false, status: 502 }), "https://x/i.png", undefined, 1000));
 });
 
 test("verifier_image", async () => {
@@ -112,4 +130,7 @@ test("charger_points", async () => {
 test("charger_points_echec", async () => {
   await assert.rejects(chargerPoints(wfs([478, 475], { panne: 500 }), CAVITES), "page en erreur");
   await assert.rejects(chargerPoints(async () => reponse({ corps: "<html>" }), CAVITES), "JSON illisible");
+  // Aucun point dans toute la Métropole (1 813 cavités, 991 mouvements) : service en panne, pas une carte vide.
+  await assert.rejects(chargerPoints(wfs([]), CAVITES), "corps vide dès la première page");
+  await assert.rejects(chargerPoints(wfs([], { fin: { type: "FeatureCollection", features: [] } }), CAVITES), "collection vide dès la première page");
 });

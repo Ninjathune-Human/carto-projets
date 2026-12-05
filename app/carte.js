@@ -14,7 +14,7 @@ import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
-import { adresseImage, verifierImage, chargerPoints } from "./georisques.js";
+import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -340,9 +340,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     properties: { service: null },
     async fetchImage(etendue, largeur, hauteur, options) {
       const { adresse } = adresseImage(this.service, [etendue.xmin, etendue.ymin, etendue.xmax, etendue.ymax], largeur, hauteur);
-      const reponse = await fetch(adresse, { signal: options?.signal });
-      if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
-      const image = await createImageBitmap(await reponse.blob());
+      const image = await createImageBitmap(await lireImage(lireAdresse, adresse, options?.signal, DELAI_FOND_MS));
       const toile = document.createElement("canvas");
       toile.width = largeur;
       toile.height = hauteur;
