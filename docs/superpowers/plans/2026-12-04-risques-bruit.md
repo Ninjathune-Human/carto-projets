@@ -158,8 +158,30 @@ ELAN = « Étude géotechnique préalable à la vente d'un terrain constructible
 - [ ] **Step 3 : README**, section « L'application » : dix-neuf cartes en quatre groupes ; groupe Risques et bruit (PPR inondation et mouvements de terrain, PEB de la Métropole dessiné par entités, cartes de Géorisques en images WMS lues par l'API au point touché) ; fiche (textes des nouvelles cartes, mentions) ; sources des contraintes (code de l'urbanisme L. 112-10 et L. 112-12, loi ELAN, arrêté du 22 octobre 2010) ; lien vers la conception.
 - [ ] **Step 4 : commit** « Image WMS des cartes Géorisques et documentation ».
 
+## Suite : dessin à toutes les échelles (5 décembre 2026)
+
+Conception : section « Dessin à toutes les échelles » de la spec. Remplace `WMSLayer` (tâche 5) ; services Géorisques : `{ image, couche, echelles: [min, max], api }` (argiles `[5000, 500000]`, sismicité `[500, 12000000]`) et `{ points, couche, rendu, api, rayon }` (cavités, mouvements), `image` et `points` valant `URL_GEORISQUES_SERVICES` = `https://www.georisques.gouv.fr/services` (renomme `URL_GEORISQUES_WMS`).
+
+### Task 6 : module pur `app/georisques.js`
+
+**Interfaces (Produces) :**
+- `dimensionsImage([xmin, ymin, xmax, ymax], largeur, hauteur, [min, max]) -> [largeur, hauteur]` : résolution r = (xmax − xmin) / largeur ; rMin = min × 0,0254 / 72 × 1,02, rMax = max × 0,0254 / 96 / 1,02 ; r < rMin : tailles × r / rMin, arrondies vers le bas (au moins 1) ; r > rMax : tailles × r / rMax, arrondies vers le haut (au plus 4 096) ; sinon inchangées.
+- `adresseImage(service, emprise, largeur, hauteur) -> { adresse, largeur, hauteur }` : GetMap WMS 1.3.0, `LAYERS` = couche, `STYLES` vide, `CRS=EPSG:2154`, `BBOX` x,y, `FORMAT=image/png`, `TRANSPARENT=TRUE`, tailles de `dimensionsImage`.
+- `verifierImage(fetchFn, service, signal)` : GetMap de 1 × 1 pixel sur `EMPRISE_METROPOLE`, sans ajustement ; lève si HTTP en échec ou si la réponse n'est pas une image (`content-type` image/…).
+- `adressePoints(service, debut) -> string` : GetFeature WFS 2.0.0, `TYPENAMES=ms:<couche>`, `STARTINDEX`, `COUNT=500`, GeoJSON, `SRSNAME=urn:ogc:def:crs:EPSG::2154`, `PROPERTYNAME=gid`, `BBOX` de `EMPRISE_METROPOLE` suivi de `,urn:ogc:def:crs:EPSG::2154`.
+- `pointsGeojson(json) -> [[x, y]]` : géométries `Point` à coordonnées finies, le reste ignoré.
+- `chargerPoints(fetchFn, service, signal) -> [[x, y]]` : pages de 500 jusqu'à une page incomplète, 20 pages au plus ; lève sur HTTP en échec ou JSON illisible.
+
+- [ ] Tests `app/test/georisques.test.mjs` (échelles de vue 1:1 000, 1:20 000, 1:2 000 000 ; adresses exactes ; pagination 500 + 475 → 975 ; page en erreur ; réponse XML d'exception refusée par `verifierImage`), RED puis GREEN, commit « Dessin des cartes Géorisques : adresses et pages ».
+
+### Task 7 : cartes et couches
+
+- [ ] `app/calques.js` : nouveaux services, `RENDU_CAVITES` (cercle 7 px, [110, 60, 160, 0.9], contour blanc 1 px), `RENDU_MVT` (losange 8 px, [190, 90, 20, 0.9], contour blanc 1 px) ; tests `cartes_georisques` à jour.
+- [ ] `app/carte.js` : couche d'image maison (`BaseDynamicLayer`, `fetchImage` : image de `adresseImage`, redessinée sur un canevas à la taille demandée) ; couche de points (`FeatureLayer` à source locale vide, remplie par `applyEdits` après chargement) ; préparation après `load` dans `afficherCalque` (vérification de l'image, chargement des points), sous le même délai ; `WMSLayer` retiré.
+- [ ] Harnais SDK 5.2.11 : construction des deux couches ; README ; commit « Cartes Géorisques dessinées à toutes les échelles ».
+
 ### Vérification avant fusion
 
 - [ ] Revue indépendante de la branche entière.
-- [ ] Dans Chrome, depuis le site publié ou la branche : capacités WMS et API Géorisques accessibles (CORS) ; sinon arrêt et retour vers l'utilisateur.
+- [ ] Dans Chrome, depuis le site publié ou la branche : API, GetMap et GetFeature de Géorisques accessibles (CORS) ; sinon arrêt et retour vers l'utilisateur.
 - [ ] Après publication : allumer les cinq nouvelles cartes, toucher un point à Nice (argiles moyenne, zone 4, cavités) et un point en zone B du PEB.

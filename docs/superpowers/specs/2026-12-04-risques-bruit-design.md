@@ -43,3 +43,13 @@ Conception du 4 décembre 2026. Elle suit `2026-12-03-cartes-thematiques-design.
 
 - CORS de Géorisques non vérifié (capacités WMS et API) : en cas de refus, repli sur l'approche 2 pour l'image ; pour la fiche, pas de repli simple, à rediscuter.
 - Charge : quatre lectures des capacités (680 Ko chacune, mises en cache par le navigateur) si les quatre cartes sont allumées.
+
+## Dessin à toutes les échelles (5 décembre 2026)
+
+Constat de la revue : le WMS de Géorisques ne dessine pas `ALEARG_REALISE` plus près que le 1:5 000 ni plus loin que le 1:500 000, ni `CAVITE_LOCALISEE` plus près que le 1:2 000 (capacités du service). À l'échelle de la parcelle, ces cartes restaient vides. Décision de l'utilisateur : redessiner les cartes dans l'appli avant affichage.
+
+- Argiles et sismicité : image demandée par l'appli (couche d'image maison, sans lecture des capacités). Hors des échelles du serveur, l'image est demandée à la résolution la plus proche qu'il accepte, puis agrandie ou réduite à la taille de la vue : floue sous le 1:5 000 pour les argiles, ce qui reflète la précision réelle de la carte (cartes géologiques au 1:50 000). Calcul prudent : l'échelle du serveur est prise au pire des conventions de pixel (72 dpi, 0,28 mm, 96 dpi), avec 2 % de marge.
+- Cavités et mouvements de terrain : points lus sur le WFS de Géorisques (même source, Lambert 93, pages de 500 objets, plafond du serveur ; 975 cavités et 1 051 mouvements dans l'emprise de la Métropole le 5 décembre 2026), dessinés par l'appli à toutes les échelles : cercle violet pour les cavités, losange brun pour les mouvements.
+- Contrôle de chargement : une image de 1 pixel pour les cartes en image, la lecture des pages pour les points ; un échec donne « Calque … injoignable », comme pour les autres cartes.
+- La copie vectorielle des argiles d'Esri (2020) est écartée : la carte en vigueur est celle de l'arrêté du 9 janvier 2026, applicable depuis le 1er juillet 2026, publiée par Géorisques.
+- Le WMS seul de l'approche 1 et la lecture des capacités disparaissent ; la lecture au toucher par l'API ne change pas.
