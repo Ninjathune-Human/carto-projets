@@ -268,13 +268,6 @@ test("lire_point_meme_service", async () => {
   assert.equal(f.appels.length, 2);
 });
 
-test("lire_point_ppr_tolerance", async () => {
-  const f = fetchCartes({});
-  await lirePoint({ point: POINT, calques: ["ppr-paillon", "gaz"], fetch: f });
-  const tol = Object.fromEntries(f.appels.map((a) => [couchesDe(a), new URL(a).searchParams.get("tolerance")]));
-  assert.deepEqual(tol, { "all:25": "95", "all:26,27": "3" });
-});
-
 test("lire_point_une_carte_en_echec", async () => {
   const cas = [ok({ error: { code: 500, message: "x" } }), ok({}), () => { throw new TypeError("réseau"); },
     { ok: false, status: 503, json: async () => ({}) }];

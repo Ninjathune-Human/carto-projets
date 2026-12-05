@@ -197,8 +197,8 @@ test("fiche_element_sans_numero_ni_nom", () => {
 
 test("fiche_element_nom_sans_numero", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ forets: { elements: [el("foret", "", "Mont Boron")] } });
-  assert.equal(plat(lignesClasse(c, "fiche-element")[0]), `${CONTRAINTES_SERVITUDES.foret.libelle}, Mont Boron`);
+  creerFiche(c, { fermer() {} }).afficher({ captages: { elements: [el("captage", "", "Captage des Prairies")] } });
+  assert.equal(plat(lignesClasse(c, "fiche-element")[0]), `${CONTRAINTES_SERVITUDES.captage.libelle}, Captage des Prairies`);
 });
 
 test("fiche_detail", () => {
@@ -227,10 +227,10 @@ test("fiche_couverture", () => {
 
 test("fiche_carte_vide", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ "ppr-paillon": { elements: [] }, sites: { elements: [el("inconnu", "", "x")] } });
+  creerFiche(c, { fermer() {} }).afficher({ peb: { elements: [] }, sites: { elements: [el("inconnu", "", "x")] } });
   const t = texteTotal(c);
-  for (const s of ["PPR du Paillon", "Aucune cote de référence à moins de 25 m",
-    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", "Aucun site classé ou inscrit"]) {
+  for (const s of ["Bruit de l'aéroport (PEB)", "Hors des zones du plan d'exposition au bruit",
+    "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", "Aucun site classé ou inscrit"]) {
     assert.ok(t.includes(s), `${s} : ${t}`);
   }
 });

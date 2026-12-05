@@ -6,7 +6,7 @@
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
 import {
-  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr, classerPprInondation, classerPprMouvements,
+  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprMouvements,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb } from "./risques.js";
 import { trame } from "./styles.js";
@@ -43,7 +43,6 @@ const RENDU_SITES = {
   type: "unique-value", field: "type", defaultSymbol: trameSite("dash", 2),
   uniqueValueInfos: [{ value: "Classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", symbol: trameSite("dash", 2) }],
 };
-const RENDU_FORETS = { type: "simple", symbol: trame({ style: "vertical", couleur: [38, 115, 0, 0.85], contour: [38, 115, 0, 0.7], largeur: 4 }) };
 const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
 const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
 const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
@@ -76,11 +75,11 @@ const RISQUES = "Risques et bruit";
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
 const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
-  { tolerance, etiquettes, styles, couverture, seules, entites, attribution = ATTRIBUTION } = {}) => ({
+  { etiquettes, styles, couverture, seules, entites, attribution = ATTRIBUTION } = {}) => ({
   id, nom, groupe,
   services: [{ url, couches, ...(url === SERV || entites ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
     ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
-  opacite: 0.8, attribution, classer, vide, mention, ...(tolerance ? { tolerance } : {}), ...(couverture ? { couverture } : {}),
+  opacite: 0.8, attribution, classer, vide, mention, ...(couverture ? { couverture } : {}),
 });
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
@@ -138,7 +137,6 @@ const RAYON_RECENSEMENT_M = 500;
  *   classer(json) reçoit la réponse de l'API (null si elle est vide) ; absent pour les cartes lues
  *   autrement (PLUm, cadastre) ;
  * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments ;
- * - tolerance : tolérance de lecture au toucher en pixels (3 par défaut) ;
  * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT).
  */
 export const CALQUES = [
@@ -166,12 +164,8 @@ export const CALQUES = [
   carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE, { couverture: NICE_SEULEMENT }),
   carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE,
     { couverture: NICE_SEULEMENT }),
-  carteLue("forets", "Bois et forêts", "Servitudes", SERV, [20], classerForets, "Aucune forêt relevant du régime forestier", MENTION_SERVITUDE,
-    { couverture: NICE_SEULEMENT, styles: { 20: { rendu: RENDU_FORETS } } }),
   carteLue("captages", "Captages d'eau", "Servitudes", SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE,
     { couverture: NICE_SEULEMENT }),
-  carteLue("ppr-paillon", "PPR du Paillon", "Servitudes", SERV, [25], classerPpr, "Aucune cote de référence à moins de 25 m",
-    "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", { tolerance: 95, couverture: NICE_SEULEMENT }),
   carteLue("ppri", "PPR inondation", RISQUES, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
     { seules: true, attribution: ATTRIBUTION_PPR }),
   carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
@@ -233,8 +227,8 @@ export function parametresGpu({ gpu, filtre, champs }) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "forets", "captages",
-  "gaz", "ppr-paillon", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
+export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "captages",
+  "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`
