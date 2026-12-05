@@ -1,5 +1,6 @@
-// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes) en Lambert 93, de la Métropole ou du
-// Géoportail de l'urbanisme (GPU) : description, ordre de pose, mémoire de celles qui sont allumées.
+// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes, risques et bruit) en Lambert 93, de la
+// Métropole, du Géoportail de l'urbanisme (GPU) ou de Géorisques (BRGM) : description, ordre de pose,
+// mémoire de celles qui sont allumées.
 // Module pur, sans ArcGIS : app/carte.js construit les couches, app/lecture.js interroge les cartes qui
 // ont un classement. Ajouter une carte = une entrée de CALQUES (et son id dans ORDRE_CARTE).
 
@@ -7,9 +8,11 @@ import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.j
 import {
   classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr, classerPprInondation, classerPprMouvements,
 } from "./servitudes.js";
+import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb } from "./risques.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
+const PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer";
 const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
@@ -20,6 +23,9 @@ const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 export const URL_GPU = "https://data.geopf.fr/wfs/ows";
 /** Emprise de la Métropole en Lambert 93 [xmin, ymin, xmax, ymax] : boîte des couches du GPU dessinées. */
 export const EMPRISE_METROPOLE = [1002044, 6291137, 1055972, 6370110];
+/** Services OGC de Géorisques (WMS pour les images, WFS pour les points) et API v1 (lecture au point, en WGS84). */
+export const URL_GEORISQUES_SERVICES = "https://www.georisques.gouv.fr/services";
+export const URL_GEORISQUES_API = "https://www.georisques.gouv.fr/api/v1";
 /** Couverture des cartes restées sur la donnée de la Métropole, qui ne reprend que les annexes du PLU de Nice. */
 export const NICE_SEULEMENT = "Nice seulement";
 
@@ -54,16 +60,25 @@ const RENDU_LIGNES = {
 const PALIERS_LIGNES = [[2000, 5], [10000, 3], [50000, 1.5], [250000, 0.75]];
 const PALIERS_ZONES = [[2000, 3], [10000, 2], [50000, 1.25], [250000, 0.75]];
 const etiquettePt = (couleur) => ({ champ: "LIBELLE", couleur, echelleMax: 60000 });
+// PEB : une couleur par zone, du rouge (A, bruit fort) au jaune pâle (D).
+const zonePeb = (rgb) => trame({ style: "solid", couleur: [...rgb, 0.25], contour: [...rgb, 0.9], largeur: 1.5 });
+const RENDU_PEB = {
+  type: "unique-value", field: "TXT", defaultSymbol: zonePeb([160, 160, 160]),
+  uniqueValueInfos: [["Zone A", [230, 0, 0]], ["Zone B", [255, 128, 0]], ["Zone C", [255, 210, 0]], ["Zone D", [255, 235, 140]]]
+    .map(([value, rgb]) => ({ value, symbol: zonePeb(rgb) })),
+};
 
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
+export const MENTION_GEORISQUES = "Indicatif, d'après Géorisques (BRGM)";
+const RISQUES = "Risques et bruit";
 
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
-// cartes du service Servitudes sont dessinées par entités (voir CALQUES).
+// cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
 const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
-  { tolerance, etiquettes, styles, couverture, seules, attribution = ATTRIBUTION } = {}) => ({
+  { tolerance, etiquettes, styles, couverture, seules, entites, attribution = ATTRIBUTION } = {}) => ({
   id, nom, groupe,
-  services: [{ url, couches, ...(url === SERV ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
+  services: [{ url, couches, ...(url === SERV || entites ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
     ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
   opacite: 0.8, attribution, classer, vide, mention, ...(tolerance ? { tolerance } : {}), ...(couverture ? { couverture } : {}),
 });
@@ -72,6 +87,22 @@ const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
 const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
   id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
 });
+
+// Carte de Géorisques, dessinée par l'appli (`dessin` : image ou points de la couche `couche`), lue au
+// toucher par l'API v1 (`api`), dans un rayon de `rayon` m pour les objets recensés.
+const carteGeorisques = (id, nom, dessin, api, classer, vide, rayon) => ({
+  id, nom, groupe: RISQUES, services: [{ ...dessin, api, ...(rayon ? { rayon } : {}) }],
+  opacite: 0.8, attribution: "Géorisques (BRGM)", classer, vide, mention: MENTION_GEORISQUES,
+});
+// Image du WMS, demandée entre les échelles [min, max] que le serveur dessine (capacités du service).
+const imageGeorisques = (couche, echelles) => ({ image: URL_GEORISQUES_SERVICES, couche, echelles });
+// Points du WFS, dessinés avec `rendu`.
+const pointsGeorisques = (couche, rendu) => ({ points: URL_GEORISQUES_SERVICES, couche, rendu });
+const repere = (style, size, color) =>
+  ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9]);
+const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9]);
+const RAYON_RECENSEMENT_M = 500;
 
 /**
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
@@ -96,17 +127,22 @@ const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
  *   et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
  *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
+ * - services de Géorisques, dessinés par l'appli : { image, couche, echelles: [min, max], api } (image du
+ *   WMS `image`, demandée entre ces échelles puis agrandie ou réduite à la vue) ou { points, couche,
+ *   rendu, api, rayon } (points du WFS `points`, par pages) ; lecture au toucher par l'API v1 (`api` :
+ *   rga, cavites, mvt, zonage_sismique), rayon en m ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
  * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0], ou des
- *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; absent pour les
- *   cartes lues autrement (PLUm, cadastre) ;
+ *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; pour Géorisques,
+ *   classer(json) reçoit la réponse de l'API (null si elle est vide) ; absent pour les cartes lues
+ *   autrement (PLUm, cadastre) ;
  * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments ;
  * - tolerance : tolérance de lecture au toucher en pixels (3 par défaut) ;
  * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT).
  */
 export const CALQUES = [
-  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
+  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
   carteGpu("monuments", "Monuments historiques", "Patrimoine", [
     { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
@@ -136,10 +172,21 @@ export const CALQUES = [
     { couverture: NICE_SEULEMENT }),
   carteLue("ppr-paillon", "PPR du Paillon", "Servitudes", SERV, [25], classerPpr, "Aucune cote de référence à moins de 25 m",
     "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur", { tolerance: 95, couverture: NICE_SEULEMENT }),
-  carteLue("ppri", "PPR inondation", "Servitudes", PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
+  carteLue("ppri", "PPR inondation", RISQUES, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
     { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteLue("pprmvt", "PPR mouvements de terrain", "Servitudes", PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
+  carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteGeorisques("argiles", "Argiles (retrait-gonflement)", imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
+    "Exposition a priori nulle au retrait-gonflement des argiles"),
+  carteGeorisques("cavites", "Cavités souterraines", pointsGeorisques("CAVITE_LOCALISEE", RENDU_CAVITES), "cavites", classerCavites,
+    "Aucune cavité recensée à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteGeorisques("mvt", "Mouvements de terrain recensés", pointsGeorisques("MVT_LOCALISE", RENDU_MVT), "mvt", classerMouvements,
+    "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteGeorisques("sismicite", "Sismicité", imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
+    "Zonage sismique non renseigné"),
+  // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
+  carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
+    "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
@@ -186,8 +233,8 @@ export function parametresGpu({ gpu, filtre, champs }) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "pprmvt", "ppri", "sites", "monuments", "forets", "captages", "gaz", "ppr-paillon", "aerien",
-  "electricite", "radio", "plum"];
+export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "forets", "captages",
+  "gaz", "ppr-paillon", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`

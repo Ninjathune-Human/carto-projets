@@ -1,10 +1,12 @@
 // Lecture d'un point de la carte, en Lambert 93 : PLUm (identify), parcelle cadastrale (query) et cartes
-// thématiques classées (patrimoine, servitudes), de la Métropole (identify sur leurs sous-couches) ou du
-// Géoportail de l'urbanisme (GPU : une requête WFS GetFeature par couche de la carte), résultats classés
-// par la carte. Module pur, sans ArcGIS : construit les adresses, lit le JSON, lance les requêtes en
-// parallèle avec un fetch injecté. app/fiche.js affiche le résultat.
+// thématiques classées (patrimoine, servitudes, risques et bruit), de la Métropole (identify sur leurs
+// sous-couches), du Géoportail de l'urbanisme (GPU : une requête WFS GetFeature par couche de la carte)
+// ou de Géorisques (API v1 au point converti en WGS84), résultats classés par la carte. Module pur, sans
+// ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
+// app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API } from "./calques.js";
+import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
 
@@ -20,6 +22,8 @@ const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
 const PIXEL_M = DEMI_COTE_M / 200;
 // Entités lues au plus par couche du GPU (large : une liste tronquée passerait pour complète).
 const MAX_ENTITES_GPU = 200;
+// Objets recensés lus au plus par carte de Géorisques, dans leur rayon (même raison).
+const MAX_RECENSES_GEORISQUES = 100;
 
 /** Adresse d'un identify sur les sous-couches `couches` du service `url`, au point [x, y] (Lambert 93). */
 export function requeteIdentify(url, [x, y], couches, tolerance = 3) {
@@ -70,6 +74,24 @@ export function requeteGpu({ gpu, filtre, champs }, [x, y], tolerance = 3) {
     cql_filter: `(${filtre}) AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`,
   });
   return `${URL_GPU}?${p}`;
+}
+
+/**
+ * Adresse de la lecture au point [x, y] (Lambert 93) d'une carte de Géorisques { api, rayon? } : point
+ * entrée `api` de l'API v1, en longitude et latitude WGS84 (6 décimales, virgule non encodée, comme
+ * dans les requêtes vérifiées le 4 décembre 2026) ; avec un rayon, objets recensés dans ce rayon (m).
+ */
+export function requeteGeorisques({ api, rayon }, [x, y]) {
+  const [lon, lat] = versWgs84(x, y);
+  const autour = rayon ? `&rayon=${rayon}&page_size=${MAX_RECENSES_GEORISQUES}` : "";
+  return `${URL_GEORISQUES_API}/${api}?latlon=${lon.toFixed(6)},${lat.toFixed(6)}${autour}`;
+}
+
+// Corps d'une réponse de Géorisques : null si elle est vide (204, ou corps vide : l'API des argiles hors
+// zone exposée), sinon le JSON (lève s'il est illisible).
+async function corpsGeorisques(reponse) {
+  const corps = reponse.status === 204 ? "" : await reponse.text();
+  return corps.trim() ? JSON.parse(corps) : null;
 }
 
 /**
@@ -129,8 +151,9 @@ export function lireGpu(json, couche) {
 }
 
 // Lit une adresse sous délai ; tout échec (réseau, HTTP, JSON, erreur ArcGIS, délai, abandon) vaut
-// { erreur: true }. L'abandon du signal externe interrompt aussi le signal donné à fetch.
-async function lireService(fetchFn, adresse, analyser, delai, externe) {
+// { erreur: true }. L'abandon du signal externe interrompt aussi le signal donné à fetch. `lireCorps`
+// tire de la réponse ce que reçoit `analyser` (son JSON par défaut).
+async function lireService(fetchFn, adresse, analyser, delai, externe, lireCorps = (reponse) => reponse.json()) {
   try {
     return await sousDelai((signal) => {
       let ecouteur;
@@ -149,7 +172,7 @@ async function lireService(fetchFn, adresse, analyser, delai, externe) {
       const lecture = (async () => {
         const reponse = await fetchFn(adresse, { signal: controle.signal });
         if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
-        return analyser(await reponse.json());
+        return analyser(await lireCorps(reponse));
       })();
       return Promise.race([lecture, abandon]).finally(() => {
         if (externe && ecouteur) externe.removeEventListener("abort", ecouteur);
@@ -163,9 +186,9 @@ async function lireService(fetchFn, adresse, analyser, delai, externe) {
 /**
  * Lit le point [x, y] pour les calques allumés (identifiants de CALQUES), en parallèle.
  * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions } et/ou
- * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz...), { elements: [{ type, numero,
- * nom, detail }] }, ou { erreur: true } pour un service en échec (pour une carte du GPU, une seule de ses
- * couches en échec suffit : pas de liste partielle). Les identifiants sans lecture sont ignorés.
+ * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz, argiles...), { elements: [{ type,
+ * numero, nom, detail }] }, ou { erreur: true } pour un service en échec (pour une carte du GPU, une seule
+ * de ses couches en échec suffit : pas de liste partielle). Les identifiants sans lecture sont ignorés.
  * `signal` interrompu : le signal reçu par fetch l'est aussi, et la promesse se résout.
  */
 export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai = DELAI_FOND_MS }) {
@@ -188,7 +211,10 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     if (!c.classer || !calques.includes(c.id)) continue;
     const tolerance = c.tolerance ?? 3;
     let lecture;
-    if (c.services.every((s) => s.gpu)) {
+    if (c.services[0].api) {
+      lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point), (j) => ({ elements: c.classer(j) }), delai, signal,
+        corpsGeorisques);
+    } else if (c.services.every((s) => s.gpu)) {
       lecture = Promise.all(c.services.map((s) =>
         lireService(fetchFn, requeteGpu(s, point, tolerance), (j) => lireGpu(j, s.gpu), delai, signal),
       )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))

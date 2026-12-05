@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { texteParcelle, creerFiche } from "../fiche.js";
 import { CONTRAINTES } from "../patrimoine.js";
 import { CONTRAINTES_SERVITUDES } from "../servitudes.js";
+import { CONTRAINTES_RISQUES } from "../risques.js";
 
 // --- DOM factice : juste ce qu'utilise creerFiche ---
 
@@ -258,4 +259,16 @@ test("fiche_cartes_absentes", () => {
   const t = texteTotal(c);
   assert.ok(!t.includes("Indicatif"), t);
   assert.deepEqual(titresDe(c), ["Parcelle"]);
+});
+
+// Cartes Risques et bruit : libellés et contraintes de app/risques.js, mention de Géorisques.
+test("fiche_risques", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ sismicite: { elements: [] }, argiles: { elements: [el("argiles-moyenne", "", "")] } });
+  assert.deepEqual(titresDe(c), ["Argiles (retrait-gonflement)", "Sismicité"]);
+  assert.deepEqual(lignesClasse(c, "fiche-element").map(plat), ["Exposition moyenne au retrait-gonflement des argiles"]);
+  assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent), [CONTRAINTES_RISQUES["argiles-moyenne"].contrainte]);
+  assert.deepEqual(lignesClasse(c, "fiche-vide").map((e) => e.textContent), ["Zonage sismique non renseigné"]);
+  assert.deepEqual(lignesClasse(c, "fiche-mention").map((e) => e.textContent),
+    ["Indicatif, d'après Géorisques (BRGM)", "Indicatif, d'après Géorisques (BRGM)"]);
 });

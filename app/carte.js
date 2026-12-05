@@ -2,8 +2,9 @@
 // fonds Aérien (WMTS IGN) et Plan (service ArcGIS de la Métropole), contour de la Métropole, voile
 // hors Métropole et dézoom limité au contour. Les modules du SDK sont obtenus par $arcgis.import.
 //
-// Cartes thématiques : services de la Métropole (images ou entités ArcGIS) et du Géoportail de
-// l'urbanisme (flux WFS de la Géoplateforme, GeoJSON en WGS84 reprojeté en Lambert 93).
+// Cartes thématiques : services de la Métropole (images ou entités ArcGIS), du Géoportail de
+// l'urbanisme (flux WFS de la Géoplateforme, GeoJSON en WGS84 reprojeté en Lambert 93) et de
+// Géorisques (BRGM, en Lambert 93 : images du WMS redessinées à la taille de la vue, points du WFS).
 //
 // Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
 // couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
@@ -13,6 +14,7 @@ import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
+import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -154,6 +156,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/layers/Layer.js",
       "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
       "@arcgis/core/layers/support/TileInfo.js",
+      "@arcgis/core/layers/BaseDynamicLayer.js",
     ]);
   } catch (e) {
     onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
@@ -161,7 +164,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
-    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer,
   ] = modules;
 
   const carte = new EsriMap();
@@ -305,7 +308,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   });
 
   // ------------------------------------------------------------ calques
-  // id -> { services: couches de la carte (MapImageLayer, FeatureLayer ou GeoJSONLayer), groupe: GroupLayer | null } ;
+  // id -> { services: couches de la carte (MapImageLayer, FeatureLayer, GeoJSONLayer ou image de Géorisques), groupe: GroupLayer | null } ;
   // groupe reste null tant que les couches se chargent, puis c'est lui qui figure dans carte.layers.
   const calquesPoses = new Map();
   const jetonsCalques = new Map(); // id -> numéro de la dernière demande
@@ -326,8 +329,30 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const optionsEntites = { popupEnabled: false, legendEnabled: false, listMode: "hide" };
   // couche -> réglage de son rendu une fois le rendu du service chargé (voir styles.js)
   const ajustements = new WeakMap();
+  // couche -> préparation après son chargement, sous le même délai (signal) : contrôle de l'image ou
+  // lecture des points d'une carte de Géorisques ; un échec vaut calque injoignable.
+  const preparations = new WeakMap();
+  const lireAdresse = (...a) => fetch(...a);
 
-  // Couches d'une carte, de bas en haut. Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
+  // Image d'une carte de Géorisques : demandée aux échelles que le serveur dessine (adresseImage), puis
+  // redessinée à la taille de la vue, agrandie (donc floue) plus près que le serveur ne dessine.
+  const ImageGeorisques = BaseDynamicLayer.createSubclass({
+    properties: { service: null },
+    async fetchImage(etendue, largeur, hauteur, options) {
+      const { adresse } = adresseImage(this.service, [etendue.xmin, etendue.ymin, etendue.xmax, etendue.ymax], largeur, hauteur);
+      const image = await createImageBitmap(await lireImage(lireAdresse, adresse, options?.signal, DELAI_FOND_MS));
+      const toile = document.createElement("canvas");
+      toile.width = largeur;
+      toile.height = hauteur;
+      toile.getContext("2d").drawImage(image, 0, 0, largeur, hauteur);
+      image.close();
+      return toile;
+    },
+  });
+
+  // Couches d'une carte, de bas en haut. Un service de Géorisques donne son image (styles du serveur,
+  // contrôlée par une image de 1 pixel) ou ses points (source locale remplie après chargement, par pages
+  // du WFS). Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
   // de la Géoplateforme (WGS84, reprojetée en Lambert 93 par le SDK), dessinée avec le rendu réglé du service (épaisseur des traits
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
@@ -337,6 +362,24 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   function creerServicesCalque(calque) {
     const credit = calque.attribution ? { copyright: calque.attribution } : {};
     return calque.services.flatMap(service => {
+      if (service.image) {
+        const couche = new ImageGeorisques({ service, ...credit, listMode: "hide" });
+        preparations.set(couche, signal => verifierImage(lireAdresse, service, signal));
+        return [couche];
+      }
+      if (service.points) {
+        const couche = new FeatureLayer({
+          source: [], fields: [{ name: "oid", type: "oid" }], objectIdField: "oid", geometryType: "point", spatialReference: SR,
+          renderer: service.rendu, ...credit, ...optionsEntites,
+        });
+        preparations.set(couche, async signal => {
+          const points = await chargerPoints(lireAdresse, service, signal);
+          const addFeatures = points.map(([x, y]) => new Graphic({ geometry: new Point({ x, y, spatialReference: SR }) }));
+          const { addFeatureResults } = await couche.applyEdits({ addFeatures });
+          if (addFeatureResults.some(r => r.error)) throw new Error("points non ajoutés");
+        });
+        return [couche];
+      }
       if (service.gpu) return [new GeoJSONLayer({
         url: URL_GPU, customParameters: parametresGpu(service), spatialReference: SR, outFields: ["*"],
         // Type fixé d'après le suffixe du type WFS (_l : lignes), pour qu'une réponse vide ne fasse pas échouer le chargement.
@@ -401,7 +444,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     const pose = { services, groupe: null };
     calquesPoses.set(id, pose);
     try {
-      await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }))), DELAI_FOND_MS);
+      await sousDelai(signal => Promise.all(services.map(s => s.load({ signal }).then(() => preparations.get(s)?.(signal)))), DELAI_FOND_MS);
     } catch {
       if (essai !== jetonsCalques.get(id)) { for (const s of services) s.cancelLoad(); return false; }
       calqueRefuse(calque);
