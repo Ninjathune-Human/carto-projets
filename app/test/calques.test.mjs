@@ -21,7 +21,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "forets", "captages", "ppr-paillon", "ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]);
+    "gaz", "aerien", "captages", "ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -52,11 +52,10 @@ test("calques_descriptions", () => {
   assert.equal(par.pprmvt.vide, "Aucune zone du PPR mouvements de terrain");
   assert.deepEqual([par.monuments.classer, par.sites.classer, par.electricite.classer, par.radio.classer, par.ppri.classer, par.pprmvt.classer],
     [classerMonumentsGpu, classerSitesGpu, classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements]);
-  assert.equal(par["ppr-paillon"].tolerance, 95);
+  for (const c of CALQUES) assert.ok(!("tolerance" in c), c.id);
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
   for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
-  assert.equal(par["ppr-paillon"].mention, "PPR approuvé le 17 novembre 1999, en révision : vérifier la version en vigueur");
   const GPU = ["monuments", "sites", "electricite"];
   const DDTM = ["ppri", "pprmvt"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
@@ -72,14 +71,14 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "forets",
-    "captages", "gaz", "ppr-paillon", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments",
+    "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
 test("couverture", () => {
   assert.equal(NICE_SEULEMENT, "Nice seulement");
-  const nice = ["radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"];
+  const nice = ["radio", "gaz", "aerien", "captages"];
   for (const c of CALQUES) {
     if (nice.includes(c.id)) assert.equal(c.couverture, "Nice seulement", c.id);
     else assert.ok(!("couverture" in c), c.id);
@@ -105,7 +104,7 @@ test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
-    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"]],
+    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
     ["Risques et bruit", ["ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]],
   ]);
 });
@@ -170,6 +169,7 @@ test("memoire_calques", () => {
   memoriserCalques(s2, ["monuments", "plum"]);
   assert.deepEqual(calquesMemorises(s2), ["plum", "monuments"]);
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["patrimoine","gaz"]' })), ["gaz"]);
+  assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["forets","gaz","ppr-paillon"]' })), ["gaz"], "cartes retirées");
   assert.deepEqual(calquesMemorises(stockage()), [], "absent");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: "{" })), [], "JSON illisible");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '"plum"' })), [], "pas une liste");
@@ -194,11 +194,11 @@ test("texte_injoignable", () => {
 test("cartes_dessinees_par_entites", () => {
   const SERV = "https://cartes.nicecotedazur.org/heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const duServiceServitudes = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
-  assert.deepEqual(duServiceServitudes, ["radio", "gaz", "aerien", "forets", "captages", "ppr-paillon"]);
+  assert.deepEqual(duServiceServitudes, ["radio", "gaz", "aerien", "captages"]);
   const parEntites = [...duServiceServitudes, "peb"];
   for (const c of CALQUES) assert.equal(c.services[0].entites === true, parEntites.includes(c.id), c.id);
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
-  for (const id of ["gaz", "aerien", "forets", "captages", "ppr-paillon"]) assert.equal(par[id].services[0].etiquettes, undefined, id);
+  for (const id of ["gaz", "aerien", "captages"]) assert.equal(par[id].services[0].etiquettes, undefined, id);
 });
 
 test("couches_dessinees", () => {
@@ -263,12 +263,6 @@ test("styles_cartes", () => {
   assert.deepEqual(surface(gpu("electricite", "assiette_sup_s")), ["simple", "solid", [190, 232, 255, 0.4], "solid", [110, 110, 110, 0.4], 0.4]);
   // seules les lignes ont une épaisseur selon l'échelle parmi les couches du GPU
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.gpu && s !== lignes)) assert.equal(s.paliers, undefined, s.gpu);
-  // forêts : trame verticale opaque, distincte des diagonales
-  const forets = par.forets.services[0].styles[20].rendu;
-  assert.equal(forets.type, "simple");
-  assert.equal(forets.symbol.style, "vertical");
-  assert.ok(!["backward-diagonal", "forward-diagonal", "diagonal-cross"].includes(forets.symbol.style));
-  assert.ok(forets.symbol.color[3] > 0);
   // radio : épaisseur des contours des zones PT1 et PT2 selon l'échelle
   for (const n of [30, 31]) {
     assert.deepEqual(par.radio.services[0].styles[n], { paliers: [[2000, 3], [10000, 2], [50000, 1.25], [250000, 0.75]], surfacique: true }, n);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
   classerPprInondation, classerPprMouvements,
 } from "../servitudes.js";
 import { CONTRAINTES } from "../patrimoine.js";
@@ -11,8 +11,8 @@ const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
 
 test("contraintes_servitudes", () => {
   assert.deepEqual(Object.keys(CONTRAINTES_SERVITUDES), ["ligne-aerienne", "ligne-souterraine", "ligne",
-    "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4", "foret",
-    "captage-rapproche", "captage-eloigne", "captage", "cote-ppr",
+    "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4",
+    "captage-rapproche", "captage-eloigne", "captage",
     "ppri-rouge", "ppri-bleue", "ppri", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt"]);
   for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
@@ -20,19 +20,16 @@ test("contraintes_servitudes", () => {
     contrainte: "Hauteur des constructions et obstacles limitée dans la zone ; ouvrages métalliques et plans d'eau réglementés.",
   });
   assert.equal(CONTRAINTES_SERVITUDES["ligne-souterraine"].contrainte, CONTRAINTES_SERVITUDES["ligne-aerienne"].contrainte);
-  assert.equal(CONTRAINTES_SERVITUDES["cote-ppr"].libelle, "Cote de référence");
   for (const { libelle, contrainte } of Object.values(CONTRAINTES_SERVITUDES)) {
     assert.ok(libelle && contrainte && !/[\u2014\u2013]/.test(libelle + contrainte));
   }
 });
 
-test("classer_gaz_aerien_forets", () => {
+test("classer_gaz_aerien", () => {
   assert.deepEqual(classerGaz([r(27, { IDENT: "zone où tout projet..." }), r(26, { LIBELLE: "I3" }), r(30, {})]),
     [el("canalisation-gaz", "", ""), el("zone-gaz", "", "")]);
   assert.deepEqual(classerAerien([r(32, { LIBELLE: "T4" }), r(34, { LIBELLE: "Relations Aériennes T5" }), r(33, {})]),
     [el("t5", "", ""), el("t4", "", "")]);
-  assert.deepEqual(classerForets([r(20, { NOM: "Mont Boron" }), r(20, { NOM: "Null" })]),
-    [el("foret", "", "Mont Boron"), el("foret", "", "")]);
 });
 
 test("classer_captages", () => {
@@ -47,18 +44,8 @@ test("classer_captages", () => {
   ]);
 });
 
-test("classer_ppr", () => {
-  assert.deepEqual(classerPpr([
-    r(25, { COTE_PPR: "20.38" }), r(25, { COTE_PPR: "19.32" }), r(25, { COTE_PPR: "19.32" }),
-    r(25, { COTE_PPR: "Null" }), r(25, { COTE_PPR: "abc" }), r(25, { COTE_PPR: "9.5" }), r(24, { COTE_PPR: "1.00" }),
-  ]), [
-    el("cote-ppr", "", "9,50 m\u00a0NGF"), el("cote-ppr", "", "19,32 m\u00a0NGF"), el("cote-ppr", "", "20,38 m\u00a0NGF"),
-  ]);
-  assert.deepEqual(classerPpr(undefined), []);
-});
-
 test("resultats_absents_ou_sans_attributs", () => {
-  for (const f of [classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerForets, classerCaptages, classerPpr,
+  for (const f of [classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
     classerPprInondation, classerPprMouvements]) {
     assert.deepEqual(f(undefined), []);
     assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: 2 }, { layerId: 3 }, { layerId: 4 },

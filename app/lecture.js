@@ -209,20 +209,19 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
   };
   for (const c of CALQUES) {
     if (!c.classer || !calques.includes(c.id)) continue;
-    const tolerance = c.tolerance ?? 3;
     let lecture;
     if (c.services[0].api) {
       lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point), (j) => ({ elements: c.classer(j) }), delai, signal,
         corpsGeorisques);
     } else if (c.services.every((s) => s.gpu)) {
       lecture = Promise.all(c.services.map((s) =>
-        lireService(fetchFn, requeteGpu(s, point, tolerance), (j) => lireGpu(j, s.gpu), delai, signal),
+        lireService(fetchFn, requeteGpu(s, point), (j) => lireGpu(j, s.gpu), delai, signal),
       )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
         // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
         .catch(() => ({ erreur: true }));
     } else {
       const { url, couches } = c.services[0];
-      lecture = lireService(fetchFn, requeteIdentify(url, point, couches, tolerance),
+      lecture = lireService(fetchFn, requeteIdentify(url, point, couches),
         (j) => ({ elements: c.classer(lireResults(j)) }), delai, signal);
     }
     taches.push(lecture.then((r) => { resultat[c.id] = r; }));

@@ -1,6 +1,6 @@
 // Servitudes d'utilité publique : classement en éléments typés des entités du Géoportail de l'urbanisme
 // (électricité) et des résultats d'identify des services de la Métropole : servitudes (radio, gaz, aérien,
-// forêts, captages, PPR du Paillon) et zonages des PPR inondation et mouvements de terrain.
+// captages) et zonages des PPR inondation et mouvements de terrain.
 // Module pur, sans ArcGIS ni réseau. app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 import { texte, rangerElements } from "./patrimoine.js";
@@ -38,10 +38,6 @@ export const CONTRAINTES_SERVITUDES = {
     libelle: "Servitude aéronautique de balisage (T4)",
     contrainte: "Balisage des obstacles imposé par l'aviation civile.",
   },
-  "foret": {
-    libelle: "Forêt relevant du régime forestier (A1)",
-    contrainte: "Articles du code forestier fondant la servitude A1 abrogés en 2012, sauf à Mayotte ; se renseigner auprès de l'ONF.",
-  },
   "captage-rapproche": {
     libelle: "Périmètre de protection rapprochée d'un captage (AS1)",
     contrainte: "Travaux, activités, dépôts et constructions pouvant nuire à l'eau interdits ou réglementés par l'arrêté de DUP du captage.",
@@ -53,10 +49,6 @@ export const CONTRAINTES_SERVITUDES = {
   "captage": {
     libelle: "Périmètre de protection d'un captage (AS1)",
     contrainte: "Prescriptions de l'arrêté de DUP du captage.",
-  },
-  "cote-ppr": {
-    libelle: "Cote de référence",
-    contrainte: "Planchers à caler au-dessus de la cote de référence, interpolée entre les cotes voisines.",
   },
   "ppri-rouge": { libelle: "Zone rouge du PPR inondation", contrainte: TEXTE_PPR },
   "ppri-bleue": { libelle: "Zone bleue du PPR inondation", contrainte: TEXTE_PPR },
@@ -119,31 +111,12 @@ export function classerAerien(resultats) {
   return classer(resultats, [32, 33, 34], (r) => el(r.layerId === 32 ? "t4" : "t5"));
 }
 
-/** Forêts relevant du régime forestier (couche 20). */
-export function classerForets(resultats) {
-  return classer(resultats, [20], (r, a) => el("foret", texte(a.NOM)));
-}
-
 /** Captages d'eau (couche 23), selon le type de périmètre. */
 export function classerCaptages(resultats) {
   return classer(resultats, [23], (r, a) => {
     const t = texte(a.TYPE_);
     return el(/rapproch/i.test(t) ? "captage-rapproche" : /[eé]loign/i.test(t) ? "captage-eloigne" : "captage", texte(a.NOM));
   });
-}
-
-const FORMAT_COTE = new Intl.NumberFormat("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** Cotes de référence du PPR (couche 25), triées par valeur croissante. */
-export function classerPpr(resultats) {
-  const cotes = [];
-  for (const r of resultats || []) {
-    if (!r || r.layerId !== 25) continue;
-    const v = Number(texte(attrs(r).COTE_PPR).replace(",", "."));
-    if (texte(attrs(r).COTE_PPR) !== "" && Number.isFinite(v)) cotes.push(v);
-  }
-  cotes.sort((a, b) => a - b);
-  return rangerElements(cotes.map((v) => el("cote-ppr", `${FORMAT_COTE.format(v)} m\u00a0NGF`)), ORDRE);
 }
 
 // Zone d'un PPR de la Métropole (attributs d'identify par alias) : rouge si « Code de la Zone » vaut R,
