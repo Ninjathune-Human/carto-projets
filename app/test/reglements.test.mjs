@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { REFERENCE, ficheReglement, problemesFiche, tableauxDocument } from "../reglements.js";
+
+// Fiche d'essai : deux familles, une zone sans disposition (NR), « Espaces verts » rempli en B3 seulement.
+const FICHE = {
+  id: "ESSAI_IN", nom: "Plan de prévention des risques d'inondation d'essai", nomCourt: "PPRi d'essai",
+  approbation: "approuvé le 1er janvier 2020", lien: "https://exemple.fr/ppri.pdf",
+  sujets: ["Nouveaux projets interdits", "Emprise au sol", "Cote d'implantation", "Espaces verts"],
+  familles: {
+    R: { libelle: "zones R0 à R3", dispositions: { "Nouveaux projets interdits": "Toute construction nouvelle (art. 1)" } },
+    B: { libelle: "zones B1 à B6", dispositions: { "Nouveaux projets interdits": "Les sous-sols (art. 2)", "Cote d'implantation": "Définie par zone (art. 2.1)" } },
+  },
+  zones: {
+    R1: { famille: "R", sens: "aléa fort", dispositions: {}, obligations: [] },
+    B1: { famille: "B", sens: "aléa faible", dispositions: { "Emprise au sol": "Libre (art. 3)" }, obligations: [] },
+    B2: { famille: "B", sens: "aléa faible", dispositions: { "Emprise au sol": "30 % (art. 4)" }, obligations: [] },
+    B3: { famille: "B", sens: "aléa modéré", dispositions: { "Espaces verts": "Sans obstacle à l'écoulement (art. 5)" }, obligations: [] },
+    B5: { famille: "B", sens: "aléa modéré", dispositions: { "Cote d'implantation": "Cote de référence + 0,20 m (art. 6)" }, obligations: [] },
+    B6: {
+      famille: "B", sens: "aléa modéré", dispositions: { "Cote d'implantation": "Cote de référence + 0,30 m (art. 7)" },
+      obligations: ["Le premier plancher sera calé au-dessus de la cote d'implantation (art. 7)"],
+    },
+    NR: { famille: null, sens: "zone non réglementée", dispositions: {}, obligations: [] },
+  },
+};
+
+test("reference", () => {
+  assert.match("Texte (art. 2.3)", REFERENCE);
+  assert.match("Texte (titre II, chap. 3)", REFERENCE);
+  assert.doesNotMatch("Texte (voir règlement)", REFERENCE);
+  assert.doesNotMatch("Texte", REFERENCE);
+});
+
+test("tableaux_une_zone", () => {
+  const [t, ...reste] = tableauxDocument(FICHE, ["B6"]);
+  assert.equal(reste.length, 0);
+  assert.equal(t.titre, "Principales dispositions réglementaires de la zone B6 du PPRi d'essai");
+  assert.deepEqual(t.entetes, ["Sujet", "Dispositions générales (zones B1 à B6)", "Dispositions particulières (zone B6)"]);
+  assert.ok(t.lignes.every((l) => l.length === 3 && l.slice(1).some(Boolean)), "lignes vides retirées");
+  assert.ok(!t.lignes.some((l) => l[0] === "Espaces verts"));
+  assert.deepEqual(t.lignes.map((l) => l[0]), ["Nouveaux projets interdits", "Cote d'implantation"]);
+});
+
+test("tableaux_deux_zones", () => {
+  const t = tableauxDocument(FICHE, ["B5", "B6"]);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].titre, "Principales dispositions réglementaires des zones B5 et B6 du PPRi d'essai");
+  assert.equal(t[0].entetes.length, 4);
+});
+
+test("tableaux_trois_zones", () => {
+  const t = tableauxDocument(FICHE, ["B1", "B2", "B3"]);
+  assert.deepEqual(t.map((x) => x.entetes.length), [4, 3]);
+  assert.ok(t[1].lignes.some((l) => l[0] === "Espaces verts"));
+  assert.equal(t[1].entetes[1], "Dispositions générales (zones B1 à B6)", "générales répétées");
+});
+
+test("tableaux_familles", () => {
+  const t = tableauxDocument(FICHE, ["R1", "B6"]);
+  assert.deepEqual(t.map((x) => x.entetes[1]), ["Dispositions générales (zones R0 à R3)", "Dispositions générales (zones B1 à B6)"]);
+  assert.deepEqual(tableauxDocument(FICHE, ["B6", "R1", "B6"]).map((x) => x.entetes[2]),
+    ["Dispositions particulières (zone B6)", "Dispositions particulières (zone R1)"], "ordre d'apparition, sans doublon");
+});
+
+test("tableaux_sans_tableau", () => {
+  assert.deepEqual(tableauxDocument(FICHE, ["NR"]), []);
+  assert.deepEqual(tableauxDocument(FICHE, ["X9"]), []);
+});
+
+test("tableaux_sans_generales", () => {
+  const f = structuredClone(FICHE);
+  f.familles.B.dispositions = {};
+  const [t] = tableauxDocument(f, ["B6"]);
+  assert.deepEqual(t.entetes, ["Sujet", "Dispositions particulières (zone B6)"]);
+});
+
+test("problemes_fiche", () => {
+  assert.deepEqual(problemesFiche(FICHE), []);
+  const sans = structuredClone(FICHE); sans.zones.B6.obligations = ["Le plancher sera surélevé"];
+  assert.match(problemesFiche(sans).join("|"), /B6.*référence/);
+  const famille = structuredClone(FICHE); famille.zones.B6.famille = "Z";
+  assert.match(problemesFiche(famille).join("|"), /B6.*famille/);
+  const sujet = structuredClone(FICHE); sujet.zones.B6.dispositions["Inconnu"] = "x (art. 1)";
+  assert.match(problemesFiche(sujet).join("|"), /Inconnu/);
+  const gen = structuredClone(FICHE); gen.familles.B.dispositions["Emprise au sol"] = "Libre";
+  assert.match(problemesFiche(gen).join("|"), /B.*référence/);
+  const tiret = structuredClone(FICHE); tiret.zones.B1.sens = "aléa faible — constructible";
+  assert.match(problemesFiche(tiret).join("|"), /B1.*tiret/);
+  const lien = structuredClone(FICHE); lien.lien = "http://exemple.fr";
+  assert.match(problemesFiche(lien).join("|"), /lien/);
+  const sens = structuredClone(FICHE); sens.zones.B2.sens = "";
+  assert.match(problemesFiche(sens).join("|"), /B2.*sens/);
+});
+
+test("fiche_inconnue", () => {
+  assert.equal(ficheReglement("INCONNU"), null);
+  assert.equal(ficheReglement(""), null);
+});
