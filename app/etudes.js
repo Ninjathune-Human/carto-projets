@@ -4,18 +4,21 @@
 
 import { chevron } from "./panneau.js";
 import { texteCommunes, detailEtude } from "./etude.js";
+import { texteType } from "./fiche.js";
 
 const CHAMPS = [["nom", "Nom"], ["client", "Client"], ["adresse", "Adresse"], ["communes", "Commune(s)"], ["programme", "Programme"]];
 const CHAMPS_ARCHITECTE = [["nom", "Nom", "text"], ["agence", "Agence", "text"], ["adresse", "Adresse", "text"], ["telephone", "Téléphone", "tel"], ["courriel", "Courriel", "email"]];
 const MODES = [["dessin", "Dessiner"], ["parcelles", "Parcelles"]];
 const PLUS = "M10 4v12M4 10h12";
+const ETATS = { releve: "Contrainte relevée", rien: "Rien à signaler", injoignable: "Injoignable", "hors-couverture": "Donnée absente ici" };
 
 /**
  * Crée le panneau dans `conteneur`. actions : nouvelle(), ouvrir(id | null), champ(id, nom, valeur),
- * mode(valeur), edition(), annuler(), effacer(), exporter(id), importer(fichier), supprimer(id),
+ * mode(valeur), edition(), annuler(), effacer(), lire(id), exporter(id), importer(fichier), supprimer(id),
  * reglage(nom, valeur), logo(fichier).
  * Rend { rendre(etat), focaliser(id) } ; etat : { etudes (ordre d'affichage), ouverte (id ou null),
- * edition (booléen), reglages, resumes ({ [id]: texte }) }. rendre met à jour sur place : un champ qui a
+ * edition (booléen), reglages, resumes ({ [id]: texte }), lectures ({ [id]: { statut: "lecture" | "faite",
+ * synthese } }, synthese de syntheseEnjeux) }. rendre met à jour sur place : un champ qui a
  * le focus garde sa saisie, et le bouton « Modifier l'emprise » / « Terminer » reste le même élément.
  */
 export function creerPanneauEtudes(conteneur, actions) {
@@ -178,14 +181,72 @@ export function creerPanneauEtudes(conteneur, actions) {
     resume.setAttribute("aria-live", "polite");
     emprise.append(segments, modifier, edition, resume);
 
-    const fichiers = el("div", "etude-actions");
-    fichiers.append(bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
+    // Lire l'emprise, Exporter et Supprimer sur une ligne, la synthèse dessous : la lecture ne les
+    // déplace pas.
+    const lire = bouton("Lire l'emprise", null, () => actions.lire(id));
+    lire.classList.add("etude-lire");
+    const lecture = el("div", "etude-lecture");
+    lecture.setAttribute("aria-live", "polite");
 
-    corps.append(blocChamps, emprise, fichiers);
-    return { champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume };
+    const fichiers = el("div", "etude-actions");
+    fichiers.append(lire, bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
+
+    corps.append(blocChamps, emprise, fichiers, lecture);
+    return { champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume, lire, lecture, lectureRendue: null };
   }
 
-  function rendre({ etudes, ouverte, edition, reglages: r, resumes }) {
+  // Lignes d'une carte dans la synthèse : éléments (libellé, numéro, nom, « à moins de 1 km »), zones et
+  // prescriptions du PLUm, ou son état s'il n'y a rien à montrer.
+  function lignesCarte({ nom, etat, couverture, resultat }) {
+    const limite = couverture ? `donnée disponible à ${couverture}` : "";
+    if (etat === "hors-couverture") return [el("p", "enjeu-carte", `${nom} : ${limite}`)];
+    if (etat === "rien") return [el("p", "enjeu-carte", `${nom} : rien à signaler${limite ? ` (${limite})` : ""}`)];
+    if (etat === "injoignable") return [el("p", "enjeu-carte", `${nom} : injoignable`)];
+    const lignes = [el("p", "enjeu-carte", nom)];
+    if (resultat.zones) {
+      for (const z of resultat.zones) lignes.push(el("p", "enjeu-element", [z.code, z.libelle].filter(Boolean).join(" ")));
+      for (const pr of resultat.prescriptions) lignes.push(el("p", "enjeu-element", pr));
+      return lignes;
+    }
+    for (const e of resultat.elements) {
+      const t = texteType(e.type);
+      if (!t) continue;
+      const texte = t.libelle + (e.numero ? ` n°\u00a0${e.numero}` : "") + (e.nom ? `, ${e.nom}` : "") + (e.proche ? " (à moins de 1 km)" : "");
+      lignes.push(el("p", "enjeu-element", texte));
+      if (e.detail) lignes.push(el("p", "enjeu-detail", e.detail));
+    }
+    return lignes;
+  }
+
+  // Synthèse par enjeu : une ligne repliable par enjeu (intitulé, état), ses cartes au dépli.
+  function rendreSynthese(conteneurLecture, idEtude, synthese) {
+    const liste = el("ul", "enjeux");
+    for (const enjeu of synthese) {
+      const li = el("li", "enjeu");
+      const corps = el("div", "enjeu-corps");
+      corps.id = `enjeu-${idEtude}-${enjeu.id}`;
+      corps.hidden = true;
+      for (const c of enjeu.cartes) corps.append(...lignesCarte(c));
+      const ligne = el("button", "enjeu-ligne");
+      ligne.type = "button";
+      ligne.setAttribute("data-etat", enjeu.etat);
+      ligne.setAttribute("aria-expanded", "false");
+      ligne.setAttribute("aria-controls", corps.id);
+      const texte = el("span", "enjeu-texte");
+      texte.append(el("span", "enjeu-nom", enjeu.intitule), el("span", "enjeu-etat", ETATS[enjeu.etat]));
+      ligne.append(texte, chevron(doc));
+      ligne.addEventListener("click", () => {
+        const ouvrir = ligne.getAttribute("aria-expanded") !== "true";
+        ligne.setAttribute("aria-expanded", String(ouvrir));
+        corps.hidden = !ouvrir;
+      });
+      li.append(ligne, corps);
+      liste.append(li);
+    }
+    conteneurLecture.replaceChildren(liste);
+  }
+
+  function rendre({ etudes, ouverte, edition, reglages: r, resumes, lectures = {} }) {
     const ids = new Set(etudes.map(e => e.id));
     for (const id of [...lignes.keys()]) if (!ids.has(id)) lignes.delete(id);
     for (const e of etudes) {
@@ -206,6 +267,16 @@ export function creerPanneauEtudes(conteneur, actions) {
       // Zone aria-live : réécrite seulement si le texte change, sinon relue à chaque frappe.
       const texteResume = resumes[e.id] ?? "";
       if (resume.textContent !== texteResume) resume.textContent = texteResume;
+      const lu = lectures[e.id] ?? null;
+      const enLecture = lu?.statut === "lecture";
+      l.refs.lire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture));
+      l.refs.lire.setAttribute("aria-busy", String(enLecture));
+      // Synthèse reconstruite seulement quand la lecture change : les enjeux dépliés le restent.
+      if (lu !== l.refs.lectureRendue) {
+        l.refs.lectureRendue = lu;
+        if (lu?.statut === "faite") rendreSynthese(l.refs.lecture, e.id, lu.synthese);
+        else l.refs.lecture.replaceChildren(...(enLecture ? [el("p", "etude-lecture-attente", "Lecture des cartes…")] : []));
+      }
     }
     // Les lignes ne bougent que si l'ordre change (création, import, suppression) : un élément déplacé
     // perd le focus.
