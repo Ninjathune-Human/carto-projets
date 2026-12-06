@@ -23,6 +23,9 @@ export function texteParcelle({ section, numero, contenance }) {
   };
 }
 
+/** Libellé, contrainte et lien éventuel d'un type d'élément ; undefined pour un type inconnu. */
+export const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type];
+
 /**
  * Fiche dans `conteneur` : { lecture(), afficher(resultat), vider() }.
  * `fermer` est appelé par le bouton « Fermer la fiche ».
@@ -105,8 +108,6 @@ export function creerFiche(conteneur, { fermer }) {
     const { reference, contenance } = texteParcelle(cadastre.parcelle);
     return rubrique("Parcelle", ligne(reference), ...(contenance ? [ligne(contenance)] : []));
   }
-
-  const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type];
 
   // Un élément : sa ligne (libellé, numéro, nom, lien vers sa fiche si son type en prévoit un) puis son
   // détail éventuel. Type inconnu : ignoré.

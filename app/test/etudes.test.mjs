@@ -122,3 +122,45 @@ test("resume_ecrit_si_change", () => {
   p.rendre({ ...etat, resumes: { e1: "LA 51 · 745 m²" } });
   assert.equal(ecritures, 1);
 });
+
+test("panneau_lecture", async () => {
+  const { syntheseEnjeux } = await import("../enjeux.js");
+  const { CALQUES } = await import("../calques.js");
+  const { conteneur, appels, p } = panneau();
+  const avecEmprise = { ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] };
+  const etat = { etudes: [e2, avecEmprise], ouverte: "e1", edition: false, reglages, resumes: {}, lectures: {} };
+  p.rendre({ ...etat, etudes: [e2, { ...e1 }] });
+  const li = () => conteneur.enfants[2].enfants.find((x) => x.getAttribute("data-id") === "e1");
+  const lire = () => boutonNomme(li(), "Lire l'emprise");
+  assert.equal(lire().getAttribute("aria-disabled"), "true", "sans emprise");
+  p.rendre({ ...etat, lectures: { e1: { statut: "lecture" } } });
+  assert.equal(lire().getAttribute("aria-disabled"), "true");
+  assert.equal(lire().getAttribute("aria-busy"), "true");
+  p.rendre(etat);
+  assert.equal(lire().getAttribute("aria-disabled"), "false");
+  assert.equal(lire().getAttribute("aria-busy"), "false");
+  lire().click();
+  assert.deepEqual(appels.at(-1), ["lire", "e1"]);
+
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: null }], prescriptions: ["Mixité sociale"] };
+  resultat.znieff = { elements: [{ type: "znieff1", numero: "930020001", nom: "Vallon A", detail: "", proche: true }] };
+  resultat.ppri = { erreur: true };
+  p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
+  const lignes = [];
+  (function parcourir(e) { for (const x of e.enfants ?? []) { if (x.classes?.has("enjeu-ligne")) lignes.push(x); parcourir(x); } })(li());
+  assert.equal(lignes.length, 10);
+  assert.equal(texteDe(lignes[0]), "UrbanismeContrainte relevée");
+  assert.equal(texteDe(lignes[1]), "Biodiversité et milieux naturelsContrainte relevée");
+  assert.equal(texteDe(lignes[3]), "Risque inondationInjoignable");
+  assert.equal(texteDe(lignes[4]), "Risque sismiqueRien à signaler");
+  const corps = (ligne) => li().enfants[1] && trouver(li(), (x) => x.id === ligne.getAttribute("aria-controls"));
+  assert.equal(corps(lignes[1]).hidden, true);
+  lignes[1].click();
+  assert.equal(lignes[1].getAttribute("aria-expanded"), "true");
+  assert.equal(corps(lignes[1]).hidden, false);
+  assert.match(texteDe(corps(lignes[1])), /ZNIEFF de type 1 n°\s930020001, Vallon A \(à moins de 1 km\)/);
+  assert.match(texteDe(corps(lignes[0])), /UEl Zone urbaine/);
+  assert.match(texteDe(corps(lignes[0])), /Mixité sociale/);
+  assert.match(texteDe(corps(lignes[3])), /PPR inondation : injoignable/);
+});

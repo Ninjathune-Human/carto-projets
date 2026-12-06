@@ -16,6 +16,8 @@ import {
   resumeEmprise, normaliserEtude, CHAMPS_REGLAGES,
 } from "./etude.js";
 import { creerPanneauEtudes } from "./etudes.js";
+import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
+import { syntheseEnjeux } from "./enjeux.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
@@ -383,6 +385,12 @@ let edition = false; // emprise de l'étude ouverte en cours de modification
 let reglagesArchitecte = reglagesMemorises(stockageLocal());
 let fileCadastre = Promise.resolve(); // touchers du mode Parcelles, traités dans l'ordre
 const minuteries = new Map(); // id -> enregistrement différé pendant la saisie
+// Lectures de l'emprise, en mémoire : id -> { emprise lue, statut « lecture » ou « faite », synthese, jeton }.
+// Une lecture dont l'emprise n'est plus celle de l'étude est périmée et retirée au rendu.
+const lectures = new Map();
+let jetonEmprise = 0;
+const TOLERANCE_LECTURE_M = 0.5;
+const DISTANCE_PROXIMITE_M = 1000;
 
 const nomEtude = e => e.nom.trim() || "Étude sans nom";
 const etudeOuverte = () => etudes.find(e => e.id === ouverte) ?? null;
@@ -396,6 +404,7 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
   edition: () => (edition ? terminerEdition() : commencerEdition()),
   annuler: annulerEmprise,
   effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e, e.mode, "Emprise effacée"); },
+  lire: lireEtude,
   exporter: exporterEtude,
   importer: importerEtude,
   supprimer: supprimerEtude,
@@ -406,7 +415,8 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
 // Panneau, et tracé de l'étude ouverte sur la carte (sauf `trace` faux : saisie d'un champ).
 function rendreEtudes(trace = true) {
   const resumes = Object.fromEntries(etudes.map(e => [e.id, resumeEmprise(e, edition && e.id === ouverte)]));
-  panneauEtudes.rendre({ etudes, ouverte, edition, reglages: reglagesArchitecte, resumes });
+  for (const [id, l] of lectures) if (etudes.find(e => e.id === id)?.emprise !== l.emprise) lectures.delete(id);
+  panneauEtudes.rendre({ etudes, ouverte, edition, reglages: reglagesArchitecte, resumes, lectures: Object.fromEntries(lectures) });
   if (!trace) return;
   const e = etudeOuverte();
   carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
@@ -473,6 +483,29 @@ function ouvrirEtude(id) {
   rendreEtudes();
   const etendue = etendueAnneaux(etudeOuverte()?.emprise ?? []);
   if (etendue) carte?.cadrer(etendue);
+}
+
+// Lecture de toutes les cartes sur l'emprise de l'étude, simplifiée à 0,5 m, et sur l'emprise élargie de
+// 1 km pour la proximité. Seule la dernière lecture de l'étude compte ; son résultat est ignoré si l'étude
+// a disparu ou si son emprise a changé entre-temps.
+async function lireEtude(id) {
+  const e = etudes.find(x => x.id === id);
+  if (!e || !e.emprise.length || lectures.get(id)?.statut === "lecture") return;
+  const emprise = e.emprise;
+  const jeton = ++jetonEmprise;
+  lectures.set(id, { emprise, statut: "lecture", jeton });
+  rendreEtudes(false);
+  let elargie = null;
+  try {
+    const anneaux = carte?.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M) ?? [];
+    if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
+  } catch { /* proximité non lue : les cartes concernées le sont sur l'emprise seule */ }
+  const resultat = await lireEmprise({
+    emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
+  });
+  if (lectures.get(id)?.jeton !== jeton || !presente(e) || e.emprise !== emprise) return;
+  lectures.set(id, { emprise, statut: "faite", synthese: syntheseEnjeux(resultat), resultat, jeton });
+  rendreEtudes(false);
 }
 
 function changerChamp(id, nom, valeur) {

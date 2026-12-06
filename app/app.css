@@ -378,3 +378,42 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   .etude-ligne, .etude-ligne > .chevron { transition: none; }
 }
+
+/* ---------------------------------------------------------------- lecture de l'emprise : synthèse par enjeu */
+
+.etude-corps > .etude-lire { align-self: flex-start; }
+.etude-lecture:empty { display: none; }
+.etude-lecture-attente { margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); }
+.enjeux { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.enjeu-ligne {
+  position: relative;
+  inline-size: 100%; min-block-size: 2.75rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.25rem var(--pad-texte);
+  border: 0; border-radius: calc(var(--h) / 2);
+  background: transparent; color: var(--text);
+  font: inherit; line-height: 1.25; text-align: start;
+  cursor: pointer; user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s;
+}
+@media (hover: hover) {
+  .enjeu-ligne:hover { background: color-mix(in oklab, transparent, var(--text) 8%); }
+}
+.enjeu-ligne:active { background: color-mix(in oklab, transparent, var(--text) 12%); }
+.enjeu-ligne:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.enjeu-ligne > .chevron { flex: none; inline-size: 1.25rem; block-size: 1.25rem; transition: rotate .2s; }
+.enjeu-ligne[aria-expanded="true"] > .chevron { rotate: 180deg; }
+.enjeu-texte { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
+.enjeu-etat { font-size: 0.8125rem; color: var(--gris); }
+.enjeu-ligne[data-etat="releve"] .enjeu-nom { font-weight: 600; }
+.enjeu-ligne[data-etat="injoignable"] .enjeu-etat { color: var(--alerte); }
+.enjeu-corps { padding: 0 0 0.5rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.enjeu-carte, .enjeu-element, .enjeu-detail { margin: 0; padding: 0 var(--pad-texte); }
+.enjeu-carte { margin-block-start: 0.375rem; color: var(--gris); }
+.enjeu-element { color: var(--encre); }
+.enjeu-detail { color: var(--gris); }
+
+@media (prefers-reduced-motion: reduce) {
+  .enjeu-ligne, .enjeu-ligne > .chevron { transition: none; }
+}
