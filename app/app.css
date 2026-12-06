@@ -242,12 +242,17 @@ body {
   overflow-y: auto; overscroll-behavior: contain;
   font-size: 0.8125rem; font-variant-numeric: tabular-nums;
 }
-/* iPhone : volet en bas, pleine largeur, au plus la moitié de l'écran. */
-@media (max-width: 599.98px) {
+/* Sous 740 px, panneau et fiche (22rem chacun et trois marges) ne tiennent pas côte à côte : la fiche
+   devient un volet en bas, pleine largeur, au plus la moitié de l'écran, et le panneau se limite à la
+   moitié haute tant qu'elle est ouverte, ses listes défilant au-dessus du volet. */
+@media (max-width: 739.98px) {
   .fiche {
     top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--marge));
     left: calc(env(safe-area-inset-left, 0px) + var(--marge));
     inline-size: auto; max-block-size: 50dvh;
+  }
+  body:has(> .fiche:not([hidden])) > .panneau {
+    max-block-size: calc(50dvh - 3 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 }
 @media (prefers-color-scheme: dark) {

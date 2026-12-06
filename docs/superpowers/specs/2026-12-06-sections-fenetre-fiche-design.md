@@ -36,11 +36,13 @@ liste grandit, plus la fiche est écrasée. Deux changements :
 - `#fiche` quitte `#panneau` et devient un élément fixe au-dessus de la carte, de même matière que le
   panneau (fond, rayon concentrique, ombre, marge intérieure). Son contenu (`fiche.js`) ne change pas :
   titre « Au point touché », croix, rubriques, « Lecture… ».
-- PC et iPad (600 px et plus) : en haut à droite, à la marge de l'écran, même largeur que le panneau ;
+- PC et iPad (740 px et plus, largeur où panneau et fiche tiennent côte à côte) : en haut à droite, à la marge de l'écran, même largeur que le panneau ;
   hauteur au plus celle de l'écran moins les marges ; le contenu défile.
-- iPhone (moins de 600 px) : volet en bas, pleine largeur aux marges, hauteur au plus la moitié de
-  l'écran ; le contenu défile. Choix de ma part : il passe au-dessus du panneau s'ils se chevauchent ;
-  le panneau peut être replié.
+- iPhone et fenêtres étroites (moins de 740 px) : volet en bas, pleine largeur aux marges, hauteur au
+  plus la moitié de l'écran ; le contenu défile. Tant que la fiche est ouverte, le panneau se limite à
+  la moitié haute et ses listes défilent au-dessus du volet : aucun interrupteur n'est caché (révisé
+  après la revue finale, qui a montré des interrupteurs inaccessibles quand le volet recouvrait le
+  panneau).
 - Non modale : la carte reste utilisable, toucher un autre point met la fiche à jour, comme aujourd'hui.
 - Rôle de dialogue non modal, nommé par son titre.
 - Fermeture : la croix, ou Échap tant que la fiche est ouverte (choix de ma part : où que soit le
