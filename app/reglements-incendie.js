@@ -127,10 +127,11 @@ const IF_NICE = {
 // et rose, art. 5 à 11) et chap. 2 (B1a, art. 12 à 18 ; B1, art. 19 à 25 ; B2, art. 26 à 32). La modification
 // n° 1 reclasse en B1a la zone rose du Pain de Sucre ; celle des Jardins de Cocagne demeure.
 const HYDROCARBURES_CAGNES = (art) => `Réserves d'hydrocarbures aériennes et canalisations d'alimentation à l'air libre interdites ; citernes aériennes existantes à supprimer ou à enterrer (art. ${art})`;
-const VOIE_CAGNES = "Voies internes d'une opération groupée de 5 m, voie d'accès nouvelle d'une opération individuelle de 3 m au moins ; rayons de courbure supérieurs à 9 m, pente inférieure à 15 %, impasse de moins de 60 m ou équipée d'une aire ou d'un té de retournement, portail à déverrouillage agréé";
+const VOIE_CAGNES = "Voies internes d'une opération groupée de 5 m, impasse de moins de 60 m et terminée par une aire ou un té de retournement, portail à déverrouillage agréé ; voie d'accès nouvelle d'une opération individuelle de 3 m au moins, impasse de moins de 60 m ou terminée par une aire ou un té ; rayons de courbure supérieurs à 9 m, pente inférieure à 15 %";
+const OBLIGATION_VOIE_CAGNES = (art) => `La voie d'accès nouvelle aura une bande de roulement d'au moins 3 m (5 m pour une voie interne d'opération groupée), une pente inférieure à 15 % et des rayons de courbure supérieurs à 9 m ; une impasse d'opération groupée aura moins de 60 m et une aire ou un té de retournement en bout, celle d'une opération individuelle de plus de 60 m en sera équipée (art. ${art})`;
 const OBLIGATIONS_B1_CAGNES = [
   OBLIGATION_EAU(150, 100, "15 et 22", "défendue"),
-  OBLIGATION_VOIE("14 et 21"),
+  OBLIGATION_VOIE_CAGNES("14 et 21"),
   "Un bâtiment nouveau d'une opération individuelle sera proche d'au moins deux bâtiments existants, la somme des distances n'excédant pas 100 m (art. 16 et 23)",
   "Le bâtiment permettra le confinement de ses occupants en cas de feu de forêt et ne sera pas construit en bois (art. 13, 17, 20 et 24)",
   "Les réserves d'hydrocarbures et leurs canalisations seront enterrées (art. 17 et 24)",
@@ -221,7 +222,7 @@ const IF_CAGNES = {
       dispositions: {},
       obligations: [
         OBLIGATION_EAU(200, 150, "29", "défendue"),
-        OBLIGATION_VOIE("28"),
+        OBLIGATION_VOIE_CAGNES("28"),
         OBLIGATION_ABORDS(50, "32"),
         "Les réserves d'hydrocarbures et leurs canalisations seront enterrées (art. 31)",
       ],

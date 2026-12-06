@@ -208,3 +208,13 @@ test("plan_note_obligations_par_zone", () => {
   const n2seul = section(seul, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
   assert.ok(n2seul.some((t) => /^Le premier plancher sera calé/.test(t)), "une seule zone : pas de préfixe");
 });
+
+test("plan_note_obligations_partagees", () => {
+  const fiche = structuredClone(FICHE_NOTE);
+  fiche.zones.R1.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  fiche.zones.B6.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  const blocs = planNote({ ...entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-rouge", "R1", "ESSAI"), zonePpri("ppri-blanche", "NR", "ESSAI")]), reglement: (id) => (id === "ESSAI" ? fiche : null) });
+  const n2 = section(blocs, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.equal(n2.filter((t) => /réseaux seront mis hors d'eau/.test(t)).length, 1, n2.join("\n"));
+  assert.ok(n2.some((t) => /^Zones B6 et R1 : les réseaux seront mis hors d'eau/.test(t)), n2.join("\n"));
+});

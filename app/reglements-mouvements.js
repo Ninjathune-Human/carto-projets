@@ -9,7 +9,7 @@ const SUJETS_MVT = ["Nouveaux projets interdits", "Projets admis", "Étude géot
 // PPR mouvements de terrain de Nice, règlement de janvier 2020 : titre II, chap. 1 (zones rouges, art. 2, 4, 6)
 // et chap. 2 (zones bleues, art. 8, 10, 12, 14).
 const ETUDE = (art) => `Étude géologique et géotechnique préalable à tout projet : aléa au droit du projet, fondations, terrassements, surcharges, voies et réseaux, eaux pluviales, chantier (art. ${art})`;
-const REJETS = (art) => `Eaux usées, pluviales, de drainage et de piscine rejetées dans les réseaux collectifs ; à défaut, hors zones R* et RR*, dans un exutoire défini par une étude hydrogéologique ; pas d'infiltration (art. ${art})`;
+const REJETS = (art) => `Eaux usées, pluviales, de drainage et de piscine rejetées dans les réseaux collectifs ; à défaut, hors zones R* et RR*, dans un exutoire défini par une étude hydrogéologique (cours d'eau, vallon non érodable ou terrain permettant une bonne infiltration) (art. ${art})`;
 const IMPLANTATION = (art) => `Recul d'au moins 3 m de la crête des berges des talwegs et du sommet des talus amont des routes, ou de 5 m de l'axe des ravines et vallons (art. ${art})`;
 const VEGETATION = (art) => `Déboisement limité à l'emprise des travaux, surfaces dénudées végétalisées ; coupes conformes à la gestion durable des forêts (art. ${art})`;
 const STOCKAGES = (art) => `Produits dangereux ou polluants stockés à l'abri, et seulement ceux nécessaires aux bâtiments autorisés (art. ${art})`;
@@ -154,13 +154,13 @@ const CIMIEZ = {
       dispositions: {
         "Nouveaux projets interdits": "Tous travaux, ouvrages et constructions hors exceptions, dont les habitations nouvelles ; épandage d'eau, rejets hors réseaux, assainissement autonome, pompage dans les nappes (art. 211)",
         "Projets admis": "Entretien et réparation des bâtiments existants, accès, ouvrages réduisant le risque ; extensions et changements de destination (sauf établissements recevant du public de types J, R, S, U) si les eaux sont évacuées hors zone ; infrastructures et ouvrages de services publics ; annexes et constructions agricoles sans occupation permanente (art. 212)",
-        "Étude géotechnique": `Extensions et changements de destination de plus de 100 m² de SHOB, annexes de plus de 15 m², infrastructures : ${ETUDE_VIDES} (art. 212)`,
+        "Étude géotechnique": `Toute extension, tout changement de destination de plus de 100 m² de SHOB, annexes de plus de 15 m², infrastructures : ${ETUDE_VIDES} (art. 212)`,
         "Rejets d'eaux": REJETS_CIMIEZ("211 et 212"),
       },
       obligations: [
         "Aucune habitation nouvelle ni construction hors des exceptions de la zone rouge ne sera réalisée (art. 211)",
         "Les eaux usées, pluviales et de drainage seront rejetées dans les réseaux collectifs ou dans un exutoire hors des zones R*, B1 et B2 (art. 212)",
-        `Une extension ou un changement de destination de plus de 100 m² de SHOB sera précédé d'une ${ETUDE_VIDES} (art. 212)`,
+        `Toute extension, et tout changement de destination de plus de 100 m² de SHOB, sera précédé d'une ${ETUDE_VIDES} (art. 212)`,
       ],
     },
     B1: {
@@ -177,7 +177,7 @@ const CIMIEZ = {
       famille: "B",
       sens: "danger limité : aléa d'affaissement ou d'effondrement fort (niveau 5) ; constructible sous prescriptions",
       dispositions: {
-        "Étude géotechnique": `Tout projet de construction, extension ou changement de destination de plus de 100 m² de SHOB : dispositions constructives garantissant la stabilité, ${ETUDE_VIDES} (art. 231)`,
+        "Étude géotechnique": `Tout projet de construction ou d'extension, et tout changement de destination de plus de 100 m² de SHOB : dispositions constructives garantissant la stabilité, ${ETUDE_VIDES} (art. 231)`,
       },
       obligations: [
         `Tout projet de construction sera précédé d'une ${ETUDE_VIDES}, et ses dispositions constructives garantiront sa stabilité (art. 231)`,

@@ -195,3 +195,33 @@ test("dispositions_majuscule", () => {
     }
   }
 });
+
+test("fiches_fideles_4b", () => {
+  const mt = ficheReglement("NI_MT_2020");
+  for (const c of ["R*", "RR*", "EbERa", "G", "EbG"]) {
+    const z = mt.zones[c];
+    const t = [mt.familles[z.famille]?.dispositions["Rejets d'eaux"], z.dispositions["Rejets d'eaux"]].filter(Boolean).join(" ");
+    assert.ok(t, `${c} : rejets`);
+    assert.doesNotMatch(t, /pas d'infiltration/, c);
+    assert.match(t, /bonne infiltration/, c);
+  }
+  const cz = ficheReglement("NI_MT_2005").zones;
+  assert.match(cz["R*"].dispositions["Étude géotechnique"], /^Toute extension, tout changement de destination de plus de 100 m²/);
+  assert.ok(cz["R*"].obligations.some((o) => /^Toute extension, et tout changement de destination de plus de 100 m²/.test(o)));
+  assert.match(cz.B2.dispositions["Étude géotechnique"], /^Tout projet de construction ou d'extension, et tout changement de destination de plus de 100 m²/);
+  const cm = ficheReglement("CM_IF_2003");
+  for (const f of ["B1", "B2"]) assert.match(cm.familles[f].dispositions["Accès et voirie"], /impasse de moins de 60 m et terminée par une aire ou un té/, f);
+  for (const c of ["B1a", "B1", "B2"]) assert.ok(cm.zones[c].obligations.some((o) => /impasse d'opération groupée aura moins de 60 m et/.test(o)), c);
+});
+
+test("tableaux_zones_sans_dispositions_propres", () => {
+  const mt = ficheReglement("NI_MT_2020");
+  const t = tableauxDocument(mt, ["G", "Ra", "GRa"]);
+  assert.equal(t.length, 1);
+  assert.match(t[0].titre, /des zones G, Ra et GRa du /);
+  const f = structuredClone(FICHE);
+  f.zones.R2 = { famille: "R", sens: "s", dispositions: {}, obligations: [] };
+  const u = tableauxDocument(f, ["R1", "R2"]);
+  assert.equal(u.length, 1);
+  assert.match(u[0].titre, /des zones R1 et R2 du /);
+});

@@ -11,6 +11,9 @@ import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
 import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
 
+/** « A », « A et B », « A, B et C ». */
+export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).join(", ")} et ${liste.at(-1)}` : liste[0] ?? "");
+
 /** Référence finale d'un texte : parenthèse contenant un chiffre, par exemple « (art. 2.3) ». */
 export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
@@ -56,7 +59,8 @@ export function problemesFiche(fiche) {
 /**
  * Tableaux des principales dispositions pour les zones `codes` touchées : un groupe par famille (ordre
  * d'apparition), au plus deux colonnes particulières par tableau ; colonne des dispositions générales si la
- * famille en a, colonne d'une zone si elle a des dispositions propres ; lignes entièrement vides retirées.
+ * famille en a, colonne d'une zone si elle a des dispositions propres ; les zones sans dispositions propres
+ * sont nommées dans le premier tableau de leur famille ; lignes entièrement vides retirées.
  * Rend [{ titre, entetes, lignes }].
  */
 export function tableauxDocument(fiche, codes) {
@@ -71,17 +75,20 @@ export function tableauxDocument(fiche, codes) {
   for (const [f, zones] of familles) {
     const famille = fiche.familles[f];
     const generales = Object.values(famille.dispositions).some(Boolean);
-    for (let i = 0; i < zones.length; i += 2) {
-      const groupe = zones.slice(i, i + 2);
-      // Colonnes particulières : seulement les zones qui ont des dispositions propres.
-      const propres = groupe.filter((c) => Object.values(fiche.zones[c].dispositions).some(Boolean));
+    // Colonnes particulières : seulement les zones qui ont des dispositions propres, deux par tableau.
+    const avecColonne = zones.filter((c) => Object.values(fiche.zones[c].dispositions).some(Boolean));
+    const paquets = [];
+    for (let i = 0; i < avecColonne.length; i += 2) paquets.push(avecColonne.slice(i, i + 2));
+    if (!paquets.length) paquets.push([]);
+    for (const [i, propres] of paquets.entries()) {
+      const nommees = i === 0 ? zones.filter((c) => !avecColonne.includes(c) || propres.includes(c)) : propres;
       const entetes = ["Sujet", ...(generales ? [`Dispositions générales (${famille.libelle})`] : []),
         ...propres.map((c) => `Dispositions particulières (zone ${c})`)];
       const lignes = fiche.sujets
         .map((s) => [s, ...(generales ? [famille.dispositions[s] ?? ""] : []), ...propres.map((c) => fiche.zones[c].dispositions[s] ?? "")])
         .filter((l) => l.slice(1).some(Boolean));
       if (!lignes.length) continue;
-      const nomZones = groupe.length > 1 ? `des zones ${groupe[0]} et ${groupe[1]}` : `de la zone ${groupe[0]}`;
+      const nomZones = nommees.length > 1 ? `des zones ${enumeration(nommees)}` : `de la zone ${nommees[0]}`;
       tableaux.push({ titre: `Principales dispositions réglementaires ${nomZones} du ${fiche.nomCourt}`, entetes, lignes });
     }
   }
