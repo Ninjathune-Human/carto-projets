@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CALQUES, ORDRE_CARTE, indexCalque, CLE_CALQUES, calquesMemorises, memoriserCalques,
+  CLE_SECTIONS, sectionsMemorisees, memoriserSections,
   texteCalqueInjoignable, COUCHES_PLUM, MENTION_UDAP, MENTION_SERVITUDE, groupesCalques,
   couchesDessinees, couchesTraits, URL_GPU, EMPRISE_METROPOLE, NICE_SEULEMENT, parametresGpu,
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
@@ -188,6 +189,22 @@ test("memoire_calques", () => {
   assert.deepEqual(calquesMemorises(quiLeve), []);
   assert.doesNotThrow(() => memoriserCalques(quiLeve, ["plum"]));
   assert.doesNotThrow(() => memoriserCalques(undefined, ["plum"]));
+});
+
+test("memoire_sections", () => {
+  const s = stockage();
+  memoriserSections(s, ["Risques et bruit", "Urbanisme"]);
+  assert.equal(CLE_SECTIONS, "carto-projets.sections");
+  assert.deepEqual(sectionsMemorisees(s), ["Urbanisme", "Risques et bruit"]);
+  assert.deepEqual(sectionsMemorisees(stockage({ [CLE_SECTIONS]: '["Inconnu","Servitudes","Servitudes"]' })), ["Servitudes"]);
+  assert.deepEqual(sectionsMemorisees(stockage()), [], "absent");
+  assert.deepEqual(sectionsMemorisees(stockage({ [CLE_SECTIONS]: "{" })), [], "JSON illisible");
+  assert.deepEqual(sectionsMemorisees(stockage({ [CLE_SECTIONS]: '"Urbanisme"' })), [], "pas une liste");
+  assert.deepEqual(sectionsMemorisees(undefined), []);
+  const quiLeve = { getItem() { throw new DOMException("refusé", "SecurityError"); }, setItem() { throw new DOMException("quota", "QuotaExceededError"); } };
+  assert.deepEqual(sectionsMemorisees(quiLeve), []);
+  assert.doesNotThrow(() => memoriserSections(quiLeve, ["Urbanisme"]));
+  assert.doesNotThrow(() => memoriserSections(undefined, ["Urbanisme"]));
 });
 
 test("texte_injoignable", () => {
