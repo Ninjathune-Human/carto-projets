@@ -43,7 +43,7 @@ test("calques_descriptions", () => {
   assert.equal(par.ppri.nom, "PPR inondation");
   assert.equal(par.pprmvt.nom, "PPR mouvements de terrain");
   assert.deepEqual(par.ppri.services, [{ url: PPR, couches: [2, 3], seules: true }]);
-  assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4], seules: true }]);
+  assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4, 5], seules: true }]);
   assert.deepEqual([par.pprif.services, par.pprt.services, par.submersion.services],
     [[{ url: PPR, couches: [6], seules: true }], [{ url: PPR, couches: [7], seules: true }], [{ url: PPR, couches: [9], seules: true }]]);
   assert.deepEqual([par.pprif.nom, par.pprt.nom, par.submersion.nom], ["PPR incendies de forêt", "PPR technologique", "Submersion marine"]);

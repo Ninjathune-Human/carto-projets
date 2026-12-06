@@ -6,7 +6,7 @@ import { CALQUES } from "./calques.js";
 import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
-import { ficheReglement, tableauxDocument } from "./reglements.js";
+import { enumeration, ficheReglement, tableauxDocument } from "./reglements.js";
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -135,10 +135,16 @@ function documentsDesElements(elements, reglement) {
 // Obligations des zones touchées d'un document : celles communes à toutes ces zones une fois, sans préfixe ;
 // les autres préfixées « Zone X : » quand plusieurs zones sont touchées.
 function obligationsDesZones(fiche, codes) {
-  const listes = codes.map((c) => fiche.zones[c].obligations);
-  const communes = listes.length > 1 ? listes[0].filter((o) => listes.every((l) => l.includes(o))) : [];
-  const propres = codes.flatMap((c, i) => listes[i].filter((o) => !communes.includes(o))
-    .map((o) => (codes.length > 1 ? `Zone ${c} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o)));
+  // Une obligation n'est écrite qu'une fois : sans préfixe si toutes les zones touchées la portent, sinon
+  // précédée des zones qui la portent.
+  const zonesParObligation = new Map();
+  for (const c of codes) for (const o of fiche.zones[c].obligations) zonesParObligation.set(o, [...(zonesParObligation.get(o) ?? []), c]);
+  const propres = [];
+  const communes = [];
+  for (const [o, zones] of zonesParObligation) {
+    if (zones.length === codes.length) communes.push(o);
+    else propres.push(`${zones.length > 1 ? "Zones" : "Zone"} ${enumeration(zones)} : ${o.charAt(0).toLowerCase()}${o.slice(1)}`);
+  }
   return [...propres, ...communes];
 }
 

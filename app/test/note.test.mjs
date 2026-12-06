@@ -140,7 +140,7 @@ const FICHE_NOTE = {
     B: { libelle: "zones B1 à B6", dispositions: { "Nouveaux projets interdits": "Les sous-sols (art. 2)" } },
   },
   zones: {
-    R1: { famille: "R", sens: "aléa fort, inconstructible", dispositions: {}, obligations: ["Aucune construction nouvelle ne sera admise (art. 1)"] },
+    R1: { famille: "R", sens: "aléa fort, inconstructible", dispositions: { "Cote d'implantation": "Cote de référence + 0,50 m (art. 1)" }, obligations: ["Aucune construction nouvelle ne sera admise (art. 1)"] },
     B6: {
       famille: "B", sens: "aléa modéré, constructible sous conditions", dispositions: { "Cote d'implantation": "Cote de référence + 0,30 m (art. 4)" },
       obligations: ["Le premier plancher sera calé au-dessus de la cote d'implantation (art. 4)"],
@@ -207,6 +207,16 @@ test("plan_note_obligations_par_zone", () => {
   const seul = planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI")]));
   const n2seul = section(seul, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
   assert.ok(n2seul.some((t) => /^Le premier plancher sera calé/.test(t)), "une seule zone : pas de préfixe");
+});
+
+test("plan_note_obligations_partagees", () => {
+  const fiche = structuredClone(FICHE_NOTE);
+  fiche.zones.R1.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  fiche.zones.B6.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  const blocs = planNote({ ...entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-rouge", "R1", "ESSAI"), zonePpri("ppri-blanche", "NR", "ESSAI")]), reglement: (id) => (id === "ESSAI" ? fiche : null) });
+  const n2 = section(blocs, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.equal(n2.filter((t) => /réseaux seront mis hors d'eau/.test(t)).length, 1, n2.join("\n"));
+  assert.ok(n2.some((t) => /^Zones B6 et R1 : les réseaux seront mis hors d'eau/.test(t)), n2.join("\n"));
 });
 
 // Les adresses écrites dans la note sont lisibles : « plu-métropolitain », pas « plu-m%C3%A9tropolitain ».

@@ -12,7 +12,7 @@ const FICHE = {
     B: { libelle: "zones B1 à B6", dispositions: { "Nouveaux projets interdits": "Les sous-sols (art. 2)", "Cote d'implantation": "Définie par zone (art. 2.1)" } },
   },
   zones: {
-    R1: { famille: "R", sens: "aléa fort", dispositions: {}, obligations: [] },
+    R1: { famille: "R", sens: "aléa fort", dispositions: { "Cote d'implantation": "Cote de référence + 0,50 m (art. 8)" }, obligations: [] },
     B1: { famille: "B", sens: "aléa faible", dispositions: { "Emprise au sol": "Libre (art. 3)" }, obligations: [] },
     B2: { famille: "B", sens: "aléa faible", dispositions: { "Emprise au sol": "30 % (art. 4)" }, obligations: [] },
     B3: { famille: "B", sens: "aléa modéré", dispositions: { "Espaces verts": "Sans obstacle à l'écoulement (art. 5)" }, obligations: [] },
@@ -144,4 +144,84 @@ test("fiches_fideles", () => {
     }
   }
   assert.match(ficheReglement("NI_IN_1986").zones.B.dispositions["Emprise au sol"], /absence d'autre implantation|accessibilité/);
+});
+
+// Une colonne particulière entièrement vide est retirée (zones dont toutes les règles sont celles de leur groupe).
+test("tableaux_colonne_vide", () => {
+  const f = structuredClone(FICHE);
+  f.zones.B6.dispositions = {};
+  const [t] = tableauxDocument(f, ["B6"]);
+  assert.deepEqual(t.entetes, ["Sujet", "Dispositions générales (zones B1 à B6)"]);
+  assert.ok(t.lignes.every((l) => l.length === 2));
+  const [u] = tableauxDocument(f, ["B5", "B6"]);
+  assert.deepEqual(u.entetes, ["Sujet", "Dispositions générales (zones B1 à B6)", "Dispositions particulières (zone B5)"]);
+  assert.equal(u.titre, "Principales dispositions réglementaires des zones B5 et B6 du PPRi d'essai");
+});
+
+// Fiches réelles du lot 4b.
+const CODES_4B = {
+  NI_MT_2020: ["R", "R*", "RR*", "C", "Eb", "EbERa", "EbG", "EbGRa", "EbRa", "EbpEGRa", "EbpERa", "EbpG", "EbpGRa", "EbpRa", "G", "GRa", "Ra"],
+  NI_MT_2005: ["R*", "B1", "B2"],
+  NI_IF_2019: ["R", "B1", "B1a", "B2", "ZNCR"],
+  CM_IF_2003: ["R", "R0", "B1", "B1a", "B2", "NR"],
+};
+test("fiches_reelles_4b", () => {
+  for (const [id, codes] of Object.entries(CODES_4B)) {
+    const f = ficheReglement(id);
+    assert.ok(f, `fiche ${id}`);
+    assert.deepEqual(problemesFiche(f), [], id);
+    for (const c of codes) assert.ok(f.zones[c], `${id} ${c}`);
+  }
+  const mt = ficheReglement("NI_MT_2020");
+  if (mt) {
+    assert.equal(mt.zones.EbG.famille, mt.zones.EbGRa.famille, "GEb du règlement = EbG du service");
+    assert.equal(mt.zones.EbpG.famille, mt.zones.EbpGRa.famille);
+    assert.equal(mt.zones.EbpEGRa.famille, mt.zones.EbERa.famille, "art. 8");
+    assert.equal(mt.zones.C.famille, null);
+    assert.deepEqual(tableauxDocument(mt, ["C"]), []);
+  }
+  for (const [id, code] of [["NI_IF_2019", "ZNCR"], ["CM_IF_2003", "NR"]]) {
+    const f = ficheReglement(id);
+    if (f) assert.equal(f.zones[code].famille, null, `${id} ${code}`);
+  }
+});
+
+test("dispositions_majuscule", () => {
+  for (const id of [...Object.keys(CODES_4A), ...Object.keys(CODES_4B)]) {
+    const f = ficheReglement(id);
+    const blocs = [...Object.values(f.familles), ...Object.values(f.zones)];
+    for (const b of blocs) for (const [s, t] of Object.entries(b.dispositions)) {
+      assert.ok(!t || /^[A-ZÀ-Ý]/.test(t), `${id} ${s} : ${t.slice(0, 30)}`);
+    }
+  }
+});
+
+test("fiches_fideles_4b", () => {
+  const mt = ficheReglement("NI_MT_2020");
+  for (const c of ["R*", "RR*", "EbERa", "G", "EbG"]) {
+    const z = mt.zones[c];
+    const t = [mt.familles[z.famille]?.dispositions["Rejets d'eaux"], z.dispositions["Rejets d'eaux"]].filter(Boolean).join(" ");
+    assert.ok(t, `${c} : rejets`);
+    assert.doesNotMatch(t, /pas d'infiltration/, c);
+    assert.match(t, /bonne infiltration/, c);
+  }
+  const cz = ficheReglement("NI_MT_2005").zones;
+  assert.match(cz["R*"].dispositions["Étude géotechnique"], /^Toute extension, tout changement de destination de plus de 100 m²/);
+  assert.ok(cz["R*"].obligations.some((o) => /^Toute extension, et tout changement de destination de plus de 100 m²/.test(o)));
+  assert.match(cz.B2.dispositions["Étude géotechnique"], /^Tout projet de construction ou d'extension, et tout changement de destination de plus de 100 m²/);
+  const cm = ficheReglement("CM_IF_2003");
+  for (const f of ["B1", "B2"]) assert.match(cm.familles[f].dispositions["Accès et voirie"], /impasse de moins de 60 m et terminée par une aire ou un té/, f);
+  for (const c of ["B1a", "B1", "B2"]) assert.ok(cm.zones[c].obligations.some((o) => /impasse d'opération groupée aura moins de 60 m et/.test(o)), c);
+});
+
+test("tableaux_zones_sans_dispositions_propres", () => {
+  const mt = ficheReglement("NI_MT_2020");
+  const t = tableauxDocument(mt, ["G", "Ra", "GRa"]);
+  assert.equal(t.length, 1);
+  assert.match(t[0].titre, /des zones G, Ra et GRa du /);
+  const f = structuredClone(FICHE);
+  f.zones.R2 = { famille: "R", sens: "s", dispositions: {}, obligations: [] };
+  const u = tableauxDocument(f, ["R1", "R2"]);
+  assert.equal(u.length, 1);
+  assert.match(u[0].titre, /des zones R1 et R2 du /);
 });

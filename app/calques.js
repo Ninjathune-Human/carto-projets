@@ -198,7 +198,7 @@ export const CALQUES = [
     { couverture: NICE_SEULEMENT }),
   carteLue("ppri", "PPR inondation", RISQUES, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
     { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
+  carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4, 5], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
   carteLue("pprif", "PPR incendies de forêt", RISQUES, PPR, [6], classerPprIncendie, "Aucune zone du PPR incendies de forêt",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
