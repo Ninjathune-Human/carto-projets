@@ -56,7 +56,9 @@ export function creerFiche(conteneur, { fermer }) {
     svg.append(trait);
     bouton.append(svg);
     bouton.addEventListener("click", () => fermer());
-    bloc.append(noeud("h2", "fiche-titre", "Au point touché"), bouton);
+    const titre = noeud("h2", "fiche-titre", "Au point touché");
+    titre.id = "fiche-titre"; // nomme la fenêtre de la fiche (aria-labelledby dans index.html)
+    bloc.append(titre, bouton);
     return bloc;
   }
 

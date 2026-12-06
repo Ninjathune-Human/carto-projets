@@ -74,6 +74,7 @@ test("fiche_lecture", () => {
   const t = texteTotal(c);
   assert.ok(t.includes("Au point touché"), t);
   assert.ok(t.includes("Lecture…"), t);
+  assert.equal(chercher(c, e => e.tagName === "H2").id, "fiche-titre");
 });
 
 test("fiche_complete", () => {

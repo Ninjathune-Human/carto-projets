@@ -67,7 +67,7 @@ function segment(groupe, valeur, texte, coche, choisir) {
 }
 
 // Vues du panneau : Projets (import et liste des projets) ou Cartes (liste des cartes thématiques).
-// Messages, choix du dessin maître, fiche et bandeau restent visibles dans les deux. Projets au
+// Messages, choix du dessin maître et bandeau restent visibles dans les deux. Projets au
 // démarrage, non mémorisée.
 const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
 nombreCartes.id = "vue-nombre";
@@ -187,8 +187,14 @@ function fermerFiche() {
   dernierResultat = null;
   fichePoint.vider();
   carte?.poserRepere(null);
-  if (focusDansFiche) $("vues").querySelector("input:checked")?.focus({ preventScroll: true });
+  // La fiche est hors du panneau : panneau replié, le focus revient au bouton qui le déplie.
+  if (focusDansFiche) (corps.hidden ? replier : $("vues").querySelector("input:checked"))?.focus({ preventScroll: true });
 }
+
+// Échap ferme la fiche ouverte, où que soit le focus (fenêtre non modale).
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("fiche").hidden) fermerFiche();
+});
 
 function lireDernierPoint() {
   abandonnerLecture();
