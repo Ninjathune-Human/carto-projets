@@ -176,8 +176,14 @@ body {
   flex: 0 4 auto; min-block-size: 0;   /* cède avant la fiche, comme la liste des projets */
   overflow-y: auto; overscroll-behavior: contain;
 }
-.cartes-groupe + .cartes-groupe { margin-block-start: 0.5rem; }
-.cartes-groupe-titre { margin: 0 0 0.125rem; padding: 0 var(--pad-texte); font-size: 0.8125rem; font-weight: 400; color: var(--gris); }
+.cartes-groupe + .cartes-groupe { margin-block-start: 0.25rem; }
+/* Titre de section : bouton de repli, comme le titre du panneau (nom, nombre de cartes allumées, chevron). */
+.cartes-groupe-titre { margin: 0; font: inherit; }
+.cartes-groupe-titre > .btn { inline-size: 100%; justify-content: space-between; }
+.cartes-groupe-nombre { margin-inline-start: 0.375rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
+.cartes-groupe-nombre::before { content: "\00b7\00a0"; }
+.cartes-groupe-nombre:empty { display: none; }
+.cartes-groupe-corps { padding-block-end: 0.25rem; }
 /* Toute la ligne est l'interrupteur (role="switch") : nom à gauche, piste et pastille à droite. */
 .carte-ligne {
   position: relative;

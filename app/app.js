@@ -7,7 +7,7 @@
 
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
-import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques } from "./calques.js";
+import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques, sectionsMemorisees, memoriserSections } from "./calques.js";
 import { lirePoint } from "./lecture.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
@@ -110,6 +110,7 @@ function majNombreCartes() {
   nombreCartesVoix.textContent = n ? `, ${n} ${n > 1 ? "allumées" : "allumée"}` : "";
   if (n) choixCartes.setAttribute("aria-label", `Cartes${nombreCartesVoix.textContent}`);
   else choixCartes.removeAttribute("aria-label");
+  majNombresSections();
 }
 
 // Mémoire : un seul identifiant change à la fois, les autres restent comme ils sont (un calque en échec
@@ -120,10 +121,19 @@ function memoriser(id, allume) {
   memoriserCalques(stockageLocal(), CALQUES.map(c => c.id).filter(x => ids.includes(x)));
 }
 
-const boutonsCalques = creerListeCartes($("cartes"), {
+// Sections de la liste : celles ouvertes sont mémorisées, toutes repliées au premier lancement.
+function memoriserSection(nom, ouverte) {
+  const noms = sectionsMemorisees(stockageLocal()).filter(x => x !== nom);
+  if (ouverte) noms.push(nom);
+  memoriserSections(stockageLocal(), noms);
+}
+
+const { boutons: boutonsCalques, majNombres: majNombresSections } = creerListeCartes($("cartes"), {
   groupes: groupesCalques(),
   allumees: calquesMemorises(stockageLocal()),
+  ouvertes: sectionsMemorisees(stockageLocal()),
   basculer: basculerCalque,
+  basculerSection: memoriserSection,
 });
 majNombreCartes();
 

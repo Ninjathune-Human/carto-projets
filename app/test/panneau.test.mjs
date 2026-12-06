@@ -25,13 +25,14 @@ function element(nom, doc) {
     replaceChildren(...e) { this.enfants = e; },
     setAttribute(n, v) { this.attributs[n] = String(v); },
     getAttribute(n) { return this.attributs[n] ?? null; },
+    removeAttribute(n) { delete this.attributs[n]; },
     addEventListener(type, f) { (this.ecouteurs[type] ??= []).push(f); },
     click() { for (const f of this.ecouteurs.click ?? []) f({ type: "click", currentTarget: this }); },
   };
 }
 
 function documentFactice() {
-  const doc = { createElement: nom => element(nom, doc) };
+  const doc = { createElement: nom => element(nom, doc), createElementNS: (_ns, nom) => element(nom, doc) };
   return doc;
 }
 
@@ -147,9 +148,9 @@ test("messages_une_ligne_par_cle", () => {
 test("liste_cartes", () => {
   const c = conteneurFactice();
   const appels = [];
-  const boutons = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], basculer: (id, allume) => appels.push([id, allume]) });
+  const { boutons } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], ouvertes: [], basculer: (id, allume) => appels.push([id, allume]), basculerSection() {} });
   const titres = [];
-  (function parcourir(e) { if (e.tagName === "H2") titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
+  (function parcourir(e) { if (e.classes?.has("cartes-groupe-nom")) titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
   assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes", "Risques et bruit"]);
   assert.equal(Object.keys(boutons).length, 20);
   const b = boutons.monuments;
@@ -166,7 +167,7 @@ test("liste_cartes", () => {
 });
 
 test("liste_cartes_couverture", () => {
-  const boutons = creerListeCartes(conteneurFactice(), { groupes: groupesCalques(), allumees: [], basculer() {} });
+  const { boutons } = creerListeCartes(conteneurFactice(), { groupes: groupesCalques(), allumees: [], ouvertes: [], basculer() {}, basculerSection() {} });
   const gaz = boutons.gaz;
   const texte = gaz.enfants[0];
   assert.ok(texte.classes.has("carte-texte"));
@@ -177,6 +178,51 @@ test("liste_cartes_couverture", () => {
   assert.ok(gaz.enfants.at(-1).classes.has("interrupteur"));
   assert.equal(chercher(boutons.monuments, (e) => e.classes?.has("carte-couverture")), null);
   assert.ok(boutons.monuments.enfants.at(-1).classes.has("interrupteur"));
+});
+
+test("liste_cartes_sections", () => {
+  const c = conteneurFactice();
+  const sections = [];
+  creerListeCartes(c, { groupes: groupesCalques(), allumees: [], ouvertes: ["Servitudes"], basculer() {}, basculerSection: (nom, ouverte) => sections.push([nom, ouverte]) });
+  const titre = s => s.enfants[0].enfants[0];
+  const corps = s => s.enfants[1];
+  const [urbanisme, , servitudes] = c.enfants;
+  const b = titre(urbanisme);
+  assert.equal(urbanisme.enfants[0].tagName, "H2");
+  assert.equal(b.tagName, "BUTTON");
+  assert.equal(b.type, "button");
+  assert.equal(b.attributs["aria-expanded"], "false");
+  assert.equal(b.attributs["aria-controls"], corps(urbanisme).id);
+  assert.equal(corps(urbanisme).hidden, true);
+  assert.ok(chercher(b, e => e.attributs?.class === "chevron"), "chevron (classe posée par setAttribute, className étant en lecture seule sur un SVG)");
+  assert.equal(titre(servitudes).attributs["aria-expanded"], "true");
+  assert.equal(corps(servitudes).hidden, false);
+  b.click();
+  assert.equal(b.attributs["aria-expanded"], "true");
+  assert.equal(corps(urbanisme).hidden, false);
+  b.click();
+  assert.equal(corps(urbanisme).hidden, true);
+  assert.deepEqual(sections, [["Urbanisme", true], ["Urbanisme", false]]);
+  assert.equal(new Set(c.enfants.map(s => corps(s).id)).size, 4);
+});
+
+test("liste_cartes_nombres", () => {
+  const c = conteneurFactice();
+  const { boutons, majNombres } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["ppri", "argiles"], ouvertes: [], basculer() {}, basculerSection() {} });
+  const section = nom => c.enfants.find(s => chercher(s, e => e.classes?.has("cartes-groupe-nom")).textContent === nom);
+  const nombre = nom => chercher(section(nom), e => e.classes?.has("cartes-groupe-nombre"));
+  const bouton = nom => section(nom).enfants[0].enfants[0];
+  assert.equal(nombre("Risques et bruit").textContent, "2");
+  assert.equal(nombre("Risques et bruit").attributs["aria-hidden"], "true");
+  assert.equal(bouton("Risques et bruit").attributs["aria-label"], "Risques et bruit, 2 allumées");
+  assert.equal(nombre("Urbanisme").textContent, "");
+  assert.equal(bouton("Urbanisme").getAttribute("aria-label"), null);
+  boutons.plum.setAttribute("aria-checked", "true");
+  boutons.ppri.setAttribute("aria-checked", "false");
+  majNombres();
+  assert.equal(nombre("Urbanisme").textContent, "1");
+  assert.equal(bouton("Urbanisme").attributs["aria-label"], "Urbanisme, 1 allumée");
+  assert.equal(nombre("Risques et bruit").textContent, "1");
 });
 
 // --- appliquerRestauration (R8 : une seule entrée par clé après Annuler) ---
