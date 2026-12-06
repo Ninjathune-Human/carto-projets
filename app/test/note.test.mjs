@@ -140,7 +140,7 @@ const FICHE_NOTE = {
     B: { libelle: "zones B1 à B6", dispositions: { "Nouveaux projets interdits": "Les sous-sols (art. 2)" } },
   },
   zones: {
-    R1: { famille: "R", sens: "aléa fort, inconstructible", dispositions: {}, obligations: ["Aucune construction nouvelle ne sera admise (art. 1)"] },
+    R1: { famille: "R", sens: "aléa fort, inconstructible", dispositions: { "Cote d'implantation": "Cote de référence + 0,50 m (art. 1)" }, obligations: ["Aucune construction nouvelle ne sera admise (art. 1)"] },
     B6: {
       famille: "B", sens: "aléa modéré, constructible sous conditions", dispositions: { "Cote d'implantation": "Cote de référence + 0,30 m (art. 4)" },
       obligations: ["Le premier plancher sera calé au-dessus de la cote d'implantation (art. 4)"],

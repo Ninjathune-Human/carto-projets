@@ -8,11 +8,12 @@
 //   zones: { code: { famille (f ou null), sens, dispositions: { sujet: texte }, obligations: [texte] } } }
 
 import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
+import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 
 /** Référence finale d'un texte : parenthèse contenant un chiffre, par exemple « (art. 2.3) ». */
 export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
-const FICHES = new Map(REGLEMENTS_INONDATION.map((f) => [f.id, f]));
+const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS].map((f) => [f.id, f]));
 
 /** Fiche du document d'identifiant `id` (ID_GASPAR), ou null. */
 export function ficheReglement(id) {
@@ -54,7 +55,8 @@ export function problemesFiche(fiche) {
 /**
  * Tableaux des principales dispositions pour les zones `codes` touchées : un groupe par famille (ordre
  * d'apparition), au plus deux colonnes particulières par tableau ; colonne des dispositions générales si la
- * famille en a ; lignes entièrement vides retirées. Rend [{ titre, entetes, lignes }].
+ * famille en a, colonne d'une zone si elle a des dispositions propres ; lignes entièrement vides retirées.
+ * Rend [{ titre, entetes, lignes }].
  */
 export function tableauxDocument(fiche, codes) {
   const familles = new Map();
@@ -70,10 +72,12 @@ export function tableauxDocument(fiche, codes) {
     const generales = Object.values(famille.dispositions).some(Boolean);
     for (let i = 0; i < zones.length; i += 2) {
       const groupe = zones.slice(i, i + 2);
+      // Colonnes particulières : seulement les zones qui ont des dispositions propres.
+      const propres = groupe.filter((c) => Object.values(fiche.zones[c].dispositions).some(Boolean));
       const entetes = ["Sujet", ...(generales ? [`Dispositions générales (${famille.libelle})`] : []),
-        ...groupe.map((c) => `Dispositions particulières (zone ${c})`)];
+        ...propres.map((c) => `Dispositions particulières (zone ${c})`)];
       const lignes = fiche.sujets
-        .map((s) => [s, ...(generales ? [famille.dispositions[s] ?? ""] : []), ...groupe.map((c) => fiche.zones[c].dispositions[s] ?? "")])
+        .map((s) => [s, ...(generales ? [famille.dispositions[s] ?? ""] : []), ...propres.map((c) => fiche.zones[c].dispositions[s] ?? "")])
         .filter((l) => l.slice(1).some(Boolean));
       if (!lignes.length) continue;
       const nomZones = groupe.length > 1 ? `des zones ${groupe[0]} et ${groupe[1]}` : `de la zone ${groupe[0]}`;
