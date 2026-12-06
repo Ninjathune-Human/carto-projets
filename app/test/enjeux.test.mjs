@@ -77,6 +77,12 @@ test("aerien_a_verifier", () => {
   assert.match(aerien.remarque, /aucune servitude dans la donnée de la Métropole.*DGAC/);
   assert.match(aerien.disposition, /^La hauteur des constructions et des grues sera vérifiée auprès de la DGAC/);
   assert.equal(serv.etat, "a-verifier");
+  // Une carte injoignable de l'enjeu l'emporte sur « à vérifier » : l'état de l'enjeu invite à relire.
+  resultat.radio = { erreur: true };
+  const injoignable = syntheseEnjeux(resultat).find((e) => e.id === "servitudes");
+  assert.equal(injoignable.etat, "injoignable");
+  assert.equal(injoignable.cartes.find((c) => c.id === "aerien").etat, "a-verifier");
+  resultat.radio = { elements: [] };
   resultat.aerien = { elements: [{ type: "t5", numero: "", nom: "", detail: "" }] };
   assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "servitudes").cartes.find((c) => c.id === "aerien").etat, "releve");
   resultat.aerien = { erreur: true };

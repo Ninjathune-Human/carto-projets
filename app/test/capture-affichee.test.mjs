@@ -4,11 +4,10 @@ import { capturerAffichee } from "../capture-affichee.js";
 
 // Page factice : `masquee` dit si elle est masquée, `masquages` compte les passages en arrière-plan.
 function page({ masquee = false } = {}) {
-  const p = { masquee, masquages: 0, attentes: [] };
+  const p = { masquee, masquages: 0, attentes: 0 };
   p.estMasquee = () => p.masquee;
   p.compteMasquages = () => p.masquages;
-  p.quandAffichee = async () => { p.masquee = false; };
-  p.attente = (oui) => p.attentes.push(oui);
+  p.quandAffichee = async () => { p.attentes++; p.masquee = false; };
   return p;
 }
 
@@ -18,14 +17,14 @@ test("capture_page_affichee", async () => {
   const image = await capturerAffichee({ ...p, capturer: async () => { appels++; return "img"; } });
   assert.equal(image, "img");
   assert.equal(appels, 1);
-  assert.deepEqual(p.attentes, []);
+  assert.equal(p.attentes, 0);
 });
 
 test("capture_attend_l_affichage", async () => {
   const p = page({ masquee: true });
   const image = await capturerAffichee({ ...p, capturer: async () => (p.masquee ? null : "img") });
   assert.equal(image, "img");
-  assert.deepEqual(p.attentes, [true, false], "attente annoncée puis levée");
+  assert.equal(p.attentes, 1, "capture faite page affichée");
 });
 
 test("capture_recommencee_apres_masquage", async () => {
@@ -35,7 +34,7 @@ test("capture_recommencee_apres_masquage", async () => {
   const capturer = async () => { appels++; if (appels === 1) { p.masquee = true; p.masquages++; return null; } return "img"; };
   assert.equal(await capturerAffichee({ ...p, capturer }), "img");
   assert.equal(appels, 2);
-  assert.deepEqual(p.attentes, [true, false]);
+  assert.equal(p.attentes, 1);
 });
 
 test("capture_echec_sans_masquage", async () => {
@@ -45,10 +44,12 @@ test("capture_echec_sans_masquage", async () => {
   assert.equal(appels, 1, "un échec page affichée n'est pas recommencé");
 });
 
-test("capture_une_seule_reprise", async () => {
+// Chaque reprise attend l'affichage : la page masquée de nouveau pendant la reprise, la vue est reprise encore.
+test("capture_reprise_tant_que_masquee", async () => {
   const p = page();
   let appels = 0;
-  const capturer = async () => { appels++; p.masquee = true; p.masquages++; return null; };
-  assert.equal(await capturerAffichee({ ...p, capturer }), null);
-  assert.equal(appels, 2);
+  const capturer = async () => { appels++; if (appels < 3) { p.masquee = true; p.masquages++; return null; } return "img"; };
+  assert.equal(await capturerAffichee({ ...p, capturer }), "img");
+  assert.equal(appels, 3);
+  assert.equal(p.attentes, 2);
 });

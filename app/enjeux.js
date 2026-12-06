@@ -34,8 +34,8 @@ function etatCarte(r, couverture, horsNice) {
 
 // Près de l'aéroport (site sous le plan d'exposition au bruit), une carte Aérien vide est à vérifier : la
 // donnée de la Métropole ne porte pas les surfaces de dégagement qui y plafonnent la hauteur.
-const REMARQUE_AERIEN = "aucune servitude dans la donnée de la Métropole, hauteur maximale des constructions et des grues à vérifier auprès de la DGAC (site sous le plan d'exposition au bruit de l'aéroport)";
-const DISPOSITION_AERIEN = "La hauteur des constructions et des grues sera vérifiée auprès de la DGAC au regard des servitudes aéronautiques de l'aéroport Nice Côte d'Azur (plan de servitudes aéronautiques)";
+const REMARQUE_AERIEN = "aucune servitude dans la donnée de la Métropole, hauteur maximale des constructions et des grues à vérifier auprès de la DGAC (site dans le périmètre du plan d'exposition au bruit de l'aéroport)";
+const DISPOSITION_AERIEN = "La hauteur des constructions et des grues sera vérifiée auprès de la DGAC au regard du plan de servitudes aéronautiques de l'aéroport Nice Côte d'Azur";
 
 /**
  * Synthèse par enjeu d'un résultat de lireEmprise : [{ id, intitule, etat, cartes: [{ id, nom, etat,
@@ -43,14 +43,15 @@ const DISPOSITION_AERIEN = "La hauteur des constructions et des grues sera véri
  * carte l'est, sinon hors-couverture si une carte l'est, sinon rien. Les communes viennent des parcelles
  * du cadastre ; inconnues, les cartes limitées à Nice disent « rien », avec leur mention de couverture, que
  * seul un site entièrement à Nice n'a pas. Une carte « a-verifier » (Aérien vide sous le PEB) porte une
- * remarque et une disposition ; son enjeu est « a-verifier » s'il n'a rien de relevé.
+ * remarque et une disposition ; son enjeu est « a-verifier » s'il n'a rien de relevé ni d'injoignable (une
+ * carte injoignable garde l'invitation à relire).
  */
 export function syntheseEnjeux(resultat) {
   const parcelles = resultat.cadastre?.parcelles;
   const connues = Array.isArray(parcelles) && parcelles.length > 0;
   const horsNice = connues && !parcelles.some((p) => p.commune === INSEE_NICE);
   const toutNice = connues && parcelles.every((p) => p.commune === INSEE_NICE);
-  const premier = (lues) => ["releve", "a-verifier", "injoignable", "hors-couverture"].find((e) => lues.some((c) => c.etat === e)) ?? "rien";
+  const premier = (lues) => ["releve", "injoignable", "a-verifier", "hors-couverture"].find((e) => lues.some((c) => c.etat === e)) ?? "rien";
   const sousPeb = etatCarte(resultat.peb, null, horsNice) === "releve";
   return ENJEUX.map(({ id, intitule, cartes }) => {
     const lues = cartes.map((c) => {

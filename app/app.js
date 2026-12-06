@@ -592,8 +592,7 @@ async function produireNote(id) {
     capture = await carte.creerCapture();
     const images = {};
     for (const [i, v] of vues.entries()) {
-      const etapeVue = `Vues ${i + 1}/${vues.length}…`;
-      etape(etapeVue);
+      etape(`Vues ${i + 1}/${vues.length}…`);
       const cadre = v.proches ? cadreElargi : cadreEmprise;
       const echelleVueCourante = v.situation ? echelleSituation(echelle) : v.proches ? echelleVue(cadreElargi) : echelle;
       try {
@@ -601,7 +600,6 @@ async function produireNote(id) {
         images[v.cle] = await capturerAffichee({
           capturer: () => capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal }),
           estMasquee: () => document.hidden, compteMasquages: () => masquages, quandAffichee, signal: controle.signal,
-          attente: oui => etape(oui ? `Vues ${i + 1}/${vues.length} : en attente, revenez sur cet onglet` : etapeVue),
         });
       } catch (err) {
         if (err?.name === "AbortError") throw err;
