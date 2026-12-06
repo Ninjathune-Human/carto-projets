@@ -34,7 +34,7 @@ function etatCarte(r, couverture, horsNice) {
 
 // Près de l'aéroport (site sous le plan d'exposition au bruit), une carte Aérien vide est à vérifier : la
 // donnée de la Métropole ne porte pas les surfaces de dégagement qui y plafonnent la hauteur.
-const REMARQUE_AERIEN = "aucune servitude dans la donnée de la Métropole, mais le site est sous le plan d'exposition au bruit de l'aéroport : hauteur maximale des constructions et des grues à vérifier auprès de la DGAC";
+const REMARQUE_AERIEN = "aucune servitude dans la donnée de la Métropole, hauteur maximale des constructions et des grues à vérifier auprès de la DGAC (site sous le plan d'exposition au bruit de l'aéroport)";
 const DISPOSITION_AERIEN = "La hauteur des constructions et des grues sera vérifiée auprès de la DGAC au regard des servitudes aéronautiques de l'aéroport Nice Côte d'Azur (plan de servitudes aéronautiques)";
 
 /**
