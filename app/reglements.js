@@ -9,11 +9,12 @@
 
 import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
 import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
+import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
 
 /** Référence finale d'un texte : parenthèse contenant un chiffre, par exemple « (art. 2.3) ». */
 export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
-const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS].map((f) => [f.id, f]));
+const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE].map((f) => [f.id, f]));
 
 /** Fiche du document d'identifiant `id` (ID_GASPAR), ou null. */
 export function ficheReglement(id) {

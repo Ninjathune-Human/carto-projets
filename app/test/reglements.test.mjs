@@ -162,6 +162,8 @@ test("tableaux_colonne_vide", () => {
 const CODES_4B = {
   NI_MT_2020: ["R", "R*", "RR*", "C", "Eb", "EbERa", "EbG", "EbGRa", "EbRa", "EbpEGRa", "EbpERa", "EbpG", "EbpGRa", "EbpRa", "G", "GRa", "Ra"],
   NI_MT_2005: ["R*", "B1", "B2"],
+  NI_IF_2019: ["R", "B1", "B1a", "B2", "ZNCR"],
+  CM_IF_2003: ["R", "R0", "B1", "B1a", "B2", "NR"],
 };
 test("fiches_reelles_4b", () => {
   for (const [id, codes] of Object.entries(CODES_4B)) {
@@ -177,5 +179,9 @@ test("fiches_reelles_4b", () => {
     assert.equal(mt.zones.EbpEGRa.famille, mt.zones.EbERa.famille, "art. 8");
     assert.equal(mt.zones.C.famille, null);
     assert.deepEqual(tableauxDocument(mt, ["C"]), []);
+  }
+  for (const [id, code] of [["NI_IF_2019", "ZNCR"], ["CM_IF_2003", "NR"]]) {
+    const f = ficheReglement(id);
+    if (f) assert.equal(f.zones[code].famille, null, `${id} ${code}`);
   }
 });
