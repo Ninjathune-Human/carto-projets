@@ -67,6 +67,10 @@ export const CONTRAINTES_SERVITUDES = {
   "pprt-rouge": { libelle: "Zone rouge du PPR technologique", contrainte: TEXTE_PPR },
   "pprt-bleue": { libelle: "Zone bleue du PPR technologique", contrainte: TEXTE_PPR },
   "pprt": { libelle: "Zone du PPR technologique", contrainte: TEXTE_PPR },
+  "pprsismique": {
+    libelle: "Zone du PPR sismique",
+    contrainte: "Règles de construction parasismique du plan selon la zone (B0 à B4) ; zonage détaillé dans le document du PPR.",
+  },
 };
 
 const ORDRE = Object.keys(CONTRAINTES_SERVITUDES);
@@ -154,6 +158,15 @@ export function classerPprInondation(resultats) {
 
 // Identifiant du document d'une zone de PPR (« Id Gaspar »), vide s'il manque.
 const pprDe = (a) => texte(a["Id Gaspar"]);
+
+/**
+ * PPR sismique de Nice (couche 10) : zones B0 à B4, nommées par leur code ; le zonage national (06_SISM_2010),
+ * servi sur la même couche et que la carte Sismicité donne déjà, est écarté.
+ */
+export function classerPprSismique(resultats) {
+  return classer(resultats, [10], (r, a) => (pprDe(a) === "NI_SISM_2019"
+    ? { ...el("pprsismique", texte(a["Code de la Zone"])), ppr: pprDe(a) } : null));
+}
 
 /** PPR mouvements de terrain de la Métropole (couche 4) et cavités de Cimiez (couche 5), avec le document de chaque zone. */
 export function classerPprMouvements(resultats) {

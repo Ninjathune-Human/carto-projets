@@ -8,7 +8,7 @@ import {
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
-import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique } from "../servitudes.js";
+import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 
 // Stockage minimal façon localStorage.
@@ -22,7 +22,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb",
+    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "pprsismique", "peb",
     "natura2000", "znieff", "continuite"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
@@ -51,7 +51,9 @@ test("calques_descriptions", () => {
     ["Aucune zone du PPR incendies de forêt", "Aucune zone du PPR technologique", "Hors des zones exposées à la submersion marine"]);
   assert.deepEqual([par.pprif.classer, par.pprt.classer, par.submersion.classer], [classerPprIncendie, classerPprTechnologique, classerSubmersion]);
   assert.equal(par.submersion.mention, "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes");
-  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 5);
+  assert.deepEqual(par.pprsismique.services, [{ url: PPR, couches: [10], seules: true }]);
+  assert.deepEqual([par.pprsismique.nom, par.pprsismique.vide, par.pprsismique.classer], ["PPR sismique", "Aucune zone du PPR sismique", classerPprSismique]);
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 6);
   // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
     assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
@@ -64,9 +66,9 @@ test("calques_descriptions", () => {
   for (const c of CALQUES) assert.ok(!("tolerance" in c), c.id);
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
-  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
+  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt", "pprsismique"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
   const GPU = ["monuments", "sites", "electricite"];
-  const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion"];
+  const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion", "pprsismique"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
   const PATRINAT = ["natura2000", "znieff"];
   for (const c of CALQUES) {
@@ -81,14 +83,14 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
 test("couverture", () => {
   assert.equal(NICE_SEULEMENT, "Nice seulement");
-  const nice = ["radio", "gaz", "aerien", "captages"];
+  const nice = ["radio", "gaz", "aerien", "captages", "pprsismique"];
   for (const c of CALQUES) {
     if (nice.includes(c.id)) assert.equal(c.couverture, "Nice seulement", c.id);
     else assert.ok(!("couverture" in c), c.id);
@@ -143,7 +145,7 @@ test("groupes_calques", () => {
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
     ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
-    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb"]],
+    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "pprsismique", "peb"]],
     ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
   ]);
 });

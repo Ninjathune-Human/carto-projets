@@ -187,7 +187,7 @@ test("fiches_reelles_4b", () => {
 });
 
 test("dispositions_majuscule", () => {
-  for (const id of [...Object.keys(CODES_4A), ...Object.keys(CODES_4B)]) {
+  for (const id of [...Object.keys(CODES_4A), ...Object.keys(CODES_4B), "NI_SISM_2019"]) {
     const f = ficheReglement(id);
     const blocs = [...Object.values(f.familles), ...Object.values(f.zones)];
     for (const b of blocs) for (const [s, t] of Object.entries(b.dispositions)) {
@@ -224,4 +224,44 @@ test("tableaux_zones_sans_dispositions_propres", () => {
   const u = tableauxDocument(f, ["R1", "R2"]);
   assert.equal(u.length, 1);
   assert.match(u[0].titre, /des zones R1 et R2 du /);
+});
+
+test("fiche_sismique_nice", () => {
+  const f = ficheReglement("NI_SISM_2019");
+  assert.ok(f, "fiche NI_SISM_2019");
+  assert.deepEqual(problemesFiche(f), []);
+  assert.deepEqual(Object.keys(f.zones), ["B0", "B1", "B2", "B3", "B4"]);
+  assert.match(f.approbation, /28 janvier 2019/);
+  const S = { B0: "1", B1: "1,71", B2: "2,25", B3: "2,06", B4: "1,4" };
+  const T = { B0: "0,03 s, TC = 0,20 s, TD = 2,5 s", B1: "0,05 s, TC = 0,23 s, TD = 1,79 s", B2: "0,08 s, TC = 0,33 s, TD = 0,8 s",
+    B3: "0,08 s, TC = 0,39 s, TD = 1,44 s", B4: "0,03 s, TC = 0,20 s, TD = 2,5 s" };
+  for (const [c, z] of Object.entries(f.zones)) {
+    assert.equal(z.famille, "B", c);
+    const spectre = z.dispositions["Spectre de calcul"];
+    assert.ok(spectre.includes(`S = ${S[c]} ;`) && spectre.includes(`TB = ${T[c]}`), `${c} : ${spectre}`);
+    const mi = z.dispositions["Maisons individuelles"];
+    assert.match(mi, ["B2", "B3"].includes(c) ? /proscrites/ : /dispensent du calcul/, c);
+    const liq = z.dispositions["Liquéfaction"];
+    if (["B1", "B2", "B3"].includes(c)) assert.match(liq, /G2 AVP/, c);
+    else assert.equal(liq, undefined, c);
+  }
+  assert.match(f.familles.B.dispositions["Spectre de calcul"], /1,2 .*catégorie III.*1,4 .*catégorie IV/);
+});
+
+test("fiche_sismique_fidele", () => {
+  const f = ficheReglement("NI_SISM_2019");
+  const g = f.familles.B.dispositions;
+  for (const [c, z] of Object.entries(f.zones)) {
+    assert.ok(z.obligations.some((o) => /à cheval sur deux zones.*la plus contraignante/.test(o)), `${c} : zone la plus contraignante`);
+    assert.ok(z.obligations.some((o) => /^Le projet sera dimensionné.*sauf maison individuelle/.test(o)), `${c} : dispense PS-MI`);
+    assert.ok(z.obligations.some((o) => /^Hors contrôle technique, le certificat/.test(o)), `${c} : certificat`);
+    const mi = z.dispositions["Maisons individuelles"];
+    if (["B0", "B1", "B4"].includes(c)) assert.match(mi, /entrant dans leur domaine d'application/, c);
+    else assert.doesNotMatch(mi, /calcul avec le spectre/, c);
+    if (z.dispositions["Liquéfaction"]) assert.match(z.dispositions["Liquéfaction"], /^Projets nouveaux :/, c);
+    for (const o of z.obligations.filter((o) => /liquéfaction/.test(o))) assert.match(o, /projet nouveau/, c);
+  }
+  assert.match(g["Études et attestations"], /notamment pour les ERP/);
+  assert.match(g["Bâtiments existants"], /non soumise au contrôle technique/);
+  assert.match(g["Bâtiments existants"], /réfections notamment/);
 });

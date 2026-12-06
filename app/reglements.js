@@ -10,6 +10,7 @@
 import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
 import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
+import { REGLEMENTS_SISMIQUE } from "./reglements-sismique.js";
 
 /** « A », « A et B », « A, B et C ». */
 export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).join(", ")} et ${liste.at(-1)}` : liste[0] ?? "");
@@ -17,7 +18,7 @@ export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).
 /** Référence finale d'un texte : parenthèse contenant un chiffre, par exemple « (art. 2.3) ». */
 export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
-const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE].map((f) => [f.id, f]));
+const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE, ...REGLEMENTS_SISMIQUE].map((f) => [f.id, f]));
 
 /** Fiche du document d'identifiant `id` (ID_GASPAR), ou null. */
 export function ficheReglement(id) {

@@ -12,6 +12,7 @@ test("enjeux", () => {
   assert.equal(new Set(cartes).size, cartes.length, "une carte dans un seul enjeu");
   assert.deepEqual([...cartes].sort(), CALQUES.filter((c) => c.id !== "cadastre").map((c) => c.id).sort());
   assert.deepEqual(ENJEUX.find((e) => e.id === "sols").cartes, ["argiles", "cavites", "mvt", "pprmvt"]);
+  assert.deepEqual(ENJEUX.find((e) => e.id === "sismique").cartes, ["sismicite", "pprsismique"]);
 });
 
 test("synthese", () => {
