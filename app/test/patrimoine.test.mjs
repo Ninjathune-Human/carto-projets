@@ -52,6 +52,12 @@ test("ranger_elements_detail", () => {
   assert.deepEqual(r, [el("a", "1", "y", "d1"), el("a", "1", "y", "d2")]);
 });
 
+// Deux zones de même nom issues de deux documents (ppr) restent distinctes.
+test("ranger_elements_document", () => {
+  const z = (ppr) => ({ ...el("a", "", "B"), ppr });
+  assert.deepEqual(rangerElements([z("A"), z("B"), z("A")], ["a"]), [z("A"), z("B")]);
+});
+
 test("classer_spr_elements", () => {
   const SPR = spr({ AVAP: "Null", TYPE: "SPR", LIBELLE: "Null", NOM: "Null" });
   const SECTEUR = spr({ AVAP: "AVAP", TYPE: " ", LIBELLE: "S1", NOM: "PROMENADE ANGLAIS" });

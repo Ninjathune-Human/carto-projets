@@ -128,3 +128,83 @@ test("nom_fichier_note", () => {
   assert.equal(nomFichierNote({ nom: "Villa : Martin" }, new Date(2026, 11, 6)), "Note d'enjeux – Villa - Martin – 2026-12-06.docx");
   assert.equal(nomFichierNote({ nom: " " }, new Date(2026, 0, 5)), "Note d'enjeux – Étude – 2026-01-05.docx");
 });
+
+// Règlements (lot 4a) : fiche d'essai injectée ; B6 et R1 du document ESSAI ont une fiche, B de AUTRE et B5
+// sans document gardent le texte actuel.
+const FICHE_NOTE = {
+  id: "ESSAI", nom: "Plan de prévention des risques d'inondation d'essai", nomCourt: "PPRi d'essai",
+  approbation: "approuvé le 1er janvier 2020", lien: "https://exemple.fr/ppri.pdf",
+  sujets: ["Nouveaux projets interdits", "Cote d'implantation"],
+  familles: {
+    R: { libelle: "zones R0 à R3", dispositions: { "Nouveaux projets interdits": "Toute construction nouvelle (art. 1)" } },
+    B: { libelle: "zones B1 à B6", dispositions: { "Nouveaux projets interdits": "Les sous-sols (art. 2)" } },
+  },
+  zones: {
+    R1: { famille: "R", sens: "aléa fort, inconstructible", dispositions: {}, obligations: ["Aucune construction nouvelle ne sera admise (art. 1)"] },
+    B6: {
+      famille: "B", sens: "aléa modéré, constructible sous conditions", dispositions: { "Cote d'implantation": "Cote de référence + 0,30 m (art. 4)" },
+      obligations: ["Le premier plancher sera calé au-dessus de la cote d'implantation (art. 4)"],
+    },
+    NR: { famille: null, sens: "zone non réglementée", dispositions: {}, obligations: [] },
+  },
+};
+const reglement = (id) => (id === "ESSAI" ? FICHE_NOTE : null);
+const section = (blocs, debut, fin) => blocs.slice(blocs.findIndex((b) => b.texte === debut), blocs.findIndex((b) => b.texte === fin));
+const entreesPpri = (elements) => {
+  const resultat = resultatEssai();
+  resultat.ppri = { elements };
+  return {
+    etude: { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] },
+    reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
+    synthese: syntheseEnjeux(resultat), cadastre: resultat.cadastre, date: new Date(2026, 11, 6), reglement,
+  };
+};
+const zonePpri = (type, nom, ppr) => ({ type, numero: "", nom, detail: "", ...(ppr === undefined ? {} : { ppr }) });
+
+test("plan_note_reglements", () => {
+  const blocs = planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-rouge", "R1", "ESSAI"),
+    zonePpri("ppri-bleue", "B", "AUTRE"), zonePpri("ppri-bleue", "B5")]));
+  const inond = section(blocs, "3 – Risque inondation", "4 – Risque sismique");
+  const textes = inond.map(texte).join("\n");
+  assert.match(textes, /^Plan de prévention des risques d'inondation d'essai, approuvé le 1er janvier 2020\. Règlement : https:\/\/exemple\.fr\/ppri\.pdf\. Le règlement fait seul foi\.$/m);
+  assert.match(textes, /Zone B6 : aléa modéré, constructible sous conditions/);
+  const tableaux = inond.filter((b) => b.type === "tableau");
+  assert.deepEqual(tableaux.map((b) => b.entetes.length), [3, 3]);
+  assert.deepEqual(tableaux.map((b) => b.entetes.at(-1)), ["Dispositions particulières (zone B6)", "Dispositions particulières (zone R1)"]);
+  assert.match(tableaux[0].titre, /^Principales dispositions réglementaires de la zone B6 du PPRi d'essai$/);
+  assert.match(textes, /Zone bleue du PPR inondation, B5/, "B5 sans document : texte actuel");
+  assert.match(textes, /Zone bleue du PPR inondation, B\b/, "document sans fiche : texte actuel");
+  const n2 = inond.filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(n2.some((t) => /calé.*\(art\. 4\)( ;|\.)$/.test(t)), "obligations de la fiche en n.2");
+  assert.ok(n2.some((t) => /Règlement du plan selon la zone/.test(t)), "contrainte actuelle des zones sans fiche");
+  assert.equal(new Set(n2).size, n2.length);
+  // Ordre : en-tête du document, puis sens, puis tableaux.
+  const i = (pred) => inond.findIndex(pred);
+  assert.ok(i((b) => /^Plan de prévention/.test(b.texte ?? "")) < i((b) => b.type === "puces" && /Zone B6 :/.test(texte(b))));
+  assert.ok(i((b) => b.type === "puces" && /Zone B6 :/.test(texte(b))) < i((b) => b.type === "tableau"));
+});
+
+test("plan_note_reglement_sans_disposition", () => {
+  const inond = section(planNote(entreesPpri([zonePpri("ppri", "NR", "ESSAI")])), "3 – Risque inondation", "4 – Risque sismique");
+  assert.ok(!inond.some((b) => b.type === "tableau"));
+  assert.match(inond.map(texte).join("\n"), /Zone NR : zone non réglementée/);
+  assert.ok(inond.some((b) => b.type === "paragraphe" && b.texte === "Pas de disposition particulière relevée."));
+  assert.ok(!inond.some((b) => b.type === "puces" && !b.items.length), "pas de liste vide");
+});
+
+// Obligations propres à une zone : préfixées « Zone X : » quand plusieurs zones du document sont touchées ;
+// obligations communes à toutes les zones touchées : une fois, sans préfixe.
+test("plan_note_obligations_par_zone", () => {
+  const fiche = structuredClone(FICHE_NOTE);
+  fiche.zones.R1.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  fiche.zones.B6.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  const blocs = planNote({ ...entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-rouge", "R1", "ESSAI")]), reglement: (id) => (id === "ESSAI" ? fiche : null) });
+  const n2 = section(blocs, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(n2.some((t) => /^Zone B6 : le premier plancher sera calé/.test(t)), n2.join("\n"));
+  assert.ok(n2.some((t) => /^Zone R1 : aucune construction nouvelle/.test(t)), n2.join("\n"));
+  assert.equal(n2.filter((t) => /réseaux seront mis hors d'eau/.test(t)).length, 1);
+  assert.ok(n2.some((t) => /^Les réseaux seront mis hors d'eau/.test(t)));
+  const seul = planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI")]));
+  const n2seul = section(seul, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(n2seul.some((t) => /^Le premier plancher sera calé/.test(t)), "une seule zone : pas de préfixe");
+});

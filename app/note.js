@@ -6,6 +6,7 @@ import { CALQUES } from "./calques.js";
 import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
+import { ficheReglement, tableauxDocument } from "./reglements.js";
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -103,8 +104,44 @@ const ENJEUX_A_COMPLETER = [
   ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
-// Faits (n.1), dispositions (n.2) et document de référence ou réserve d'une carte relevée.
-function faitsEtDispositions(c) {
+// Phrase terminée par un seul point.
+const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
+
+// Documents (fiches de règlement) des éléments `elements` dont la fiche connaît la zone, dans l'ordre
+// d'apparition ; rend aussi les éléments restants, sans fiche.
+function documentsDesElements(elements, reglement) {
+  const documents = new Map();
+  const restants = [];
+  for (const e of elements) {
+    const fiche = e.ppr ? reglement(e.ppr) : null;
+    if (!fiche?.zones[e.nom]) { restants.push(e); continue; }
+    if (!documents.has(fiche.id)) documents.set(fiche.id, { fiche, codes: [] });
+    const d = documents.get(fiche.id);
+    if (!d.codes.includes(e.nom)) d.codes.push(e.nom);
+  }
+  const blocs = [...documents.values()].map(({ fiche, codes }) => ({
+    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${fiche.lien}`),
+      phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
+    sens: codes.map((c) => `Zone ${c} : ${fiche.zones[c].sens}`),
+    tableaux: tableauxDocument(fiche, codes),
+    obligations: obligationsDesZones(fiche, codes),
+  }));
+  return { documents: blocs, restants };
+}
+
+// Obligations des zones touchées d'un document : celles communes à toutes ces zones une fois, sans préfixe ;
+// les autres préfixées « Zone X : » quand plusieurs zones sont touchées.
+function obligationsDesZones(fiche, codes) {
+  const listes = codes.map((c) => fiche.zones[c].obligations);
+  const communes = listes.length > 1 ? listes[0].filter((o) => listes.every((l) => l.includes(o))) : [];
+  const propres = codes.flatMap((c, i) => listes[i].filter((o) => !communes.includes(o))
+    .map((o) => (codes.length > 1 ? `Zone ${c} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o)));
+  return [...propres, ...communes];
+}
+
+// Faits (n.1), dispositions (n.2), document de référence ou réserve d'une carte relevée, et documents des
+// zones qui ont une fiche de règlement (en-tête, sens, tableaux, obligations).
+function faitsEtDispositions(c, reglement) {
   const r = c.resultat;
   if (r.zones) {
     const faits = [
@@ -115,21 +152,24 @@ function faitsEtDispositions(c) {
       ...r.zones.map((z) => `Le projet devra respecter le règlement de la zone ${z.code} du PLUm`),
       ...r.prescriptions.map((p) => `Le projet devra prendre en compte la prescription « ${p} » du PLUm`),
     ];
-    return { faits, dispositions, reference: "Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
+    return { faits, dispositions, documents: [], reference: "Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
   }
-  const connus = r.elements.filter((e) => texteType(e.type));
+  const { documents, restants } = documentsDesElements(r.elements, reglement);
+  const connus = restants.filter((e) => texteType(e.type));
   const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${e.url}` : "")]);
-  const dispositions = connus.map((e) => texteType(e.type).contrainte);
-  return { faits, dispositions, reference: CALQUE[c.id].mention ? `Réserve : ${CALQUE[c.id].mention}` : "" };
+  const dispositions = [...documents.flatMap((d) => d.obligations), ...connus.map((e) => texteType(e.type).contrainte)];
+  return { faits, dispositions, documents, reference: CALQUE[c.id].mention ? `Réserve : ${CALQUE[c.id].mention}` : "" };
 }
 
 /**
  * Plan de la note : liste de blocs { type, ... } :
  * - garde { titre, nom, client, lieu, date, architecte: lignes non vides, logo } ;
- * - titre1 / titre2 / paragraphe { texte } ; puces { items } ; vue { cle } ; legende { texte } ; saut.
- * `synthese` : syntheseEnjeux ; `cadastre` : parcelles lues (si l'étude n'en a pas) ; `date` : Date.
+ * - titre1 / titre2 / paragraphe { texte } ; puces { items } ; vue { cle } ; legende { texte } ; saut ;
+ * - tableau { titre, entetes, lignes } (principales dispositions d'un règlement de PPR).
+ * `synthese` : syntheseEnjeux ; `cadastre` : parcelles lues (si l'étude n'en a pas) ; `date` : Date ;
+ * `reglement` : fiche d'un document par son identifiant (app/reglements.js), remplaçable pour les essais.
  */
-export function planNote({ etude, reglages, synthese, cadastre, date }) {
+export function planNote({ etude, reglages, synthese, cadastre, date, reglement = ficheReglement }) {
   const blocs = [];
   const dateTexte = FORMAT_DATE.format(date);
   const communes = texteCommunes(etude.communes);
@@ -189,10 +229,15 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
     blocs.push({ type: "titre2", texte: `${n}.1 Étude réglementaire` });
     const dispositions = [];
     for (const c of enjeu.cartes.filter((x) => x.etat === "releve")) {
-      const { faits, dispositions: d, reference } = faitsEtDispositions(c);
+      const { faits, dispositions: d, documents, reference } = faitsEtDispositions(c, reglement);
       blocs.push({ type: "paragraphe", texte: `${c.nom} :`, fort: true });
       blocs.push(...vue(c.id));
       if (faits.length) blocs.push({ type: "puces", items: faits });
+      for (const doc of documents) {
+        blocs.push({ type: "paragraphe", texte: doc.entete });
+        blocs.push({ type: "puces", items: doc.sens });
+        for (const t of doc.tableaux) blocs.push({ type: "tableau", ...t });
+      }
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
       for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
     }
@@ -200,7 +245,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
       `${x.nom} : ${x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
     if (autres.length) blocs.push({ type: "paragraphe", texte: `Autres cartes de l'enjeu. ${autres.join(" ; ")}.` });
     blocs.push({ type: "titre2", texte: `${n}.2 Dispositions à prendre en compte en phase projet et en phase travaux` });
-    blocs.push({ type: "puces", items: ponctuer(dispositions) });
+    blocs.push(dispositions.length ? { type: "puces", items: ponctuer(dispositions) } : { type: "paragraphe", texte: "Pas de disposition particulière relevée." });
   });
 
   // Enjeux à compléter

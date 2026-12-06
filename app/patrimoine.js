@@ -52,7 +52,7 @@ export function rangerElements(elements, ordre) {
   const uniques = [];
   for (const e of elements || []) {
     if (!e) continue;
-    const cle = `${e.type}\u0000${e.numero}\u0000${e.nom}\u0000${e.detail}`;
+    const cle = `${e.type}\u0000${e.numero}\u0000${e.nom}\u0000${e.detail}\u0000${e.ppr ?? ""}`;
     if (vus.has(cle)) continue;
     vus.add(cle);
     uniques.push(e);
