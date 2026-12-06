@@ -5,6 +5,10 @@
 // PPRi de la basse vallée du Var : règlement du 18 avril 2011 (titre II, chap. 1 : zones rouges ; chap. 2 :
 // zones bleues) et révision partielle du 25 juin 2013 (titre II, chap. III : Grand Arénas, zone densément
 // urbanisée). Références : « II.1.2 » = titre II, chapitre 1, section 2.
+// Sujets des tableaux, communs aux documents inondation (d'après la note de référence de l'architecte).
+const SUJETS = ["Nouveaux projets interdits", "Emprise au sol", "Cote d'implantation", "Parkings souterrains", "Remblais",
+  "Voiries de desserte et accès", "Clôtures", "Mobilier urbain", "Zone refuge", "Établissements recevant du public", "Espaces verts"];
+
 const BVV_ROUGE = "titre II, chap. 1";
 const BVV_BLEU = "titre II, chap. 2";
 const GA = "titre II, chap. III, section 1, révision partielle de 2013";
@@ -135,8 +139,7 @@ const BVV = {
   approbation: "approuvé le 18 avril 2011, révisé partiellement le 25 juin 2013 (secteur du Grand Arénas) et modifié le 15 janvier 2014, le 2 décembre 2020 et le 16 février 2024",
   lien: "https://www.alpes-maritimes.gouv.fr/Actions-de-l-Etat/Environnement-risques-naturels-et-technologiques/Les-risques-naturels-et-technologiques/Les-Plans-de-Prevention-des-Risques-PPR-et-Porter-a-Connaissance-PAC/PPR-et-PAC-approuves/NICE/PPR",
   lienLibelle: "Règlement et pièces du PPR",
-  sujets: ["Nouveaux projets interdits", "Emprise au sol", "Cote d'implantation", "Parkings souterrains", "Remblais",
-    "Voiries de desserte et accès", "Clôtures", "Mobilier urbain", "Zone refuge", "Établissements recevant du public", "Espaces verts"],
+  sujets: SUJETS,
   familles: {
     R: {
       libelle: "zones R0 à R3",
@@ -235,5 +238,149 @@ const BVV = {
   },
 };
 
+// PPRi du Paillon (Nice), règlement d'août 1999 : titre II (cotes), titre III, chap. 1 (rouge) et chap. 2 (bleue).
+const PAILLON = {
+  id: "NI_IN_1986",
+  nom: "Plan de prévention des risques naturels prévisibles d'inondation du Paillon",
+  nomCourt: "PPRi du Paillon",
+  approbation: "approuvé le 17 novembre 1999",
+  lien: "https://www.alpes-maritimes.gouv.fr/contenu/telechargement/26824/222162/file/Reglement.pdf",
+  sujets: SUJETS,
+  familles: { R: { libelle: "zone rouge", dispositions: {} }, B: { libelle: "zone bleue", dispositions: {} } },
+  zones: {
+    R: {
+      famille: "R",
+      sens: "risque fort (hauteurs d'eau, vitesses, enclavement) ; inconstructible sauf exceptions",
+      dispositions: {
+        "Nouveaux projets interdits": "Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, et la reconstruction après une crue ; seuls sont admis l'entretien, les ouvrages réduisant le risque, les couvertures du Paillon laissant passer la crue de référence, les changements de destination et surélévations sans hausse notable des personnes exposées, la reconstruction après un sinistre autre que la crue (art. III.1 et III.2)",
+        "Cote d'implantation": "Reconstruction admise avec le premier niveau aménageable à la cote de référence de la crue (art. III.2)",
+        "Voiries de desserte et accès": "Infrastructures publiques de transport au-dessus de la cote de référence, en dessous par nécessité technique, économique ou environnementale, avec des transparences suffisantes (art. III.2)",
+        "Clôtures": "Sans mur-bahut, assurant le libre écoulement des crues (art. III.2)",
+        "Mobilier urbain": "Arrimé ou scellé (art. III.2)",
+        "Zone refuge": "Locaux des aires de plein air, de sport ou de loisirs : aire de refuge au-dessus de la cote de référence (art. III.2)",
+        "Espaces verts": "Aires de plein air et espaces verts sans exhaussement de sol (art. III.2)",
+      },
+      obligations: [
+        "Aucune construction nouvelle hors des exceptions de la zone rouge ne sera réalisée (art. III.1)",
+        "Une aire de plein air comportera ses seuls locaux techniques, avec une aire de refuge au-dessus de la cote de référence (art. III.2)",
+      ],
+    },
+    B: {
+      famille: "B",
+      sens: "risque modéré ; constructible sous prescriptions",
+      dispositions: {
+        "Nouveaux projets interdits": "Activités polluantes ou dangereuses (sauf services publics, étanches jusqu'à 1,50 m au-dessus de la cote de référence) ; établissements recevant du public de 1re à 4e catégorie, sauf plein air ; crèches, jardins d'enfants, haltes-garderies, écoles maternelles et primaires ; parcs résidentiels de loisirs, campings (art. III.5)",
+        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; en zone urbaine dense à front continu, sans limitation (art. III.6)",
+        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs ; en zone urbaine dense, admis en dessous avec ouvertures étanches (art. II.2 et III.6)",
+        "Parkings souterrains": "En zone urbaine dense, constructions à usage de stationnement sous la cote avec portes étanches ou seuil hors d'eau et système d'alarme (art. III.6)",
+        "Remblais": "Limités aux constructions et installations autorisées, à 4 m au moins des limites de l'unité foncière ; comblements jusqu'au niveau des terrains voisins (art. III.6)",
+        "Voiries de desserte et accès": "Au-dessus de la cote de référence, avec ouvrages de transparence hydraulique ; aires de stationnement des infrastructures au-dessus de la cote d'implantation (art. III.6)",
+        "Clôtures": "Sans mur-bahut, assurant le libre écoulement des crues (art. III.6)",
+        "Mobilier urbain": "Arrimé ou scellé ; citernes et cuves arrimées et étanches (art. III.6)",
+        "Zone refuge": "En zone urbaine dense, aires de refuge à la cote d'implantation, dimensionnées selon l'occupation (art. III.6)",
+        "Établissements recevant du public": "De 1re à 4e catégorie interdits sauf plein air, avec prescriptions d'information, d'alerte et d'évacuation (art. III.5)",
+        "Espaces verts": "Arbres plantés avec des intervalles d'au moins 5 m perpendiculairement au courant (art. III.6)",
+      },
+      obligations: [
+        "Le premier niveau aménageable sera calé au moins à la cote de référence + 0,20 m (art. II.2 et III.6)",
+        "La demande d'autorisation comportera un plan coté en NGF montrant les cotes d'implantation sur les coupes et façades (art. II.3)",
+        "L'emprise au sol des constructions, installations et remblais sera limitée à 30 % de la partie inondable de l'unité foncière (art. III.6)",
+        "Les remblais seront limités au projet et tenus à 4 m au moins des limites de l'unité foncière (art. III.6)",
+        "Les réseaux seront mis hors d'eau ou étanchéifiés, les cuves arrimées et le mobilier urbain scellé (art. III.6)",
+      ],
+    },
+  },
+};
+
+// Porter-à-connaissance des débordements du Var au droit des digues de CAP 3000 et du Grand Arénas
+// (février 2023, modifié le 26 novembre 2024) : cahier des recommandations, rendu opposable par l'article
+// R. 111-2 du code de l'urbanisme. Références : « II.1.1.1 » = chapitre II, 1 (projets nouveaux), 1.1.1.
+const PAC = "cahier, II.1";
+const PAC_DIGUES_VAR = {
+  id: "NI_IN_2023",
+  nom: "Porter-à-connaissance de l'État relatif aux débordements du Var au droit des systèmes d'endiguement de CAP 3000 et du Grand Arénas",
+  nomCourt: "porter-à-connaissance des digues du Var",
+  approbation: "établi en février 2023 et modifié le 26 novembre 2024 ; ses recommandations sont opposables au titre de l'article R. 111-2 du code de l'urbanisme",
+  lien: "https://www2.nice.fr/urbanisme/plu-metropolitain/maj7/pieces-annexes/0%20-%20Metropole/2-AutresAnnexes_PLUm/X-PPR/PAC%20d%C3%A9bordement%20VAR%20CAP%203000%20et%20GRAND%20ARENAS/Modif_1/2024_11_26_PAC_var_modif1.pdf",
+  lienLibelle: "Cahier de recommandations",
+  reserve: "Seul le document de l'État fait foi.",
+  sujets: SUJETS,
+  familles: { PAC: { libelle: "zone inondable du porter-à-connaissance", dispositions: {} } },
+  zones: {
+    B: {
+      famille: "PAC",
+      sens: "zone inondable par débordement du Var pour la crue de référence de 3 800 m³/s, en arrière des digues ; inconstructible sauf exceptions",
+      dispositions: {
+        "Nouveaux projets interdits": `Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, et la reconstruction après une crue ; seuls sont admis les ouvrages réduisant le risque, clôtures, piscines, infrastructures et voiries, réseaux, mobilier urbain, aires de plein air, serres (emprise 60 %), centrales solaires au sol sous conditions, reconstruction hors classes 1 et 2 après un sinistre autre que l'inondation (${PAC}.1.1 A et B)`,
+        "Cote d'implantation": `Cote de référence du PPRi + 0,50 m ; sans cote de référence, terrain naturel + 1,50 m (${PAC}.1.2)`,
+        "Voiries de desserte et accès": VOIRIES(`${PAC}.1.2`),
+        "Clôtures": CLOTURES(`${PAC}.1.2`),
+        "Mobilier urbain": MOBILIER(`${PAC}.1.2`),
+        "Zone refuge": PLEIN_AIR_REFUGE(`${PAC}.1.2`),
+        "Espaces verts": ESPACES_VERTS(`${PAC}.1.2`),
+      },
+      obligations: [
+        `Aucune construction nouvelle hors des exceptions du porter-à-connaissance ne sera réalisée (${PAC}.1.1 A)`,
+        `Un ouvrage admis sera calé au moins à la cote d'implantation : cote de référence + 0,50 m, ou terrain naturel + 1,50 m (${PAC}.1.2)`,
+        `Une aire de plein air comportera une aire de refuge au-dessus de la cote d'implantation et un affichage du risque et des consignes (${PAC}.1.2 et ${PAC}.2)`,
+      ],
+    },
+  },
+};
+
+// PPRi de Cagnes-sur-Mer (Malvan, Cagne, vallon des Vaux, Loup), règlement modifié de novembre 2002.
+const CAGNES = {
+  id: "CM_IN_2001",
+  nom: "Plan de prévention des risques naturels prévisibles d'inondation de Cagnes-sur-Mer",
+  nomCourt: "PPRi de Cagnes-sur-Mer",
+  approbation: "approuvé le 31 octobre 2001 et modifié le 27 novembre 2002",
+  lien: "https://www2.nice.fr/urbanisme/plu-metropolitain/maj7/pieces-annexes/Cagnes-sur-Mer/2-AutresAnnexes_PLUm/X-PPR/INONDATION/M1_2002/ReglementModif1.pdf",
+  sujets: SUJETS,
+  familles: { R: { libelle: "zone rouge", dispositions: {} }, B: { libelle: "zone bleue", dispositions: {} } },
+  zones: {
+    R: {
+      famille: "R",
+      sens: "risque fort (hauteurs d'eau, vitesses, enclavement), y compris les lits des vallons et canaux non dessinés avec 3 m de recul depuis les berges ; inconstructible sauf exceptions",
+      dispositions: {
+        "Nouveaux projets interdits": "Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, et la reconstruction après une crue ; seuls sont admis l'entretien, les ouvrages réduisant le risque, les changements de destination et surélévations sans hausse notable des personnes exposées, les extensions agricoles limitées à 30 %, les serres (emprise 60 %), carrières sans installations fixes (art. III.1 et III.2)",
+        "Cote d'implantation": "Cote de référence de la crue ; à défaut de cote NGF, terrain naturel + 1 m ; reconstruction admise avec le premier niveau à cette cote (art. II.1 et III.2)",
+        "Voiries de desserte et accès": "Au-dessus de la cote de référence, en dessous par nécessité technique, économique ou environnementale, avec des transparences suffisantes (art. III.2)",
+        "Clôtures": "Sans mur-bahut, assurant le libre écoulement des crues ; murets de ceinture des habitations existantes limités (art. III.2)",
+        "Mobilier urbain": "Arrimé ou scellé ; citernes et cuves arrimées et étanches (art. III.2)",
+        "Zone refuge": "Locaux des aires de plein air, de sport ou de loisirs : aire de refuge au-dessus de la cote de référence (art. III.2)",
+        "Espaces verts": "Aires de plein air sans exhaussement (sauf golf, compensé) ; arbres espacés d'au moins 5 m perpendiculairement au courant (art. III.2)",
+      },
+      obligations: [
+        "Aucune construction nouvelle hors des exceptions de la zone rouge ne sera réalisée (art. III.1)",
+        "Une aire de plein air comportera ses seuls locaux techniques, avec une aire de refuge au-dessus de la cote de référence (art. III.2)",
+      ],
+    },
+    B: {
+      famille: "B",
+      sens: "risque modéré lié aux crues torrentielles (hauteurs et vitesses faibles) ; constructible sous prescriptions",
+      dispositions: {
+        "Nouveaux projets interdits": "Activités polluantes ou dangereuses (sauf services publics, étanches jusqu'à 1,50 m au-dessus de la cote de référence) ; surfaces de vente de plus de 1 000 m² ; hôpitaux, maisons de retraite, établissements pour personnes à mobilité réduite, crèches, jardins d'enfants, haltes-garderies, écoles maternelles et primaires, colonies de vacances, maisons d'arrêt ; parcs résidentiels de loisirs, campings (art. III.5)",
+        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; serres 60 % ; en zone urbaine déjà constituée, sans limitation (art. III.6)",
+        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs et serres ; en zone urbaine déjà constituée, admis en dessous avec ouvertures étanches (art. II.2 et III.6)",
+        "Parkings souterrains": "En zone urbaine déjà constituée, constructions à usage de stationnement sous la cote avec portes étanches ou seuil hors d'eau et système d'alarme (art. III.6)",
+        "Remblais": "Limités aux constructions et installations autorisées, à 4 m au moins des limites de l'unité foncière ; comblements jusqu'au niveau des terrains voisins (art. III.6)",
+        "Voiries de desserte et accès": "Sans obstacle à l'écoulement ; infrastructures au-dessus de la cote de référence et leurs aires de stationnement au-dessus de la cote d'implantation (art. III.6)",
+        "Clôtures": "Sans mur-bahut, assurant le libre écoulement des crues (art. III.6)",
+        "Mobilier urbain": "Arrimé ou scellé ; citernes et cuves arrimées et étanches (art. III.6)",
+        "Zone refuge": "En zone urbaine déjà constituée, aires de refuge à la cote d'implantation, dimensionnées selon l'occupation (art. III.6)",
+        "Établissements recevant du public": "Admis hors des établissements interdits, avec des prescriptions d'information, de mise en sécurité et d'évacuation (art. III.6)",
+        "Espaces verts": "Arbres plantés avec des intervalles d'au moins 5 m perpendiculairement au courant (art. III.6)",
+      },
+      obligations: [
+        "Le premier niveau aménageable sera calé au moins à la cote de référence + 0,20 m (art. II.2 et III.6)",
+        "La demande d'autorisation comportera un plan coté en NGF montrant les cotes d'implantation sur les coupes et façades (art. II.3)",
+        "L'emprise au sol des constructions, installations et remblais sera limitée à 30 % de la partie inondable de l'unité foncière (art. III.6)",
+        "Un établissement recevant du public sera doté de mesures d'information, de mise en sécurité et d'évacuation (art. III.6)",
+        "Les réseaux seront mis hors d'eau ou étanchéifiés, les cuves arrimées et le mobilier urbain scellé (art. III.6)",
+      ],
+    },
+  },
+};
+
 /** Fiches des documents inondation, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_INONDATION = [BVV];
+export const REGLEMENTS_INONDATION = [BVV, PAILLON, PAC_DIGUES_VAR, CAGNES];

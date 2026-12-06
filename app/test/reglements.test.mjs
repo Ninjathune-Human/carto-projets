@@ -100,7 +100,10 @@ test("fiche_inconnue", () => {
 
 // Fiches réelles du lot 4a : chaque document a sa fiche, saine, et chaque code de zone relevé le
 // 6 décembre 2026 dans le service PPR de la Métropole a la sienne.
-const CODES_4A = { BVV_IN_2013: ["R0", "R1", "R2", "R3", "B1", "B2", "B3", "B4", "B5", "B6", "B5GA", "B6GA", "IGA", "NR"] };
+const CODES_4A = {
+  BVV_IN_2013: ["R0", "R1", "R2", "R3", "B1", "B2", "B3", "B4", "B5", "B6", "B5GA", "B6GA", "IGA", "NR"],
+  NI_IN_1986: ["R", "B"], NI_IN_2023: ["B"], CM_IN_2001: ["R", "B"],
+};
 test("fiches_reelles", () => {
   for (const [id, codes] of Object.entries(CODES_4A)) {
     const f = ficheReglement(id);
@@ -108,4 +111,8 @@ test("fiches_reelles", () => {
     assert.deepEqual(problemesFiche(f), [], id);
     for (const c of codes) assert.ok(f.zones[c], `${id} ${c}`);
   }
+  const pac = ficheReglement("NI_IN_2023");
+  assert.equal(pac.lienLibelle, "Cahier de recommandations");
+  assert.equal(pac.reserve, "Seul le document de l'État fait foi.");
+  assert.doesNotMatch(pac.nom, /plan de prévention/i, "le PAC n'est pas un PPR");
 });
