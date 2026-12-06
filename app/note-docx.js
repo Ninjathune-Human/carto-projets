@@ -35,12 +35,37 @@ function octetsDataUrl(url) {
   return Uint8Array.from(binaire, (c) => c.charCodeAt(0));
 }
 
+// Tableau des principales dispositions d'un règlement : largeur utile, colonne « Sujet » à 20 %, autres égales ;
+// en-tête en gras sur fond gris clair, répété en haut de page ; filets fins gris ; texte à 10 pt.
+const LARGEUR_UTILE_TWIPS = PAGE.width - 2 * MARGE;
+function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }) {
+  const premiere = Math.round(LARGEUR_UTILE_TWIPS * 0.2);
+  const autre = Math.floor((LARGEUR_UTILE_TWIPS - premiere) / (b.entetes.length - 1));
+  const largeurs = b.entetes.map((_, i) => (i === 0 ? premiere : autre));
+  const filet = { style: BorderStyle.SINGLE, size: 4, color: "B5B5B0" };
+  const cellule = (t, i, entete) => new TableCell({
+    width: { size: largeurs[i], type: WidthType.DXA },
+    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+    ...(entete ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: "EDEDEA" } } : {}),
+    children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: t, size: 20, bold: entete })] })],
+  });
+  return new Table({
+    width: { size: LARGEUR_UTILE_TWIPS, type: WidthType.DXA },
+    columnWidths: largeurs,
+    borders: { top: filet, bottom: filet, left: filet, right: filet, insideHorizontal: filet, insideVertical: filet },
+    rows: [
+      new TableRow({ tableHeader: true, children: b.entetes.map((t, i) => cellule(t, i, true)) }),
+      ...b.lignes.map((l) => new TableRow({ cantSplit: true, children: l.map((t, i) => cellule(t, i, false)) })),
+    ],
+  });
+}
+
 /**
  * .docx de la note : `blocs` de planNote, `images` (cle → JPEG en Uint8Array, ou null : « Vue
  * indisponible »), `docx` (module de chargerDocx). Rend une promesse de Blob.
  */
 export function composerDocx(blocs, images, docx) {
-  const { Document, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel, AlignmentType, Packer } = docx;
+  const { Document, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel, AlignmentType, Packer, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType } = docx;
   const enfants = [];
   const texte = (t, options = {}) => new Paragraph({ ...options, children: [new TextRun({ text: t, ...(options.run ?? {}) })] });
 
@@ -82,6 +107,10 @@ export function composerDocx(blocs, images, docx) {
         : texte("Vue indisponible", { keepNext: true, run: { italics: true } }));
     } else if (b.type === "legende") {
       enfants.push(new Paragraph({ text: b.texte, style: "Caption", spacing: { after: 240 } }));
+    } else if (b.type === "tableau") {
+      enfants.push(new Paragraph({ text: b.titre, style: "Caption", keepNext: true }));
+      enfants.push(tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }));
+      enfants.push(new Paragraph({ text: "" }));
     }
   }
 
