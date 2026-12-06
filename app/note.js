@@ -104,6 +104,9 @@ const ENJEUX_A_COMPLETER = [
   ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
+// Adresse lisible dans le texte de la note : caractères encodés (%C3%A9, %20…) rendus en clair.
+const lisible = (url) => { try { return decodeURI(url); } catch { return url; } };
+
 // Phrase terminée par un seul point.
 const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
 
@@ -120,7 +123,7 @@ function documentsDesElements(elements, reglement) {
     if (!d.codes.includes(e.nom)) d.codes.push(e.nom);
   }
   const blocs = [...documents.values()].map(({ fiche, codes }) => ({
-    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${fiche.lien}`),
+    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${lisible(fiche.lien)}`),
       phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
     sens: codes.map((c) => `Zone ${c} : ${fiche.zones[c].sens}`),
     tableaux: tableauxDocument(fiche, codes),
@@ -145,7 +148,7 @@ function faitsEtDispositions(c, reglement) {
   const r = c.resultat;
   if (r.zones) {
     const faits = [
-      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` : ${z.libelle}` : ""}${z.url ? ` ; règlement : ${z.url}` : ""}`),
+      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` : ${z.libelle}` : ""}${z.url ? ` ; règlement : ${lisible(z.url)}` : ""}`),
       ...r.prescriptions.map((p) => `Prescription : ${p}`),
     ];
     const dispositions = [
@@ -156,7 +159,7 @@ function faitsEtDispositions(c, reglement) {
   }
   const { documents, restants } = documentsDesElements(r.elements, reglement);
   const connus = restants.filter((e) => texteType(e.type));
-  const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${e.url}` : "")]);
+  const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${lisible(e.url)}` : "")]);
   const dispositions = [...documents.flatMap((d) => d.obligations), ...connus.map((e) => texteType(e.type).contrainte)];
   return { faits, dispositions, documents, reference: CALQUE[c.id].mention ? `Réserve : ${CALQUE[c.id].mention}` : "" };
 }
