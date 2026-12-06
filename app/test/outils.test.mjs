@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  echelleMini, anneauxContrainte, anneauxVoile, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
+  echelleMini, anneauxVoile, indexerPrimitives, entrelacerScene, FOULEE_SCENE,
   fusionnerScenes, tileInfoL93, niveauxVue, etendueScene,
 } from "../outils.js";
 import { preparerTampons } from "../../essais/commun/rendu-scene.js";
@@ -28,16 +28,11 @@ test("échelle minimale pour voir toute la Métropole", () => {
   assert.ok(Math.abs(echelleMini(40000, 60000, 1000, 800) - 297637.795) < 0.01);
 });
 
-test("anneaux de la contrainte et du voile orientés", () => {
+test("anneaux du voile orientés", () => {
   // Extérieur antihoraire et trou horaire, comme le veut la RFC 7946.
   const exterieur = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
   const trou = [[4, 4], [4, 6], [6, 6], [6, 4], [4, 4]];
   const polygones = [[exterieur, trou]];
-
-  const contrainte = anneauxContrainte(polygones);
-  assert.equal(contrainte.length, 2);
-  assert.ok(aire(contrainte[0]) < 0, "extérieur horaire");
-  assert.ok(aire(contrainte[1]) > 0, "trou antihoraire");
 
   const voile = anneauxVoile(polygones, { xmin: -100, ymin: -100, xmax: 100, ymax: 100 });
   assert.equal(voile.length, 3);

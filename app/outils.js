@@ -54,11 +54,6 @@ function orienter(anneau, horaire) {
   return antihoraire === horaire ? anneau.slice().reverse() : anneau;
 }
 
-/** Anneaux du contour selon la convention ArcGIS : extérieurs horaires, trous antihoraires. */
-export function anneauxContrainte(polygones) {
-  return polygones.flatMap(poly => poly.map((anneau, i) => orienter(anneau, i === 0)));
-}
-
 /**
  * Anneaux du voile : le cadre (horaire), percé des extérieurs du contour (antihoraires) ;
  * les trous éventuels du contour redeviennent des parties voilées (horaires).
