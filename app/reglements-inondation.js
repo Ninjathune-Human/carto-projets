@@ -38,24 +38,25 @@ function zoneBleue({ section, sens, interdits, emprise, cote, parkings, obligati
       "Nouveaux projets interdits": `${interdits} (${ref("1.1.1 A")})`,
       "Emprise au sol": `${emprise} (${ref("1.1.1 B")})`,
       "Cote d'implantation": `${cote} (${ref("1.1.2")})`,
-      "Parkings souterrains": `${parkings} (${ref(/autoris/.test(parkings) ? "1.1.2" : "1.1.1 A")})`,
+      "Parkings souterrains": `${parkings} (${ref(/autoris/.test(parkings) ? "1.1.2 et 1.2" : "1.1.1 A")})`,
     },
     obligations: [
       `Le premier niveau aménageable sera calé au moins à la cote d'implantation : ${cote.charAt(0).toLowerCase()}${cote.slice(1)} (${ref("1.1.2")})`,
       `L'emprise au sol respectera la règle de la zone : ${emprise.charAt(0).toLowerCase()}${emprise.slice(1)} (${ref("1.1.1 B")})`,
-      ...obligations.map((o) => `${o} (${ref(o.startsWith("L'accès") ? "1.1.2" : "1.2")})`),
+      ...obligations.map((o) => `${o} (${ref(o.startsWith("L'accès") ? "1.1.2 et 1.2" : "1.2")})`),
       ...OBLIGATIONS_BLEUES,
     ],
   };
 }
 
 // Dispositions du Grand Arénas (révision partielle de 2013), ajoutées à celles des zones B5 et B6.
-const GA_INTERDITS = "Grand Arénas : bâtiments de classe 1, projets menaçant la sécurité publique ou source de pollution en crue, reconstruction à l'identique après inondation, établissements accueillant des personnes vulnérables (maisons de retraite, EHPAD, prisons, campings, écoles, collèges et lycées) ; crèches admises si accès et premiers niveaux hors d'eau";
+const GA_INTERDITS = "Grand Arénas : bâtiments de classe 1, projets menaçant la sécurité publique ou source de pollution en crue, reconstruction à l'identique après inondation, établissements accueillant des personnes vulnérables (maisons de retraite, établissements pour personnes à mobilité réduite, EHPAD, prisons, campings, écoles, collèges et lycées) ; crèches admises si accès et premiers niveaux hors d'eau";
 const GA_COTE = "Grand Arénas : cote de référence de la carte 6/6 A ; habitations au-dessus de la cote d'implantation ; autres constructions admises en dessous sans occupation permanente, fermées et rendues étanches en vigilance rouge, après étude de vulnérabilité, plan d'alerte et de secours et avec zone refuge";
 const GA_PARKINGS = "Grand Arénas : parkings admis sous la cote d'implantation si leurs accès sont au-dessus ou équipés de portes étanches ; aires de stationnement au-dessus de la cote";
 const GA_REMBLAIS = "Grand Arénas : remblais faisant obstacle (îlots étanches) localisés et limités selon le plan de zonage 6/6 A";
 const GA_VOIRIES = "Grand Arénas : infrastructures admises sous la cote d'implantation si équipements et réseaux sensibles étanches ou hors d'eau, avec alerte et signalétique d'inondabilité";
 const OBLIGATIONS_GA = [
+  `Les bâtiments d'habitation auront leur premier niveau aménageable au-dessus de la cote d'implantation (${GA}, art. 1.1.2)`,
   `Les îlots étanches et les remblais respecteront la localisation et l'emprise du plan de zonage 6/6 A (${GA}, art. 1.1.2)`,
   `Les niveaux placés sous la cote d'implantation n'accueilleront ni occupation humaine permanente ni équipement sensible à l'eau, et seront rendus étanches en vigilance rouge (${GA}, art. 1.1.2)`,
   `Une étude de vulnérabilité et un plan d'alerte et de secours seront réalisés avant la demande d'autorisation d'urbanisme (${GA}, art. 1.1.2)`,
@@ -101,7 +102,8 @@ function zoneGrandArenas(base, sens) {
       "Voiries de desserte et accès": `${GA_VOIRIES} (${GA}, art. 1.1.2)`,
     },
     // Au Grand Arénas, les infrastructures et voiries peuvent être admises sous la cote d'implantation.
-    obligations: [...OBLIGATIONS_GA, ...z.obligations.filter((o) => !o.startsWith("Les voiries de desserte"))],
+    // Au Grand Arénas, la cote ne s'impose qu'aux habitations (les autres constructions peuvent être en dessous).
+    obligations: [...OBLIGATIONS_GA, ...z.obligations.filter((o) => !o.startsWith("Les voiries de desserte") && !o.startsWith("Le premier niveau aménageable"))],
   };
 }
 
@@ -174,12 +176,12 @@ const BVV = {
     },
     R1: zoneRouge({
       section: 2, sens: "risque fort (hauteurs d'eau et vitesses élevées) ; inconstructible sauf exceptions",
-      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers",
+      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers, citernes et cuves",
       cote: "Cote de référence + 0,50 m ; sans cote de référence, terrain naturel + 1,50 m",
     }),
     R2: zoneRouge({
       section: 3, sens: "risque moyen en milieu non urbanisé, champ d'expansion des crues à préserver ; inconstructible sauf exceptions",
-      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers, bâtiments d'accueil des aires de plein air au-dessus de la cote, restauration ou reconstruction des bâtiments de classes 2 et 3 à surface constante avec réduction de la vulnérabilité et plan de secours",
+      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers, citernes et cuves, bâtiments d'accueil des aires de plein air au-dessus de la cote, restauration ou reconstruction des bâtiments de classes 2 et 3 à surface constante avec réduction de la vulnérabilité et plan de secours",
       cote: "Cote de référence + 0,50 m ; sans cote de référence, terrain naturel + 1 m",
     }),
     R3: zoneRouge({
@@ -270,8 +272,8 @@ const PAILLON = {
       sens: "risque modéré ; constructible sous prescriptions",
       dispositions: {
         "Nouveaux projets interdits": "Activités polluantes ou dangereuses (sauf services publics, étanches jusqu'à 1,50 m au-dessus de la cote de référence) ; établissements recevant du public de 1re à 4e catégorie, sauf plein air ; crèches, jardins d'enfants, haltes-garderies, écoles maternelles et primaires ; parcs résidentiels de loisirs, campings (art. III.5)",
-        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; en zone urbaine dense à front continu, sans limitation (art. III.6)",
-        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs ; en zone urbaine dense, admis en dessous avec ouvertures étanches (art. II.2 et III.6)",
+        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; en zone urbaine dense à front continu, en l'absence d'autre implantation possible ou pour l'accessibilité des personnes à mobilité réduite, les règles peuvent être adaptées jusqu'à lever la limite d'emprise (art. III.6)",
+        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs ; en zone urbaine dense, aux mêmes conditions, les règles peuvent être adaptées pour admettre une construction en dessous, avec ouvertures étanches et aires de refuge (art. II.2 et III.6)",
         "Parkings souterrains": "En zone urbaine dense, constructions à usage de stationnement sous la cote avec portes étanches ou seuil hors d'eau et système d'alarme (art. III.6)",
         "Remblais": "Limités aux constructions et installations autorisées, à 4 m au moins des limites de l'unité foncière ; comblements jusqu'au niveau des terrains voisins (art. III.6)",
         "Voiries de desserte et accès": "Au-dessus de la cote de référence, avec ouvrages de transparence hydraulique ; aires de stationnement des infrastructures au-dessus de la cote d'implantation (art. III.6)",
@@ -309,9 +311,9 @@ const PAC_DIGUES_VAR = {
   zones: {
     B: {
       famille: "PAC",
-      sens: "zone inondable par débordement du Var pour la crue de référence de 3 800 m³/s, en arrière des digues ; inconstructible sauf exceptions",
+      sens: "zone inondable par débordement du Var pour la crue de référence de 3 800 m³/s, en arrière des digues ; inconstructible sauf exceptions ; ses recommandations s'appliquent en complément du PPRi par l'article R. 111-2 du code de l'urbanisme, et hors de cette zone seul le PPRi s'applique",
       dispositions: {
-        "Nouveaux projets interdits": `Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, et la reconstruction après une crue ; seuls sont admis les ouvrages réduisant le risque, clôtures, piscines, infrastructures et voiries, réseaux, mobilier urbain, aires de plein air, serres (emprise 60 %), centrales solaires au sol sous conditions, reconstruction hors classes 1 et 2 après un sinistre autre que l'inondation (${PAC}.1.1 A et B)`,
+        "Nouveaux projets interdits": `Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, et la reconstruction après une crue ; seuls sont admis les ouvrages réduisant le risque, clôtures, piscines, infrastructures et voiries, ouvrages techniques nécessaires aux services publics, réseaux, mobilier urbain, aires de plein air, serres (emprise 60 %), centrales solaires au sol sous conditions, reconstruction hors classes 1 et 2 après un sinistre autre que l'inondation, modifications non substantielles de projets déjà autorisés (${PAC}.1.1 A et B)`,
         "Cote d'implantation": `Cote de référence du PPRi + 0,50 m ; sans cote de référence, terrain naturel + 1,50 m (${PAC}.1.2)`,
         "Voiries de desserte et accès": VOIRIES(`${PAC}.1.2`),
         "Clôtures": CLOTURES(`${PAC}.1.2`),
@@ -360,8 +362,8 @@ const CAGNES = {
       sens: "risque modéré lié aux crues torrentielles (hauteurs et vitesses faibles) ; constructible sous prescriptions",
       dispositions: {
         "Nouveaux projets interdits": "Activités polluantes ou dangereuses (sauf services publics, étanches jusqu'à 1,50 m au-dessus de la cote de référence) ; surfaces de vente de plus de 1 000 m² ; hôpitaux, maisons de retraite, établissements pour personnes à mobilité réduite, crèches, jardins d'enfants, haltes-garderies, écoles maternelles et primaires, colonies de vacances, maisons d'arrêt ; parcs résidentiels de loisirs, campings (art. III.5)",
-        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; serres 60 % ; en zone urbaine déjà constituée, sans limitation (art. III.6)",
-        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs et serres ; en zone urbaine déjà constituée, admis en dessous avec ouvertures étanches (art. II.2 et III.6)",
+        "Emprise au sol": "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière, répartis par zone du PAZ en ZAC ; serres 60 % ; en zone urbaine déjà constituée, les règles peuvent être adaptées au tissu urbain jusqu'à lever la limite d'emprise (art. III.6)",
+        "Cote d'implantation": "Premier niveau aménageable et plates-formes (aires de stationnement) au moins à la cote de référence + 0,20 m, sauf aires de sport et de loisirs et serres ; en zone urbaine déjà constituée, les règles peuvent être adaptées pour admettre une construction en dessous, avec ouvertures étanches et aires de refuge (art. II.2 et III.6)",
         "Parkings souterrains": "En zone urbaine déjà constituée, constructions à usage de stationnement sous la cote avec portes étanches ou seuil hors d'eau et système d'alarme (art. III.6)",
         "Remblais": "Limités aux constructions et installations autorisées, à 4 m au moins des limites de l'unité foncière ; comblements jusqu'au niveau des terrains voisins (art. III.6)",
         "Voiries de desserte et accès": "Sans obstacle à l'écoulement ; infrastructures au-dessus de la cote de référence et leurs aires de stationnement au-dessus de la cote d'implantation (art. III.6)",

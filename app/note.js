@@ -124,9 +124,19 @@ function documentsDesElements(elements, reglement) {
       phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
     sens: codes.map((c) => `Zone ${c} : ${fiche.zones[c].sens}`),
     tableaux: tableauxDocument(fiche, codes),
-    obligations: codes.flatMap((c) => fiche.zones[c].obligations),
+    obligations: obligationsDesZones(fiche, codes),
   }));
   return { documents: blocs, restants };
+}
+
+// Obligations des zones touchées d'un document : celles communes à toutes ces zones une fois, sans préfixe ;
+// les autres préfixées « Zone X : » quand plusieurs zones sont touchées.
+function obligationsDesZones(fiche, codes) {
+  const listes = codes.map((c) => fiche.zones[c].obligations);
+  const communes = listes.length > 1 ? listes[0].filter((o) => listes.every((l) => l.includes(o))) : [];
+  const propres = codes.flatMap((c, i) => listes[i].filter((o) => !communes.includes(o))
+    .map((o) => (codes.length > 1 ? `Zone ${c} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o)));
+  return [...propres, ...communes];
 }
 
 // Faits (n.1), dispositions (n.2), document de référence ou réserve d'une carte relevée, et documents des

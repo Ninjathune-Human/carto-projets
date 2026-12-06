@@ -116,3 +116,32 @@ test("fiches_reelles", () => {
   assert.equal(pac.reserve, "Seul le document de l'État fait foi.");
   assert.doesNotMatch(pac.nom, /plan de prévention/i, "le PAC n'est pas un PPR");
 });
+
+// Corrections de la revue finale : règles fidèles aux textes.
+test("fiches_fideles", () => {
+  const bvv = ficheReglement("BVV_IN_2013");
+  for (const c of ["B5GA", "B6GA", "IGA"]) {
+    const o = bvv.zones[c].obligations.join("\n");
+    assert.doesNotMatch(o, /^Le premier niveau aménageable sera calé/m, `${c} : la cote ne s'impose qu'aux habitations`);
+    assert.match(o, /habitation/, c);
+    assert.match(bvv.zones[c].dispositions["Nouveaux projets interdits"], /mobilité réduite/, c);
+  }
+  for (const c of ["B5", "B6"]) {
+    assert.match(bvv.zones[c].dispositions["Parkings souterrains"], /1\.2\)$/, `${c} : l'alerte relève de l'art. 1.2`);
+    assert.ok(bvv.zones[c].obligations.some((o) => /alerte.*1\.2\)$/.test(o)), c);
+  }
+  for (const c of ["R1", "R2"]) assert.match(bvv.zones[c].dispositions["Nouveaux projets interdits"], /citernes/, c);
+  const pac = ficheReglement("NI_IN_2023").zones.B;
+  assert.match(pac.dispositions["Nouveaux projets interdits"], /services publics/);
+  assert.match(pac.dispositions["Nouveaux projets interdits"], /modifications non substantielles/);
+  assert.match(pac.sens, /R\. 111-2/);
+  assert.match(pac.sens, /PPRi/);
+  for (const id of ["NI_IN_1986", "CM_IN_2001"]) {
+    const b = ficheReglement(id).zones.B.dispositions;
+    for (const s of ["Emprise au sol", "Cote d'implantation"]) {
+      assert.match(b[s], /peuvent être adaptées/, `${id} ${s}`);
+      assert.doesNotMatch(b[s], /sans limitation \(/, `${id} ${s}`);
+    }
+  }
+  assert.match(ficheReglement("NI_IN_1986").zones.B.dispositions["Emprise au sol"], /absence d'autre implantation|accessibilité/);
+});

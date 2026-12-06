@@ -191,3 +191,20 @@ test("plan_note_reglement_sans_disposition", () => {
   assert.ok(inond.some((b) => b.type === "paragraphe" && b.texte === "Pas de disposition particulière relevée."));
   assert.ok(!inond.some((b) => b.type === "puces" && !b.items.length), "pas de liste vide");
 });
+
+// Obligations propres à une zone : préfixées « Zone X : » quand plusieurs zones du document sont touchées ;
+// obligations communes à toutes les zones touchées : une fois, sans préfixe.
+test("plan_note_obligations_par_zone", () => {
+  const fiche = structuredClone(FICHE_NOTE);
+  fiche.zones.R1.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  fiche.zones.B6.obligations.push("Les réseaux seront mis hors d'eau (art. 9)");
+  const blocs = planNote({ ...entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-rouge", "R1", "ESSAI")]), reglement: (id) => (id === "ESSAI" ? fiche : null) });
+  const n2 = section(blocs, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(n2.some((t) => /^Zone B6 : le premier plancher sera calé/.test(t)), n2.join("\n"));
+  assert.ok(n2.some((t) => /^Zone R1 : aucune construction nouvelle/.test(t)), n2.join("\n"));
+  assert.equal(n2.filter((t) => /réseaux seront mis hors d'eau/.test(t)).length, 1);
+  assert.ok(n2.some((t) => /^Les réseaux seront mis hors d'eau/.test(t)));
+  const seul = planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI")]));
+  const n2seul = section(seul, "3 – Risque inondation", "4 – Risque sismique").filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(n2seul.some((t) => /^Le premier plancher sera calé/.test(t)), "une seule zone : pas de préfixe");
+});
