@@ -665,8 +665,9 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
       }));
       carteVue.add(trace);
-      vueCapture.center = new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR });
-      vueCapture.scale = echelle;
+      // goTo plutôt que center et scale affectés : affectés, la vue cachée ne redemandait plus l'image du
+      // fond Plan après la première (constaté le 6 décembre 2026 : une seule image exportée par production).
+      await vueCapture.goTo({ center: new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR }), scale: echelle }, { animate: false });
       if (!(await attendreDessin(signal))) return null;
       const { data } = await vueCapture.takeScreenshot({ format: "png", width: L, height: H });
       annule(signal);
