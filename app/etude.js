@@ -197,3 +197,11 @@ export function detailEtude(etude) {
   if (d && Number.isFinite(d.getTime())) parties.push(`${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`);
   return parties.join(" · ");
 }
+
+/** Étendue [xmin, ymin, xmax, ymax] d'anneaux, ou null s'il n'y a aucun point. */
+export function etendueAnneaux(anneaux) {
+  const points = anneaux.flat();
+  if (!points.length) return null;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}

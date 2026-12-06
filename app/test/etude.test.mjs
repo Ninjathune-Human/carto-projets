@@ -4,7 +4,7 @@ import {
   nouvelleEtude, surfaceAnneaux, seRecoupe, basculerParcelle, codesCommunes, contenanceTotale,
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
-  anneauHoraire, resumeEmprise, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
+  anneauHoraire, etendueAnneaux, resumeEmprise, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -104,4 +104,9 @@ test("communes_et_detail", () => {
   const e = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
   assert.equal(detailEtude(e), "");
   assert.equal(detailEtude({ ...e, communes: [slv], dossier: "2026-12-06T10:00:00.000Z" }), "Saint-Laurent-du-Var · 12/2026");
+});
+
+test("etendue_anneaux", () => {
+  assert.deepEqual(etendueAnneaux([[[0, 5], [3, 9], [7, 1], [0, 5]], [[10, 2], [11, 3], [10, 2]]]), [0, 1, 11, 9]);
+  assert.equal(etendueAnneaux([]), null);
 });
