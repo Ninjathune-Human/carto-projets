@@ -136,3 +136,64 @@ export function reglagesMemorises(stockage) {
 export function memoriserReglages(stockage, reglages) {
   try { stockage.setItem(CLE_REGLAGES, JSON.stringify(reglagesNormalises(reglages))); return true; } catch { return false; }
 }
+
+/** Anneau fermé, dans le sens horaire (contour extérieur selon la convention ArcGIS), des sommets d'un polygone. */
+export function anneauHoraire(sommets) {
+  let somme = 0;
+  for (let i = 0; i < sommets.length; i++) {
+    const [x1, y1] = sommets[i];
+    const [x2, y2] = sommets[(i + 1) % sommets.length];
+    somme += x1 * y2 - x2 * y1;
+  }
+  const points = somme > 0 ? [...sommets].reverse() : [...sommets];
+  return [...points, points[0]];
+}
+
+const FORMAT_M2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const m2 = (s) => `${FORMAT_M2.format(Math.round(s))} m²`;
+const references = (parcelles) => parcelles.map(p => `${p.section} ${p.numero}`).join(", ");
+
+/** Ligne de résumé de l'emprise d'une étude ; `edition` : emprise en cours de modification. */
+export function resumeEmprise(etude, edition) {
+  if (etude.mode === "parcelles") {
+    if (etude.parcelles.length) return `${references(etude.parcelles)} · ${m2(contenanceTotale(etude.parcelles))}`;
+    return edition ? "Touchez les parcelles de l'emprise" : "Pas d'emprise";
+  }
+  const n = etude.sommets.length;
+  if (n >= 3) return `${n} sommets · touchez le premier pour fermer`;
+  if (n) return n === 1 ? "1 sommet posé" : `${n} sommets posés`;
+  if (etude.emprise.length) {
+    const reste = etude.parcelles.length ? ` · ${references(etude.parcelles)}` : "";
+    return m2(surfaceAnneaux(etude.emprise)) + reste;
+  }
+  return edition ? "Touchez la carte pour poser les sommets" : "Pas d'emprise";
+}
+
+/** Communes en texte : noms séparés par des virgules. */
+export function texteCommunes(communes) {
+  return communes.map(c => c.nom).join(", ");
+}
+
+const memeCommune = (a, b) => (a.code && a.code === b.code) || a.nom.toLocaleLowerCase("fr") === b.nom.toLocaleLowerCase("fr");
+
+/** Ajoute aux communes celles des `ajouts` qui n'y sont pas (même code ou même nom). */
+export function completerCommunes(communes, ajouts) {
+  const suite = [...communes];
+  for (const c of ajouts) if (!suite.some(x => memeCommune(x, c))) suite.push(c);
+  return suite;
+}
+
+/** Communes saisies (noms séparés par des virgules) ; un nom déjà connu garde son code INSEE. */
+export function communesDepuisTexte(texte, communes) {
+  return texte.split(",").map(t => t.trim()).filter(Boolean).map(nom =>
+    communes.find(c => c.nom.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr")) ?? { code: "", nom });
+}
+
+/** Détail d'une ligne de la liste : « communes · MM/AAAA » (date du dernier dossier), parties absentes omises. */
+export function detailEtude(etude) {
+  const parties = [];
+  if (etude.communes.length) parties.push(texteCommunes(etude.communes));
+  const d = etude.dossier ? new Date(etude.dossier) : null;
+  if (d && Number.isFinite(d.getTime())) parties.push(`${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`);
+  return parties.join(" · ");
+}

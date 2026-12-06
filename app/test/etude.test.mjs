@@ -4,6 +4,7 @@ import {
   nouvelleEtude, surfaceAnneaux, seRecoupe, basculerParcelle, codesCommunes, contenanceTotale,
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
+  anneauHoraire, resumeEmprise, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -72,4 +73,35 @@ test("etude_fichier", () => {
   assert.throws(() => depuisFichier(JSON.stringify({ type: "autre", format: 1 })), /pas une étude/);
   assert.throws(() => depuisFichier(JSON.stringify({ type: "carto-projets/etude", format: 2, etude: e })), /plus récente/);
   assert.throws(() => depuisFichier(JSON.stringify({ type: "carto-projets/etude", format: 1, etude: { ...e, emprise: [[["a", 1]]] } })), /illisible/);
+});
+
+test("anneau_horaire", () => {
+  assert.deepEqual(anneauHoraire([[0, 0], [10, 0], [10, 10], [0, 10]]), [[0, 10], [10, 10], [10, 0], [0, 0], [0, 10]]);
+  assert.deepEqual(anneauHoraire([[0, 0], [0, 10], [10, 10], [10, 0]]), [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]);
+});
+
+test("resume_emprise", () => {
+  const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  const la51 = { ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: [] };
+  const la52 = { ident: "b", section: "LA", numero: 52, commune: "06088", contenance: 747, anneaux: [] };
+  assert.match(resumeEmprise({ ...base, mode: "parcelles", parcelles: [la51, la52] }, false), /^LA 51, LA 52 · 1\s492 m²$/u);
+  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]], parcelles: [la51] }, false), "100 m² · LA 51");
+  assert.equal(resumeEmprise(base, false), "Pas d'emprise");
+  assert.equal(resumeEmprise(base, true), "Touchez la carte pour poser les sommets");
+  assert.equal(resumeEmprise({ ...base, mode: "parcelles" }, true), "Touchez les parcelles de l'emprise");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0]] }, true), "1 sommet posé");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
+});
+
+test("communes_et_detail", () => {
+  const nice = { code: "06088", nom: "Nice" };
+  const slv = { code: "06123", nom: "Saint-Laurent-du-Var" };
+  assert.deepEqual(completerCommunes([{ code: "", nom: "nice" }], [nice, slv]), [{ code: "", nom: "nice" }, slv]);
+  assert.deepEqual(completerCommunes([nice], [nice]), [nice]);
+  assert.deepEqual(communesDepuisTexte("Nice,  Saint-Laurent-du-Var , ", [nice]), [nice, { code: "", nom: "Saint-Laurent-du-Var" }]);
+  assert.equal(texteCommunes([nice, slv]), "Nice, Saint-Laurent-du-Var");
+  const e = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  assert.equal(detailEtude(e), "");
+  assert.equal(detailEtude({ ...e, communes: [slv], dossier: "2026-12-06T10:00:00.000Z" }), "Saint-Laurent-du-Var · 12/2026");
 });
