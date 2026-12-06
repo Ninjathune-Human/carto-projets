@@ -129,6 +129,7 @@ test("cartes_milieux_naturels", () => {
   const [continuite] = par.continuite.services;
   assert.equal(continuite.url, "https://cartes.nicecotedazur.org/heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer");
   assert.deepEqual([continuite.couches, continuite.entites, Object.keys(continuite.styles)], [[0, 1, 2], true, ["0", "1", "2"]]);
+  assert.deepEqual(continuite.proches, { couches: [0], rayon: 50 });
   assert.deepEqual(continuite.styles[0].rendu.uniqueValueInfos.map((u) => u.value), ["corridor à conserver", "corridor à restaurer"]);
   for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Milieux naturels", id);
 });

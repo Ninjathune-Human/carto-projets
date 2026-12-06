@@ -48,7 +48,9 @@ Natura 2000, ZNIEFF et Continuité écologique. Validé en conversation le 6 dé
 - Continuité : « Réservoir de biodiversité, zone cœur » (nom du réservoir, détail « Milieu dominant :
   forestier »), « zone élargie », « Corridor écologique à conserver » ou « à restaurer » (détail : état,
   coquille « fonnctionnel » de la donnée corrigée). Contrainte : trame verte et bleue de la Métropole, à
-  prendre en compte dans le projet. Vide : « Aucun réservoir ni corridor écologique ».
+  prendre en compte dans le projet. Vide : « Aucun réservoir, ni corridor à moins de 50 m ». Les corridors
+  (points) sont lus dans un rayon de 50 m (révisé à la vérification : au point, la tolérance de
+  l'identify, 0,8 m, ne les atteignait jamais).
 - Mentions « Indicatif » : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes
   (Natura 2000) ou de la DREAL PACA (ZNIEFF) ; étude de la Métropole Nice Côte d'Azur, 2025 (continuité).
 

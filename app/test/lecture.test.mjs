@@ -235,6 +235,22 @@ test("lire_gpu", () => {
   assert.throws(() => lireGpu(null, "x"));
 });
 
+// Continuité écologique : surfaces lues au point, corridors (points) dans un rayon de 50 m.
+test("lire_point_points_proches", async () => {
+  const f = fetchCartes({
+    "serv all:1,2": ok({ results: [{ layerId: 1, attributes: { nom_rb: "Vallée de la Cagne", mil_dom: "Forestier" } }] }),
+    "serv all:0": ok({ results: [{ layerId: 0, attributes: { enjeu_lib: "corridor à conserver", etat_lib: "état altéré" } }] }),
+  });
+  assert.deepEqual(await lirePoint({ point: POINT, calques: ["continuite"], fetch: f }), { continuite: { elements: [
+    { type: "reservoir-coeur", numero: "", nom: "Vallée de la Cagne", detail: "Milieu dominant : forestier", url: "" },
+    { type: "corridor-conserver", numero: "", nom: "", detail: "État altéré", url: "" },
+  ] } });
+  const tolerances = Object.fromEntries(f.appels.map((a) => [couchesDe(a), new URL(a).searchParams.get("tolerance")]));
+  assert.deepEqual(tolerances, { "all:1,2": "3", "all:0": "189" });
+  const panne = fetchCartes({ "serv all:0": { ok: false, status: 503 } });
+  assert.deepEqual(await lirePoint({ point: POINT, calques: ["continuite"], fetch: panne }), { continuite: { erreur: true } });
+});
+
 test("lire_point_monuments", async () => {
   const f = fetchCartes({
     "gpu wfs_sup:generateur_sup_s": ok({ features: [{ properties: { type: "Classé", nomsuplitt: "Cathédrale" } }] }),

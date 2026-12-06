@@ -220,6 +220,16 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
       )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
         // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
         .catch(() => ({ erreur: true }));
+    } else if (c.services[0].proches) {
+      // Points (proches.couches) lus dans un rayon de proches.rayon m, autres sous-couches au point : deux
+      // identify, l'un en échec rend la carte injoignable.
+      const { url, couches, proches } = c.services[0];
+      const surfaces = couches.filter((id) => !proches.couches.includes(id));
+      lecture = Promise.all([
+        lireService(fetchFn, requeteIdentify(url, point, surfaces), lireResults, delai, signal),
+        lireService(fetchFn, requeteIdentify(url, point, proches.couches, Math.round(proches.rayon / PIXEL_M)), lireResults, delai, signal),
+      ]).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
+        .catch(() => ({ erreur: true }));
     } else {
       const { url, couches } = c.services[0];
       lecture = lireService(fetchFn, requeteIdentify(url, point, couches),

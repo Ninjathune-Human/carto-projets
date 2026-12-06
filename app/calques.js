@@ -98,10 +98,10 @@ const NATURE = "Milieux naturels";
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
 const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
-  { etiquettes, styles, couverture, seules, entites, attribution = ATTRIBUTION } = {}) => ({
+  { etiquettes, styles, couverture, seules, entites, proches, attribution = ATTRIBUTION } = {}) => ({
   id, nom, groupe,
   services: [{ url, couches, ...(url === SERV || entites ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
-    ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
+    ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}), ...(proches ? { proches } : {}) }],
   opacite: 0.8, attribution, classer, vide, mention, ...(couverture ? { couverture } : {}),
 });
 
@@ -145,7 +145,8 @@ const RAYON_RECENSEMENT_M = 500;
  *   demandé (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par
  *   sous-couche de couches, la première listée en haut ; etiquettes = { sous-couche: { champ, couleur,
  *   echelleMax? } } ; styles = { sous-couche: { rendu } (rendu remplacé) ou { paliers, surfacique }
- *   (épaisseur des traits selon l'échelle, voir styles.js) } ;
+ *   (épaisseur des traits selon l'échelle, voir styles.js) } ; proches = { couches, rayon } : sous-couches
+ *   de points lues au toucher dans un rayon de `rayon` m (les autres au point) ;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
  * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, geom?,
@@ -221,9 +222,10 @@ export const CALQUES = [
   carteNature("znieff", "ZNIEFF", [patrinat("patrinat_znieff2:znieff2", RENDU_ZNIEFF2), patrinat("patrinat_znieff1:znieff1", RENDU_ZNIEFF1)],
     classerZnieff, "Hors ZNIEFF", "Indicatif : inventaire du MNHN, à confirmer auprès de la DREAL PACA"),
   // Continuité : service sans couches dynamiques (couleurs de l'image figées), d'où le dessin par entités.
-  carteLue("continuite", "Continuité écologique", NATURE, CONTINUITE, [0, 1, 2], classerContinuite, "Aucun réservoir ni corridor écologique",
-    "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
-      entites: true,
+  // Corridors (points) lus dans un rayon de 50 m : au point, ils ne seraient jamais touchés.
+  carteLue("continuite", "Continuité écologique", NATURE, CONTINUITE, [0, 1, 2], classerContinuite,
+    "Aucun réservoir, ni corridor à moins de 50 m", "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
+      entites: true, proches: { couches: [0], rayon: 50 },
       styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
     }),
 ];
