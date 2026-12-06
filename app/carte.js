@@ -573,8 +573,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   // ------------------------------------------------------------ prise de vue (note d'enjeux)
-  // Carte cachée hors de l'écran, de 1 600 × 1 000 px : la carte de l'écran ne bouge pas. Fonds gardés
-  // d'une vue à l'autre ; calques chargés comme à l'écran (préparations, ajustements des rendus).
+  // Carte cachée hors de l'écran, de 1 600 × 1 000 px : la carte de l'écran ne bouge pas. Calques chargés
+  // comme à l'écran (préparations, ajustements des rendus). Pour chaque vue, la carte est d'abord cadrée,
+  // puis reçoit un fond et un calque neufs : un fond Plan gardé d'une vue à l'autre n'était plus redemandé
+  // au serveur après sa première image (constaté le 6 décembre 2026 : vues élargies sans fond).
   async function creerCapture() {
     const [L, H] = [1600, 1000];
     const boite = document.createElement("div");
@@ -591,7 +593,6 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       ui: { components: [] },
     });
     await vueCapture.when();
-    const fondsCapture = new Map();
     const annule = signal => { if (signal?.aborted) throw new DOMException("Production annulée", "AbortError"); };
 
     // Fin de dessin : la vue reste calme trois relevés de suite (200 ms) avant le délai ; faux sinon.
@@ -642,8 +643,9 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     async function capturer({ fond, calque, anneaux, cadre, echelle, signal }) {
       annule(signal);
       carteVue.removeAll();
-      if (!fondsCapture.has(fond)) fondsCapture.set(fond, new Basemap({ baseLayers: [creerCoucheFond(FONDS.find(f => f.id === fond))] }));
-      carteVue.basemap = fondsCapture.get(fond);
+      carteVue.basemap = null;
+      await vueCapture.goTo({ center: new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR }), scale: echelle }, { animate: false });
+      carteVue.basemap = new Basemap({ baseLayers: [creerCoucheFond(FONDS.find(f => f.id === fond))] });
       if (calque) {
         const def = calqueDe(calque);
         const services = creerServicesCalque(def);
@@ -665,9 +667,6 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
       }));
       carteVue.add(trace);
-      // goTo plutôt que center et scale affectés : affectés, la vue cachée ne redemandait plus l'image du
-      // fond Plan après la première (constaté le 6 décembre 2026 : une seule image exportée par production).
-      await vueCapture.goTo({ center: new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR }), scale: echelle }, { animate: false });
       if (!(await attendreDessin(signal))) return null;
       const { data } = await vueCapture.takeScreenshot({ format: "png", width: L, height: H });
       annule(signal);
