@@ -1,6 +1,6 @@
 // Servitudes d'utilité publique : classement en éléments typés des entités du Géoportail de l'urbanisme
 // (électricité) et des résultats d'identify des services de la Métropole : servitudes (radio, gaz, aérien,
-// captages) et zonages des PPR inondation et mouvements de terrain.
+// captages) et zonages des PPR inondation, mouvements de terrain, incendies de forêt et technologique.
 // Module pur, sans ArcGIS ni réseau. app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
 import { texte, rangerElements } from "./patrimoine.js";
@@ -57,6 +57,12 @@ export const CONTRAINTES_SERVITUDES = {
   "pprmvt-rouge": { libelle: "Zone rouge du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt-bleue": { libelle: "Zone bleue du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt": { libelle: "Zone du PPR mouvements de terrain", contrainte: TEXTE_PPR },
+  "pprif-rouge": { libelle: "Zone rouge du PPR incendies de forêt", contrainte: TEXTE_PPR },
+  "pprif-bleue": { libelle: "Zone bleue du PPR incendies de forêt", contrainte: TEXTE_PPR },
+  "pprif": { libelle: "Zone du PPR incendies de forêt", contrainte: TEXTE_PPR },
+  "pprt-rouge": { libelle: "Zone rouge du PPR technologique", contrainte: TEXTE_PPR },
+  "pprt-bleue": { libelle: "Zone bleue du PPR technologique", contrainte: TEXTE_PPR },
+  "pprt": { libelle: "Zone du PPR technologique", contrainte: TEXTE_PPR },
 };
 
 const ORDRE = Object.keys(CONTRAINTES_SERVITUDES);
@@ -134,4 +140,29 @@ export function classerPprInondation(resultats) {
 /** PPR mouvements de terrain de la Métropole (couche 4). */
 export function classerPprMouvements(resultats) {
   return classer(resultats, [4], (r, a) => zonePpr("pprmvt", a));
+}
+
+// Couleur d'une zone selon la première lettre d'un code (R0, B1a, b2…) : rouge (R), bleue (B), sinon sans couleur.
+const couleurParLettre = (prefixe, code) => {
+  const l = code.charAt(0).toUpperCase();
+  return l === "R" ? `${prefixe}-rouge` : l === "B" ? `${prefixe}-bleue` : prefixe;
+};
+
+/**
+ * PPR incendies de forêt de la Métropole (couche 6) : couleur selon le nom de la zone (R, R0, B0, B1a…),
+ * que le serveur dessine ; le code est parfois incohérent (B0 codé R0).
+ */
+export function classerPprIncendie(resultats) {
+  return classer(resultats, [6], (r, a) => {
+    const nom = texte(a["Nom de la Zone"]);
+    return el(couleurParLettre("pprif", nom), nom);
+  });
+}
+
+/** PPR technologique de la Métropole (couche 7) : couleur selon le code (R, r, B1, b2, G), nom = code, détail = nom de la zone. */
+export function classerPprTechnologique(resultats) {
+  return classer(resultats, [7], (r, a) => {
+    const code = texte(a["Code de la Zone"]);
+    return el(couleurParLettre("pprt", code), code, texte(a["Nom de la Zone"]));
+  });
 }
