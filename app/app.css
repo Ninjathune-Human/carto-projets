@@ -416,3 +416,9 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   .enjeu-ligne, .enjeu-ligne > .chevron { transition: none; }
 }
+
+/* ---------------------------------------------------------------- production de la note */
+
+.etude-production { display: flex; align-items: center; gap: 0.5rem; }
+.etude-production-etape { flex: 1; min-inline-size: 0; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; }
+.etude-production > .btn { flex: none; }

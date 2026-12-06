@@ -18,6 +18,8 @@ import {
 import { creerPanneauEtudes } from "./etudes.js";
 import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
 import { syntheseEnjeux } from "./enjeux.js";
+import { vuesNote, planNote, nomFichierNote, echelleVue, echelleSituation } from "./note.js";
+import { chargerDocx, composerDocx } from "./note-docx.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
@@ -391,6 +393,8 @@ const lectures = new Map();
 let jetonEmprise = 0;
 const TOLERANCE_LECTURE_M = 0.5;
 const DISTANCE_PROXIMITE_M = 1000;
+// Production de la note, une à la fois : id -> { etape, controle (AbortController) }.
+const productions = new Map();
 
 const nomEtude = e => e.nom.trim() || "Étude sans nom";
 const etudeOuverte = () => etudes.find(e => e.id === ouverte) ?? null;
@@ -405,6 +409,8 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
   annuler: annulerEmprise,
   effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e, e.mode, "Emprise effacée"); },
   lire: lireEtude,
+  produire: produireNote,
+  annulerProduction: id => productions.get(id)?.controle.abort(),
   exporter: exporterEtude,
   importer: importerEtude,
   supprimer: supprimerEtude,
@@ -416,7 +422,10 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
 function rendreEtudes(trace = true) {
   const resumes = Object.fromEntries(etudes.map(e => [e.id, resumeEmprise(e, edition && e.id === ouverte)]));
   for (const [id, l] of lectures) if (etudes.find(e => e.id === id)?.emprise !== l.emprise) lectures.delete(id);
-  panneauEtudes.rendre({ etudes, ouverte, edition, reglages: reglagesArchitecte, resumes, lectures: Object.fromEntries(lectures) });
+  panneauEtudes.rendre({
+    etudes, ouverte, edition, reglages: reglagesArchitecte, resumes, lectures: Object.fromEntries(lectures),
+    productions: Object.fromEntries([...productions].map(([id, p]) => [id, { etape: p.etape }])),
+  });
   if (!trace) return;
   const e = etudeOuverte();
   carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
@@ -515,6 +524,77 @@ async function lireEtude(id) {
   if (lectures.get(id)?.jeton !== jeton || !presente(e) || e.emprise !== emprise) return;
   lectures.set(id, { emprise, statut: "faite", synthese: syntheseEnjeux(resultat), resultat, jeton });
   rendreEtudes(false);
+}
+
+function telecharger(blob, nom) {
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = nom;
+  document.body.append(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// Note d'enjeux de l'étude : lecture de toutes les cartes, vues sur la carte cachée, mise en page,
+// téléchargement du .docx, date du dossier enregistrée. Une production à la fois ; « Annuler »
+// interrompt lecture et vues, rien n'est téléchargé ; un échec est annoncé, l'étude reste intacte.
+async function produireNote(id) {
+  const e = etudes.find(x => x.id === id);
+  if (!e || !e.emprise.length || productions.size || lectures.get(id)?.statut === "lecture") return;
+  if (!carte) { message("etude", "Carte indisponible : la note ne peut pas être produite.", true); return; }
+  const controle = new AbortController();
+  const etape = texte => { productions.set(id, { etape: texte, controle }); rendreEtudes(false); };
+  const arreter = () => { if (controle.signal.aborted) throw new DOMException("Production annulée", "AbortError"); };
+  let capture = null;
+  message("etude", null);
+  try {
+    etape("Lecture des cartes…");
+    const emprise = e.emprise;
+    let elargie = null;
+    try {
+      const anneaux = carte.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M);
+      if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
+    } catch { /* proximité non lue : cartes concernées injoignables */ }
+    const resultat = await lireEmprise({
+      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), signal: controle.signal,
+    });
+    arreter();
+    const synthese = syntheseEnjeux(resultat);
+    lectures.set(id, { emprise, statut: "faite", synthese, resultat, jeton: ++jetonEmprise });
+
+    const vues = vuesNote(synthese);
+    const cadreEmprise = etendueAnneaux(emprise);
+    const cadreElargi = elargie ? etendueAnneaux(elargie) : cadreEmprise;
+    const echelle = echelleVue(cadreEmprise);
+    capture = await carte.creerCapture();
+    const images = {};
+    for (const [i, v] of vues.entries()) {
+      etape(`Vues ${i + 1}/${vues.length}…`);
+      const cadre = v.proches ? cadreElargi : cadreEmprise;
+      const echelleVueCourante = v.situation ? echelleSituation(echelle) : v.proches ? echelleVue(cadreElargi) : echelle;
+      images[v.cle] = await capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal });
+    }
+
+    etape("Mise en page…");
+    const date = new Date();
+    const docx = await chargerDocx();
+    arreter();
+    const blob = await composerDocx(planNote({ etude: e, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date }), images, docx);
+    arreter();
+    telecharger(blob, nomFichierNote(e, date));
+    if (presente(e)) {
+      e.dossier = date.toISOString();
+      enregistrer(e);
+    }
+  } catch (err) {
+    if (err?.name !== "AbortError") message("etude", `Note non produite (${err?.message || err}). L'étude est intacte.`, true);
+  } finally {
+    capture?.detruire();
+    productions.delete(id);
+    rendreEtudes(false);
+  }
 }
 
 function changerChamp(id, nom, valeur) {
