@@ -185,3 +185,13 @@ test("fiches_reelles_4b", () => {
     if (f) assert.equal(f.zones[code].famille, null, `${id} ${code}`);
   }
 });
+
+test("dispositions_majuscule", () => {
+  for (const id of [...Object.keys(CODES_4A), ...Object.keys(CODES_4B)]) {
+    const f = ficheReglement(id);
+    const blocs = [...Object.values(f.familles), ...Object.values(f.zones)];
+    for (const b of blocs) for (const [s, t] of Object.entries(b.dispositions)) {
+      assert.ok(!t || /^[A-ZÀ-Ý]/.test(t), `${id} ${s} : ${t.slice(0, 30)}`);
+    }
+  }
+});
