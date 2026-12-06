@@ -22,7 +22,8 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb"]);
+    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb",
+    "natura2000", "znieff", "continuite"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -67,11 +68,12 @@ test("calques_descriptions", () => {
   const GPU = ["monuments", "sites", "electricite"];
   const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
+  const PATRINAT = ["natura2000", "znieff"];
   for (const c of CALQUES) {
     assert.ok(c.nom && c.groupe, c.id);
     if (c.id !== "cadastre") assert.equal(c.attribution, GPU.includes(c.id) ? "Géoportail de l'urbanisme"
       : DDTM.includes(c.id) ? "Métropole Nice Côte d'Azur ; DDTM" : GEORISQUES.includes(c.id) ? "Géorisques (BRGM)"
-        : "Métropole Nice Côte d'Azur", c.id);
+        : PATRINAT.includes(c.id) ? "PatriNat (OFB, MNHN)" : "Métropole Nice Côte d'Azur", c.id);
     if (c.id === "plum" || c.id === "cadastre") { assert.equal(c.classer, undefined); continue; }
     assert.equal(typeof c.classer, "function", c.id);
     assert.ok(c.services.length >= 1, c.id);
@@ -79,7 +81,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
 });
 
@@ -108,12 +110,41 @@ test("services_gpu", () => {
   assert.deepEqual(EMPRISE_METROPOLE, [1002044, 6291137, 1055972, 6370110]);
 });
 
+test("parametres_gpu_patrinat", () => {
+  assert.deepEqual(parametresGpu({ gpu: "patrinat_zps:zps", geom: "geom", srs: "EPSG:4326", champs: ["id_mnhn", "nom_site", "url_fiche"] }), {
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: "patrinat_zps:zps", outputFormat: "application/json", srsName: "EPSG:4326",
+    propertyName: "id_mnhn,nom_site,url_fiche,geom", cql_filter: "BBOX(geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
+});
+
+test("cartes_milieux_naturels", () => {
+  const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
+  const champs = ["id_mnhn", "nom_site", "url_fiche"];
+  assert.deepEqual(par.natura2000.services.map((s) => [s.gpu, s.geom, s.champs, s.filtre]), [
+    ["patrinat_sic:sic", "geom", champs, undefined], ["patrinat_zps:zps", "geom", champs, undefined]]);
+  assert.deepEqual(par.znieff.services.map((s) => s.gpu), ["patrinat_znieff2:znieff2", "patrinat_znieff1:znieff1"]);
+  // PatriNat : CRS:84 rend un membre crs « urn:ogc:def:crs:CRS::84 » refusé par la GeoJSONLayer ; EPSG:4326
+  // rend « urn:ogc:def:crs:EPSG::4326 », accepté, coordonnées toujours en longitude puis latitude.
+  for (const s of [...par.natura2000.services, ...par.znieff.services]) assert.equal(parametresGpu(s).srsName, "EPSG:4326", s.gpu);
+  assert.equal(par.natura2000.services[1].rendu.symbol.style, "backward-diagonal");
+  const [continuite] = par.continuite.services;
+  assert.equal(continuite.url, "https://cartes.nicecotedazur.org/heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer");
+  assert.deepEqual([continuite.couches, continuite.entites, Object.keys(continuite.styles)], [[0, 1, 2], true, ["0", "1", "2"]]);
+  assert.deepEqual(continuite.proches, { couches: [0], rayon: 50 });
+  assert.deepEqual(continuite.styles[0].rendu.uniqueValueInfos.map((u) => u.value), ["corridor à conserver", "corridor à restaurer"]);
+  for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Milieux naturels", id);
+  // Hors site, l'évaluation des incidences peut s'imposer aux projets listés (C. env., R. 414-19 II).
+  assert.match(par.natura2000.mention, /hors site.*R\. 414-19/);
+  // Corridors cherchés dans un carré de 100 m de côté : « à proximité », jamais une distance promise.
+  assert.equal(par.continuite.vide, "Ni réservoir au point, ni corridor à proximité");
+});
+
 test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
     ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
     ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb"]],
+    ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
   ]);
 });
 
@@ -219,7 +250,7 @@ test("cartes_dessinees_par_entites", () => {
   const SERV = "https://cartes.nicecotedazur.org/heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const duServiceServitudes = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
   assert.deepEqual(duServiceServitudes, ["radio", "gaz", "aerien", "captages"]);
-  const parEntites = [...duServiceServitudes, "peb"];
+  const parEntites = [...duServiceServitudes, "peb", "continuite"];
   for (const c of CALQUES) assert.equal(c.services[0].entites === true, parEntites.includes(c.id), c.id);
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
   for (const id of ["gaz", "aerien", "captages"]) assert.equal(par[id].services[0].etiquettes, undefined, id);

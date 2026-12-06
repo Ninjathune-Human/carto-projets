@@ -7,6 +7,7 @@ import { CALQUES } from "./calques.js";
 import { CONTRAINTES } from "./patrimoine.js";
 import { CONTRAINTES_SERVITUDES } from "./servitudes.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
+import { CONTRAINTES_NATURE } from "./nature.js";
 
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
@@ -105,14 +106,22 @@ export function creerFiche(conteneur, { fermer }) {
     return rubrique("Parcelle", ligne(reference), ...(contenance ? [ligne(contenance)] : []));
   }
 
-  const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type];
+  const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type];
 
-  // Un élément : sa ligne (libellé, numéro, nom) puis son détail éventuel. Type inconnu : ignoré.
-  function ligneElement({ type, numero, nom, detail }) {
+  // Un élément : sa ligne (libellé, numéro, nom, lien vers sa fiche si son type en prévoit un) puis son
+  // détail éventuel. Type inconnu : ignoré.
+  function ligneElement({ type, numero, nom, detail, url }) {
     const l = noeud("p", "fiche-ligne fiche-element");
     l.append(noeud("span", "fiche-element-type", texteType(type).libelle));
     if (numero) l.append(noeud("span", "fiche-element-numero", ` n°\u00a0${numero}`));
     if (nom) l.append(noeud("span", "fiche-element-nom", `, ${nom}`));
+    if (url && texteType(type).lien) {
+      const lien = noeud("a", "fiche-lien", texteType(type).lien);
+      lien.href = url;
+      lien.target = "_blank";
+      lien.rel = "noopener";
+      l.append(lien);
+    }
     return detail ? [l, noeud("p", "fiche-ligne fiche-detail", detail)] : [l];
   }
 

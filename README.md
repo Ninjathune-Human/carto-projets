@@ -6,12 +6,12 @@
 
 ## Français
 
-Déposez vos projets AutoCAD sur la carte de la Métropole Nice Côte d'Azur, touchez un point, et voyez ce qui s'y applique : PLUm, cadastre, patrimoine, servitudes, risques et bruit.
+Déposez vos projets AutoCAD sur la carte de la Métropole Nice Côte d'Azur, touchez un point, et voyez ce qui s'y applique : PLUm, cadastre, patrimoine, servitudes, risques et bruit, milieux naturels.
 
 **Principes**
 
 - Un ZIP eTransmit déposé sur la carte est lu dans le navigateur par un moteur Rust compilé en WebAssembly. Le dessin maître et ses xréfs sont placés en Lambert 93 ; le système du plan est reconnu seul (Lambert 93, CC43, CC44, Lambert II étendu, Lambert III).
-- Vingt cartes thématiques en quatre groupes, lues sur les services de la Métropole, du Géoportail de l'urbanisme et de Géorisques.
+- Vingt-trois cartes thématiques en cinq groupes, lues sur les services de la Métropole, du Géoportail de l'urbanisme, de Géorisques et de l'inventaire national du patrimoine naturel.
 - Toucher la carte remplit une fiche : zone et règlement du PLUm, parcelle, et pour chaque carte allumée les contraintes avec leur source.
 - Rien à installer, ni compte ni clé : pages statiques sur GitHub Pages, projets gardés dans le navigateur.
 
@@ -21,16 +21,16 @@ Détails, outils et tests : [docs/guide.md](docs/guide.md).
 
 - Code : aucune licence publiée à ce jour (tous droits réservés).
 - Dépendances : acadrust (MPL-2.0) ; lyon, i_overlay, proj4rs, serde, wasm-bindgen (MIT ou Apache-2.0) ; zip (MIT) ; ArcGIS Maps SDK for JavaScript, sous les conditions d'Esri. libredwg-web (GPL-3.0) ne sert qu'au banc d'essais et n'est jamais livré.
-- Données : chaque carte garde la licence de son producteur (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques), cité sur la carte. Grille NTF vers RGF93 de l'IGN : Licence Ouverte Etalab 2.0.
+- Données : chaque carte garde la licence de son producteur (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques, PatriNat : OFB et MNHN), cité sur la carte. Grille NTF vers RGF93 de l'IGN : Licence Ouverte Etalab 2.0.
 
 ## English
 
-Drop your AutoCAD projects onto the map of the Métropole Nice Côte d'Azur, tap a point, and see what applies there: local plan (PLUm), land registry, heritage, easements, risks and noise.
+Drop your AutoCAD projects onto the map of the Métropole Nice Côte d'Azur, tap a point, and see what applies there: local plan (PLUm), land registry, heritage, easements, risks and noise, natural areas.
 
 **How it works**
 
 - An eTransmit ZIP dropped on the map is read in the browser by a Rust engine compiled to WebAssembly. The master drawing and its xrefs are placed in Lambert 93; the drawing's coordinate system is detected automatically (Lambert 93, CC43, CC44, extended Lambert II, Lambert III).
-- Twenty thematic maps in four groups, read from the services of the Métropole, the French urban planning portal (Géoportail de l'urbanisme) and Géorisques.
+- Twenty-three thematic maps in five groups, read from the services of the Métropole, the French urban planning portal (Géoportail de l'urbanisme), Géorisques and the national natural heritage inventory.
 - Tapping the map fills a card: PLUm zone and rules, land parcel, and for each map turned on, the constraints with their source.
 - Nothing to install, no account, no key: static pages on GitHub Pages, projects kept in the browser.
 
@@ -40,4 +40,4 @@ Details, tools and tests (in French): [docs/guide.md](docs/guide.md).
 
 - Code: no licence published yet (all rights reserved).
 - Dependencies: acadrust (MPL-2.0); lyon, i_overlay, proj4rs, serde, wasm-bindgen (MIT or Apache-2.0); zip (MIT); ArcGIS Maps SDK for JavaScript, under Esri's terms. libredwg-web (GPL-3.0) is used only by the test bench and never shipped.
-- Data: each map keeps its producer's licence (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques), credited on the map. IGN's NTF to RGF93 grid: Licence Ouverte Etalab 2.0.
+- Data: each map keeps its producer's licence (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques, PatriNat: OFB and MNHN), credited on the map. IGN's NTF to RGF93 grid: Licence Ouverte Etalab 2.0.

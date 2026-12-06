@@ -1,11 +1,12 @@
 // Lecture d'un point de la carte, en Lambert 93 : PLUm (identify), parcelle cadastrale (query) et cartes
-// thématiques classées (patrimoine, servitudes, risques et bruit), de la Métropole (identify sur leurs
-// sous-couches), du Géoportail de l'urbanisme (GPU : une requête WFS GetFeature par couche de la carte)
-// ou de Géorisques (API v1 au point converti en WGS84), résultats classés par la carte. Module pur, sans
+// thématiques classées (patrimoine, servitudes, risques et bruit, milieux naturels), de la Métropole
+// (identify sur leurs sous-couches ; points de la continuité écologique dans un carré de 100 m), du flux
+// WFS de la Géoplateforme (GPU et PatriNat : une requête GetFeature par couche de la carte) ou de
+// Géorisques (API v1 au point converti en WGS84), résultats classés par la carte. Module pur, sans
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
@@ -61,17 +62,18 @@ export function requeteParcelle(url, [x, y]) {
 }
 
 /**
- * Adresse de la lecture au point [x, y] (Lambert 93) d'une couche du GPU { gpu, filtre, champs } :
+ * Adresse de la lecture au point [x, y] (Lambert 93) d'une couche du GPU { gpu, geom?, filtre?, champs } :
  * entités qui coupent le carré de demi-côté `tolerance` pixels centré au point, sans géométrie.
  * Le préfixe SRID=2154; est indispensable : sans lui le GPU ne renvoie rien.
  */
-export function requeteGpu({ gpu, filtre, champs }, [x, y], tolerance = 3) {
+export function requeteGpu({ gpu, geom = "the_geom", filtre, champs }, [x, y], tolerance = 3) {
   const d = tolerance * PIXEL_M;
   const [x1, y1, x2, y2] = [x - d, y - d, x + d, y + d];
+  const carre = `INTERSECTS(${geom},SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`;
   const p = new URLSearchParams({
-    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
     outputFormat: "application/json", propertyName: champs.join(","), count: String(MAX_ENTITES_GPU),
-    cql_filter: `(${filtre}) AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`,
+    cql_filter: filtre ? `(${filtre}) AND ${carre}` : carre,
   });
   return `${URL_GPU}?${p}`;
 }
@@ -218,6 +220,16 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
         lireService(fetchFn, requeteGpu(s, point), (j) => lireGpu(j, s.gpu), delai, signal),
       )).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
         // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
+        .catch(() => ({ erreur: true }));
+    } else if (c.services[0].proches) {
+      // Points (proches.couches) lus jusqu'à proches.rayon m (carré), autres sous-couches au point : deux
+      // identify, l'un en échec rend la carte injoignable.
+      const { url, couches, proches } = c.services[0];
+      const surfaces = couches.filter((id) => !proches.couches.includes(id));
+      lecture = Promise.all([
+        lireService(fetchFn, requeteIdentify(url, point, surfaces), lireResults, delai, signal),
+        lireService(fetchFn, requeteIdentify(url, point, proches.couches, Math.round(proches.rayon / PIXEL_M)), lireResults, delai, signal),
+      ]).then((lus) => (lus.every(Array.isArray) ? { elements: c.classer(lus.flat()) } : { erreur: true }))
         .catch(() => ({ erreur: true }));
     } else {
       const { url, couches } = c.services[0];

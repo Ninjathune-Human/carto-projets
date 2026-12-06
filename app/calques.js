@@ -1,5 +1,6 @@
-// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes, risques et bruit) en Lambert 93, de la
-// Métropole, du Géoportail de l'urbanisme (GPU) ou de Géorisques (BRGM) : description, ordre de pose,
+// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes, risques et bruit, milieux naturels) en
+// Lambert 93, de la Métropole, du Géoportail de l'urbanisme (GPU), de Géorisques (BRGM) ou de l'inventaire
+// national du patrimoine naturel (PatriNat, sur le flux du GPU) : description, ordre de pose,
 // mémoire de celles qui sont allumées.
 // Module pur, sans ArcGIS : app/carte.js construit les couches, app/lecture.js interroge les cartes qui
 // ont un classement. Ajouter une carte = une entrée de CALQUES (et son id dans ORDRE_CARTE).
@@ -9,6 +10,7 @@ import {
   classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
+import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
@@ -16,6 +18,7 @@ const PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer";
 const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
+const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
@@ -67,24 +70,49 @@ const RENDU_PEB = {
     .map(([value, rgb]) => ({ value, symbol: zonePeb(rgb) })),
 };
 
+// Milieux naturels : Natura 2000 (Habitats en aplat vert, Oiseaux en hachures bleues par-dessus), ZNIEFF
+// (type 2 en contour pointillé, type 1 en aplat olive), continuité écologique (réservoirs en aplats verts,
+// corridors en points verts à conserver ou orange à restaurer).
+const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5);
+const RENDU_ZPS = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
+const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25);
+const RENDU_ZNIEFF2 = { type: "simple", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
+const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1);
+const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75);
+const rond = (rgb) => ({ type: "simple-marker", style: "circle", size: 8, color: [...rgb, 0.95], outline: { color: [255, 255, 255, 1], width: 1 } });
+const RENDU_CORRIDORS = {
+  type: "unique-value", field: "enjeu_lib", defaultSymbol: rond([120, 120, 120]),
+  uniqueValueInfos: [{ value: "corridor à conserver", symbol: rond([30, 130, 70]) }, { value: "corridor à restaurer", symbol: rond([230, 120, 20]) }],
+};
+const CHAMPS_PATRINAT = ["id_mnhn", "nom_site", "url_fiche"];
+// PatriNat demandé en EPSG:4326 : en CRS:84, son GeoJSON porte un membre crs que le SDK refuse (constaté
+// le 6 décembre 2026) ; en EPSG:4326, les coordonnées restent en longitude puis latitude.
+const patrinat = (gpu, rendu) => ({ gpu, geom: "geom", srs: "EPSG:4326", champs: CHAMPS_PATRINAT, rendu });
+
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
 export const MENTION_GEORISQUES = "Indicatif, d'après Géorisques (BRGM)";
 const RISQUES = "Risques et bruit";
+const NATURE = "Milieux naturels";
 
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
 const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
-  { etiquettes, styles, couverture, seules, entites, attribution = ATTRIBUTION } = {}) => ({
+  { etiquettes, styles, couverture, seules, entites, proches, attribution = ATTRIBUTION } = {}) => ({
   id, nom, groupe,
   services: [{ url, couches, ...(url === SERV || entites ? { entites: true } : {}), ...(seules ? { seules: true } : {}),
-    ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}) }],
+    ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}), ...(proches ? { proches } : {}) }],
   opacite: 0.8, attribution, classer, vide, mention, ...(couverture ? { couverture } : {}),
 });
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
 const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
   id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
+});
+
+// Carte de l'inventaire du patrimoine naturel (PatriNat, flux WFS du GPU) : comme une carte du GPU.
+const carteNature = (id, nom, services, classer, vide, mention) => ({
+  id, nom, groupe: NATURE, services, opacite: 0.8, attribution: "PatriNat (OFB, MNHN)", classer, vide, mention,
 });
 
 // Carte de Géorisques, dessinée par l'appli (`dessin` : image ou points de la couche `couche`), lue au
@@ -117,13 +145,15 @@ const RAYON_RECENSEMENT_M = 500;
  *   demandé (constaté le 3 décembre 2026). entites : dessiné par le navigateur, une couche d'entités par
  *   sous-couche de couches, la première listée en haut ; etiquettes = { sous-couche: { champ, couleur,
  *   echelleMax? } } ; styles = { sous-couche: { rendu } (rendu remplacé) ou { paliers, surfacique }
- *   (épaisseur des traits selon l'échelle, voir styles.js) } ;
+ *   (épaisseur des traits selon l'échelle, voir styles.js) } ; proches = { couches, rayon } : sous-couches
+ *   de points lues au toucher dans le carré de demi-côté `rayon` m centré au point (les autres au point) ;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
- * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, filtre,
- *   champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe wfs_sup:),
- *   filtre = condition CQL sur ses entités (suptype en minuscules), champs = propriétés lues au toucher
- *   et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
+ * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, geom?,
+ *   srs?, filtre?, champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe
+ *   wfs_sup:, ou complet pour un autre producteur du même flux : patrinat_sic:sic), geom = champ de
+ *   géométrie (the_geom par défaut), srs = système demandé pour le dessin (CRS:84 par défaut), filtre = condition CQL sur ses entités (suptype en minuscules),
+ *   facultative ; champs = propriétés lues au toucher et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
  *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
  * - services de Géorisques, dessinés par l'appli : { image, couche, echelles: [min, max], api } (image du
@@ -132,7 +162,7 @@ const RAYON_RECENSEMENT_M = 500;
  *   rga, cavites, mvt, zonage_sismique), rayon en m ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
- * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0], ou des
+ * - classer(results) : éléments { type, numero, nom, detail, url? } d'un identify sur services[0], ou des
  *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; pour Géorisques,
  *   classer(json) reçoit la réponse de l'API (null si elle est vide) ; absent pour les cartes lues
  *   autrement (PLUm, cadastre) ;
@@ -187,6 +217,19 @@ export const CALQUES = [
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
+  carteNature("natura2000", "Natura 2000", [patrinat("patrinat_sic:sic", RENDU_ZSC), patrinat("patrinat_zps:zps", RENDU_ZPS)],
+    classerNatura2000, "Hors site Natura 2000", "Indicatif : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes ; "
+      + "hors site, l'évaluation des incidences s'impose aussi aux projets listés (C. env., art. R. 414-19)"),
+  carteNature("znieff", "ZNIEFF", [patrinat("patrinat_znieff2:znieff2", RENDU_ZNIEFF2), patrinat("patrinat_znieff1:znieff1", RENDU_ZNIEFF1)],
+    classerZnieff, "Hors ZNIEFF", "Indicatif : inventaire du MNHN, à confirmer auprès de la DREAL PACA"),
+  // Continuité : service sans couches dynamiques (couleurs de l'image figées), d'où le dessin par entités.
+  // Corridors (points) cherchés jusqu'à 50 m du point (carré de 100 m de côté de l'identify, d'où
+  // « à proximité ») : au point, ils ne seraient jamais touchés.
+  carteLue("continuite", "Continuité écologique", NATURE, CONTINUITE, [0, 1, 2], classerContinuite,
+    "Ni réservoir au point, ni corridor à proximité", "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
+      entites: true, proches: { couches: [0], rayon: 50 },
+      styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
+    }),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
@@ -220,20 +263,26 @@ export function couchesTraits(service) {
 
 /**
  * Requête GetFeature (paramètres du flux URL_GPU) d'une couche du GPU sur toute l'emprise de la
- * Métropole, avec ses champs et sa géométrie. Le GeoJSON est demandé en WGS84 (CRS:84, longitude
- * puis latitude) : la GeoJSONLayer du SDK refuse tout autre membre `crs` et reprojette elle-même
- * en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
+ * Métropole, avec ses champs et sa géométrie. Le GeoJSON est demandé en WGS84, longitude puis latitude
+ * (CRS:84, ou `srs` du service) : la GeoJSONLayer du SDK n'accepte que certains membres `crs` et
+ * reprojette elle-même en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
  */
-export function parametresGpu({ gpu, filtre, champs }) {
+export function parametresGpu({ gpu, geom = "the_geom", srs = "CRS:84", filtre, champs }) {
+  const bbox = `BBOX(${geom},${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`;
   return {
-    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
-    outputFormat: "application/json", srsName: "CRS:84", propertyName: [...champs, "the_geom"].join(","),
-    cql_filter: `(${filtre}) AND BBOX(the_geom,${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`,
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
+    outputFormat: "application/json", srsName: srs, propertyName: [...champs, geom].join(","),
+    cql_filter: filtre ? `(${filtre}) AND ${bbox}` : bbox,
   };
 }
 
+/** Type WFS d'un service du flux : `gpu` complet s'il a un préfixe (patrinat_sic:sic), sinon type du GPU (wfs_sup:). */
+export function typeWfs(gpu) {
+  return gpu.includes(":") ? gpu : `wfs_sup:${gpu}`;
+}
+
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**

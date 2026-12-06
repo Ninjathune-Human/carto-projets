@@ -151,8 +151,8 @@ test("liste_cartes", () => {
   const { boutons } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], ouvertes: [], basculer: (id, allume) => appels.push([id, allume]), basculerSection() {} });
   const titres = [];
   (function parcourir(e) { if (e.classes?.has("cartes-groupe-nom")) titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
-  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes", "Risques et bruit"]);
-  assert.equal(Object.keys(boutons).length, 20);
+  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes", "Risques et bruit", "Milieux naturels"]);
+  assert.equal(Object.keys(boutons).length, 23);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
   assert.equal(b.type, "button");
@@ -203,7 +203,7 @@ test("liste_cartes_sections", () => {
   b.click();
   assert.equal(corps(urbanisme).hidden, true);
   assert.deepEqual(sections, [["Urbanisme", true], ["Urbanisme", false]]);
-  assert.equal(new Set(c.enfants.map(s => corps(s).id)).size, 4);
+  assert.equal(new Set(c.enfants.map(s => corps(s).id)).size, 5);
 });
 
 test("liste_cartes_nombres", () => {

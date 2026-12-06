@@ -210,6 +210,12 @@ test("requete_identify_tolerance", () => {
   assert.equal(new URL(requeteIdentify(SERV, POINT, [25], 95)).searchParams.get("tolerance"), "95");
 });
 
+test("requete_gpu_patrinat", () => {
+  const u = new URL(requeteGpu({ gpu: "patrinat_sic:sic", geom: "geom", champs: ["id_mnhn", "nom_site", "url_fiche"] }, [1039731, 6312718]));
+  assert.equal(u.searchParams.get("typeNames"), "patrinat_sic:sic");
+  assert.match(u.searchParams.get("cql_filter"), /^INTERSECTS\(geom,SRID=2154;POLYGON\(\(/);
+});
+
 test("requete_gpu", () => {
   const s = { gpu: "assiette_sup_s", filtre: "suptype='ac1'", champs: ["typeass", "nomsuplitt"] };
   const u = new URL(requeteGpu(s, [1044500, 6298800]));
@@ -227,6 +233,22 @@ test("lire_gpu", () => {
     [{ layerId: "generateur_sup_s", attributes: { type: "Classé" } }, { layerId: "generateur_sup_s", attributes: {} }]);
   assert.throws(() => lireGpu({}, "x"));
   assert.throws(() => lireGpu(null, "x"));
+});
+
+// Continuité écologique : surfaces lues au point, corridors (points) dans un rayon de 50 m.
+test("lire_point_points_proches", async () => {
+  const f = fetchCartes({
+    "serv all:1,2": ok({ results: [{ layerId: 1, attributes: { nom_rb: "Vallée de la Cagne", mil_dom: "Forestier" } }] }),
+    "serv all:0": ok({ results: [{ layerId: 0, attributes: { enjeu_lib: "corridor à conserver", etat_lib: "état altéré" } }] }),
+  });
+  assert.deepEqual(await lirePoint({ point: POINT, calques: ["continuite"], fetch: f }), { continuite: { elements: [
+    { type: "reservoir-coeur", numero: "", nom: "Vallée de la Cagne", detail: "Milieu dominant : forestier", url: "" },
+    { type: "corridor-conserver", numero: "", nom: "", detail: "État altéré", url: "" },
+  ] } });
+  const tolerances = Object.fromEntries(f.appels.map((a) => [couchesDe(a), new URL(a).searchParams.get("tolerance")]));
+  assert.deepEqual(tolerances, { "all:1,2": "3", "all:0": "189" });
+  const panne = fetchCartes({ "serv all:0": { ok: false, status: 503 } });
+  assert.deepEqual(await lirePoint({ point: POINT, calques: ["continuite"], fetch: panne }), { continuite: { erreur: true } });
 });
 
 test("lire_point_monuments", async () => {
