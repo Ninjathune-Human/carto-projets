@@ -10,7 +10,7 @@ const CHAMPS = [["nom", "Nom"], ["client", "Client"], ["adresse", "Adresse"], ["
 const CHAMPS_ARCHITECTE = [["nom", "Nom", "text"], ["agence", "Agence", "text"], ["adresse", "Adresse", "text"], ["telephone", "Téléphone", "tel"], ["courriel", "Courriel", "email"]];
 const MODES = [["dessin", "Dessiner"], ["parcelles", "Parcelles"]];
 const PLUS = "M10 4v12M4 10h12";
-const ETATS = { releve: "Contrainte relevée", rien: "Rien à signaler", injoignable: "Injoignable" };
+const ETATS = { releve: "Contrainte relevée", rien: "Rien à signaler", injoignable: "Injoignable", "hors-couverture": "Donnée absente ici" };
 
 /**
  * Crée le panneau dans `conteneur`. actions : nouvelle(), ouvrir(id | null), champ(id, nom, valeur),
@@ -181,23 +181,27 @@ export function creerPanneauEtudes(conteneur, actions) {
     resume.setAttribute("aria-live", "polite");
     emprise.append(segments, modifier, edition, resume);
 
-    // Lecture de l'emprise : sur sa propre ligne, au-dessus d'Exporter et Supprimer qui ne bougent plus.
+    // Lire l'emprise, Exporter et Supprimer sur une ligne, la synthèse dessous : la lecture ne les
+    // déplace pas.
     const lire = bouton("Lire l'emprise", null, () => actions.lire(id));
     lire.classList.add("etude-lire");
     const lecture = el("div", "etude-lecture");
     lecture.setAttribute("aria-live", "polite");
 
     const fichiers = el("div", "etude-actions");
-    fichiers.append(bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
+    fichiers.append(lire, bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
 
-    corps.append(blocChamps, emprise, lire, lecture, fichiers);
+    corps.append(blocChamps, emprise, fichiers, lecture);
     return { champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume, lire, lecture, lectureRendue: null };
   }
 
   // Lignes d'une carte dans la synthèse : éléments (libellé, numéro, nom, « à moins de 1 km »), zones et
   // prescriptions du PLUm, ou son état s'il n'y a rien à montrer.
-  function lignesCarte({ nom, etat, resultat }) {
-    if (etat !== "releve") return [el("p", "enjeu-carte", `${nom} : ${etat === "rien" ? "rien à signaler" : "injoignable"}`)];
+  function lignesCarte({ nom, etat, couverture, resultat }) {
+    const limite = couverture ? `donnée disponible à ${couverture}` : "";
+    if (etat === "hors-couverture") return [el("p", "enjeu-carte", `${nom} : ${limite}`)];
+    if (etat === "rien") return [el("p", "enjeu-carte", `${nom} : rien à signaler${limite ? ` (${limite})` : ""}`)];
+    if (etat === "injoignable") return [el("p", "enjeu-carte", `${nom} : injoignable`)];
     const lignes = [el("p", "enjeu-carte", nom)];
     if (resultat.zones) {
       for (const z of resultat.zones) lignes.push(el("p", "enjeu-element", [z.code, z.libelle].filter(Boolean).join(" ")));

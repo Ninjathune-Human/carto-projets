@@ -163,4 +163,14 @@ test("panneau_lecture", async () => {
   assert.match(texteDe(corps(lignes[0])), /UEl Zone urbaine/);
   assert.match(texteDe(corps(lignes[0])), /Mixité sociale/);
   assert.match(texteDe(corps(lignes[3])), /PPR inondation : injoignable/);
+  // Lire l'emprise, Exporter et Supprimer sur une même ligne, la synthèse dessous : ils ne bougent pas.
+  const corpsEtude = parClasse(li(), "etude-corps");
+  const actions = parClasse(corpsEtude, "etude-actions");
+  assert.deepEqual(actions.enfants.map(texteDe), ["Lire l'emprise", "Exporter", "Supprimer"]);
+  assert.ok(corpsEtude.enfants.indexOf(actions) < corpsEtude.enfants.indexOf(parClasse(corpsEtude, "etude-lecture")));
+  resultat.cadastre = { parcelles: [{ commune: "06123" }] };
+  p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
+  const eau = trouver(li(), (x) => x.classes?.has("enjeu-ligne") && texteDe(x).startsWith("Ressource en eau"));
+  assert.equal(texteDe(eau), "Ressource en eauDonnée absente ici");
+  assert.match(texteDe(trouver(li(), (x) => x.id === eau.getAttribute("aria-controls"))), /Captages d'eau : donnée disponible à Nice seulement/);
 });

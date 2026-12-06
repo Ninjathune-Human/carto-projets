@@ -381,7 +381,6 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 
 /* ---------------------------------------------------------------- lecture de l'emprise : synthèse par enjeu */
 
-.etude-corps > .etude-lire { align-self: flex-start; }
 .etude-lecture:empty { display: none; }
 .etude-lecture-attente { margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); }
 .enjeux { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }

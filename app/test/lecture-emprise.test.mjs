@@ -33,6 +33,11 @@ test("echantillon", () => {
   const cercle = Array.from({ length: 40 }, (_, i) => [Math.cos(-i * Math.PI / 20) * 100, Math.sin(-i * Math.PI / 20) * 100]);
   assert.equal(pointsEchantillon([[...cercle, cercle[0]]]).length, 9);
   assert.equal(rayonEmprise([CARRE], [5, 5]), Math.sqrt(50));
+  // Petite emprise en Lambert 93 : sans recentrage, les produits de coordonnées de 10^6 perdent le centre.
+  const [x0, y0] = [1039775.5695778577, 6308272.36662298]; // tirage où l'écart mesuré atteignait 83 m
+  const petit = [[x0, y0], [x0, y0 + 5], [x0 + 5, y0 + 5], [x0 + 5, y0], [x0, y0]];
+  const [cx, cy] = centreAnneaux([petit]);
+  assert.ok(Math.hypot(cx - x0 - 2.5, cy - y0 - 2.5) < 0.01, `${cx - x0}, ${cy - y0}`);
 });
 
 const EMPRISE = [[[1043400, 6298600], [1043400, 6298700], [1043500, 6298700], [1043500, 6298600], [1043400, 6298600]]];
@@ -85,6 +90,10 @@ test("gpu_emprise", () => {
   const longue = requeteGpuEmprise(service, [[...scie, scie[0]]]);
   assert.ok(longue.length <= 6000, String(longue.length));
   assert.match(new URL(longue).searchParams.get("cql_filter"), /^\(suptype='ac1'\) AND INTERSECTS\(the_geom,SRID=2154;POLYGON\(\(/);
+  // Dents de scie de 40 m : au-delà de 4 m de tolérance, rectangle englobant (rien de manqué en bordure).
+  const grosse = scie.map(([x, y], i) => [x + (i % 2 ? 20 : -20), y]);
+  assert.match(new URL(requeteGpuEmprise(service, [[...grosse, grosse[0]]])).searchParams.get("cql_filter"),
+    /POLYGON\(\([\d.]+ [\d.]+,[\d.]+ [\d.]+,[\d.]+ [\d.]+,[\d.]+ [\d.]+,[\d.]+ [\d.]+\)\)\)$/);
 });
 
 test("lire_service_post", async () => {
@@ -155,6 +164,12 @@ test("lire_emprise", async () => {
   assert.deepEqual(r.cavites.elements.map((e) => e.nom), ["Puits du Ray"]);
   assert.deepEqual(r.znieff.elements.map((e) => [e.nom, e.proche ?? false]), [["Vallon A", false], ["Vallon B", true]]);
   assert.deepEqual(r.continuite.elements.map((e) => [e.type, e.proche]), [["reservoir-elargi", true]]);
+  assert.deepEqual(r.ppri, { elements: [] });
+});
+
+test("lire_emprise_sans_elargie", async () => {
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: null, fetch: fetchEmprise(), delai: 1000 });
+  assert.deepEqual([r.natura2000, r.znieff, r.continuite], [{ erreur: true }, { erreur: true }, { erreur: true }], "proximité non lue : pas de « rien » à tort");
   assert.deepEqual(r.ppri, { elements: [] });
 });
 

@@ -495,14 +495,23 @@ async function lireEtude(id) {
   const jeton = ++jetonEmprise;
   lectures.set(id, { emprise, statut: "lecture", jeton });
   rendreEtudes(false);
-  let elargie = null;
+  let resultat;
   try {
-    const anneaux = carte?.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M) ?? [];
-    if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
-  } catch { /* proximité non lue : les cartes concernées le sont sur l'emprise seule */ }
-  const resultat = await lireEmprise({
-    emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
-  });
+    let elargie = null;
+    try {
+      const anneaux = carte?.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M) ?? [];
+      if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
+    } catch { /* proximité non lue : les cartes concernées sont alors injoignables, jamais « rien » */ }
+    resultat = await lireEmprise({
+      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
+    });
+  } catch {
+    // Erreur imprévue : la lecture est retirée, le bouton redevient actif.
+    if (lectures.get(id)?.jeton === jeton) lectures.delete(id);
+    message("etude", "Lecture de l'emprise impossible", true);
+    rendreEtudes(false);
+    return;
+  }
   if (lectures.get(id)?.jeton !== jeton || !presente(e) || e.emprise !== emprise) return;
   lectures.set(id, { emprise, statut: "faite", synthese: syntheseEnjeux(resultat), resultat, jeton });
   rendreEtudes(false);

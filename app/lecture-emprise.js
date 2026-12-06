@@ -84,13 +84,18 @@ export function versWkt(anneaux) {
   return polygones.length === 1 ? `POLYGON${texte(polygones[0])}` : `MULTIPOLYGON(${polygones.map(texte).join(",")})`;
 }
 
-/** Centre de gravité des surfaces (trous déduits) ; moyenne des sommets si la surface est nulle. */
+/**
+ * Centre de gravité des surfaces (trous déduits) ; moyenne des sommets si la surface est nulle. Calculé
+ * par rapport au premier sommet : en Lambert 93, les produits de coordonnées brutes (10^6) perdent le
+ * centre d'une petite emprise de plusieurs dizaines de mètres.
+ */
 export function centreAnneaux(anneaux) {
+  const [ox, oy] = anneaux[0][0];
   let a = 0, cx = 0, cy = 0;
   for (const anneau of anneaux) {
     for (let i = 0; i < anneau.length; i++) {
-      const [x1, y1] = anneau[i];
-      const [x2, y2] = anneau[(i + 1) % anneau.length];
+      const [x1, y1] = [anneau[i][0] - ox, anneau[i][1] - oy];
+      const [x2, y2] = [anneau[(i + 1) % anneau.length][0] - ox, anneau[(i + 1) % anneau.length][1] - oy];
       const f = x1 * y2 - x2 * y1;
       a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f;
     }
@@ -99,7 +104,7 @@ export function centreAnneaux(anneaux) {
     const points = anneaux.flat();
     return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
   }
-  return [cx / (3 * a), cy / (3 * a)];
+  return [ox + cx / (3 * a), oy + cy / (3 * a)];
 }
 
 /** Centre puis sommets répartis régulièrement (sans le point de fermeture), `max` points au plus. */
@@ -168,8 +173,8 @@ export function requeteParcellesEmprise(anneaux) {
 /**
  * Adresse (GET) des entités d'une couche du GPU { gpu, geom?, filtre?, champs } qui coupent l'emprise.
  * Le flux refuse les adresses trop longues et le POST de formulaire (constaté le 6 décembre 2026) :
- * l'emprise est simplifiée à 0,5 m, puis à une tolérance doublée jusqu'à tenir en MAX_ADRESSE
- * caractères, à défaut remplacée par son rectangle englobant.
+ * l'emprise est simplifiée à 0,5 m, puis à une tolérance doublée jusqu'à 4 m pour tenir en MAX_ADRESSE
+ * caractères, à défaut remplacée par son rectangle englobant : plus large, il ne manque rien en bordure.
  */
 export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, anneaux) {
   const adresse = (wkt) => {
@@ -180,7 +185,7 @@ export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, an
       cql_filter: filtre ? `(${filtre}) AND ${coupe}` : coupe,
     })}`;
   };
-  for (let tolerance = 0.5; tolerance < 1000; tolerance *= 2) {
+  for (let tolerance = 0.5; tolerance <= 4; tolerance *= 2) {
     const a = adresse(versWkt(simplifierAnneaux(anneaux, tolerance)));
     if (a.length <= MAX_ADRESSE) return a;
   }
@@ -246,7 +251,9 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
   }
 
   async function lireAvecProches(c) {
-    if (!CARTES_PROCHES.has(c.id) || !elargie) return lireCarte(c, emprise);
+    if (!CARTES_PROCHES.has(c.id)) return lireCarte(c, emprise);
+    // Sans emprise élargie, la proximité n'est pas lue : la carte ne peut pas dire « rien ».
+    if (!elargie) return { erreur: true };
     const [ici, autour] = await Promise.all([lireCarte(c, emprise), lireCarte(c, elargie)]);
     if (ici.erreur || autour.erreur) return { erreur: true };
     return { elements: marquerProches(ici.elements, autour.elements) };

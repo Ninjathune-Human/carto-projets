@@ -18,24 +18,34 @@ export const ENJEUX = [
 ];
 
 const NOMS = Object.fromEntries(CALQUES.map((c) => [c.id, c.nom]));
+const COUVERTURES = Object.fromEntries(CALQUES.map((c) => [c.id, c.couverture ?? null]));
+// Les cartes à couverture partielle (couverture : NICE_SEULEMENT) ne couvrent que Nice.
+const INSEE_NICE = "06088";
 
 // État d'une carte lue : releve (un élément, proches compris ; PLUm : une zone ou une prescription),
-// injoignable (erreur, ou absente du résultat), rien.
-function etatCarte(r) {
+// injoignable (erreur, ou absente du résultat), hors-couverture (rien de lu par une carte limitée à Nice
+// sur des parcelles toutes hors de Nice), rien.
+function etatCarte(r, couverture, horsNice) {
   if (!r || r.erreur) return "injoignable";
   const releve = r.elements ? r.elements.length > 0 : (r.zones?.length ?? 0) + (r.prescriptions?.length ?? 0) > 0;
-  return releve ? "releve" : "rien";
+  if (releve) return "releve";
+  return couverture && horsNice ? "hors-couverture" : "rien";
 }
 
 /**
  * Synthèse par enjeu d'un résultat de lireEmprise : [{ id, intitule, etat, cartes: [{ id, nom, etat,
- * resultat }] }]. Un enjeu est relevé si une de ses cartes l'est, sinon injoignable si une carte l'est,
- * sinon rien.
+ * couverture, resultat }] }]. Un enjeu est relevé si une de ses cartes l'est, sinon injoignable si une
+ * carte l'est, sinon hors-couverture si une carte l'est, sinon rien. Les communes viennent des parcelles
+ * du cadastre ; inconnues, les cartes limitées à Nice disent « rien », avec leur mention de couverture.
  */
 export function syntheseEnjeux(resultat) {
+  const parcelles = resultat.cadastre?.parcelles;
+  const horsNice = Array.isArray(parcelles) && parcelles.length > 0 && !parcelles.some((p) => p.commune === INSEE_NICE);
+  const premier = (lues) => ["releve", "injoignable", "hors-couverture"].find((e) => lues.some((c) => c.etat === e)) ?? "rien";
   return ENJEUX.map(({ id, intitule, cartes }) => {
-    const lues = cartes.map((c) => ({ id: c, nom: NOMS[c], etat: etatCarte(resultat[c]), resultat: resultat[c] ?? null }));
-    const etat = lues.some((c) => c.etat === "releve") ? "releve" : lues.some((c) => c.etat === "injoignable") ? "injoignable" : "rien";
-    return { id, intitule, etat, cartes: lues };
+    const lues = cartes.map((c) => ({
+      id: c, nom: NOMS[c], etat: etatCarte(resultat[c], COUVERTURES[c], horsNice), couverture: COUVERTURES[c], resultat: resultat[c] ?? null,
+    }));
+    return { id, intitule, etat: premier(lues), cartes: lues };
   });
 }
