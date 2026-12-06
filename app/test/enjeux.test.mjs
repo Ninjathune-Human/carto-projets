@@ -48,10 +48,14 @@ test("couverture", () => {
   assert.equal(eau.cartes[0].etat, "hors-couverture");
   assert.equal(eau.cartes[0].couverture, "Nice seulement");
   assert.equal(s.find((e) => e.id === "servitudes").etat, "hors-couverture", "Électricité lue, mais trois cartes sur quatre absentes : à vérifier");
-  // À Nice, ou communes inconnues : rien à signaler.
+  // À Nice, ou communes inconnues : rien à signaler ; la réserve de couverture ne tombe que si tout le site est à Nice.
   resultat.cadastre = { parcelles: [{ commune: "06088" }, { commune: "06123" }] };
   s = syntheseEnjeux(resultat);
   assert.equal(s.find((e) => e.id === "eau").etat, "rien");
+  assert.equal(s.find((e) => e.id === "eau").cartes[0].couverture, "Nice seulement", "site à cheval sur Nice : réserve gardée");
+  resultat.cadastre = { parcelles: [{ commune: "06088" }] };
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").cartes[0].couverture, null, "site à Nice : pas de réserve");
   resultat.cadastre = { erreur: true };
   assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").etat, "rien");
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").cartes[0].couverture, "Nice seulement", "communes inconnues : réserve gardée");
 });

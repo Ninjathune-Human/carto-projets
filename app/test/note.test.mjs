@@ -71,8 +71,8 @@ test("plan_note", () => {
   assert.ok(synth.some((b) => b.type === "puces" && b.items.join("|") === "Urbanisme|Biodiversité et milieux naturels|Risque inondation|Risque sismique"));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /^Sans contrainte relevée : .*Monuments historiques/.test(b.texte)));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /injoignables.*Captages d'eau/.test(b.texte)));
-  assert.ok(synth.some((b) => b.type === "paragraphe" && /Sans contrainte relevée : .*Gaz \(donnée disponible à Nice seulement\)/.test(b.texte)),
-    "une carte limitée à Nice ne dit pas « rien » sans sa réserve");
+  assert.ok(synth.some((b) => b.type === "paragraphe" && /Sans contrainte relevée : .*Gaz[,.]/.test(b.texte) && !/donnée disponible/.test(b.texte)),
+    "site entièrement à Nice : une carte limitée à Nice dit « rien » sans réserve de couverture");
 
   // Contexte : client et programme à compléter, parcelles, contenance, deux vues légendées.
   const ctx = blocs.slice(blocs.findIndex((b) => b.texte === "Contexte"), blocs.findIndex((b) => b.texte === "1 – Urbanisme"));
@@ -115,8 +115,9 @@ test("plan_note", () => {
 test("plan_note_sans_parcelles", () => {
   const etude = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), programme: "Dix logements.", emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] };
   const blocs = planNote({ etude, reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
-    synthese: syntheseEnjeux(resultatEssai()), cadastre: { erreur: true }, date: new Date(2026, 11, 6) });
+    synthese: syntheseEnjeux({ ...resultatEssai(), cadastre: { erreur: true } }), cadastre: { erreur: true }, date: new Date(2026, 11, 6) });
   const ctx = blocs.map(texte).join("\n");
+  assert.match(ctx, /Sans contrainte relevée : .*Gaz \(donnée disponible à Nice seulement\)/, "communes inconnues : la réserve de couverture reste");
   assert.match(ctx, /Parcelles : à compléter/);
   assert.match(ctx, /Surface de l'emprise : 400 m²/);
   assert.match(ctx, /Programme : Dix logements\.$/m, "pas de double point");

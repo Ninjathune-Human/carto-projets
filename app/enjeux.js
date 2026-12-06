@@ -36,15 +36,18 @@ function etatCarte(r, couverture, horsNice) {
  * Synthèse par enjeu d'un résultat de lireEmprise : [{ id, intitule, etat, cartes: [{ id, nom, etat,
  * couverture, resultat }] }]. Un enjeu est relevé si une de ses cartes l'est, sinon injoignable si une
  * carte l'est, sinon hors-couverture si une carte l'est, sinon rien. Les communes viennent des parcelles
- * du cadastre ; inconnues, les cartes limitées à Nice disent « rien », avec leur mention de couverture.
+ * du cadastre ; inconnues, les cartes limitées à Nice disent « rien », avec leur mention de couverture, que
+ * seul un site entièrement à Nice n'a pas.
  */
 export function syntheseEnjeux(resultat) {
   const parcelles = resultat.cadastre?.parcelles;
-  const horsNice = Array.isArray(parcelles) && parcelles.length > 0 && !parcelles.some((p) => p.commune === INSEE_NICE);
+  const connues = Array.isArray(parcelles) && parcelles.length > 0;
+  const horsNice = connues && !parcelles.some((p) => p.commune === INSEE_NICE);
+  const toutNice = connues && parcelles.every((p) => p.commune === INSEE_NICE);
   const premier = (lues) => ["releve", "injoignable", "hors-couverture"].find((e) => lues.some((c) => c.etat === e)) ?? "rien";
   return ENJEUX.map(({ id, intitule, cartes }) => {
     const lues = cartes.map((c) => ({
-      id: c, nom: NOMS[c], etat: etatCarte(resultat[c], COUVERTURES[c], horsNice), couverture: COUVERTURES[c], resultat: resultat[c] ?? null,
+      id: c, nom: NOMS[c], etat: etatCarte(resultat[c], COUVERTURES[c], horsNice), couverture: toutNice ? null : COUVERTURES[c], resultat: resultat[c] ?? null,
     }));
     return { id, intitule, etat: premier(lues), cartes: lues };
   });
