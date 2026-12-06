@@ -1,0 +1,219 @@
+// Note d'enjeux : plan de la note en blocs (page de garde, synthèse, contexte, enjeux releves, enjeux à
+// compléter, sources et réserves), liste et cadrage des vues, nom du fichier. Module pur, sans ArcGIS ni
+// bibliothèque Word : app/note-docx.js compose le .docx, app/carte.js prend les vues.
+
+import { CALQUES } from "./calques.js";
+import { FONDS } from "./fonds.js";
+import { texteType } from "./fiche.js";
+import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
+
+const POUCE_M = 0.0254;
+const DPI = 96;
+const ECHELLE_MIN = 500;
+const ECHELLE_SITUATION_MIN = 10000;
+
+/** Résolution (m par pixel) d'une échelle (1:echelle) à 96 ppp. */
+export const resolutionEchelle = (echelle) => (echelle * POUCE_M) / DPI;
+
+// Plus petite échelle de la suite 1, 2, 2,5, 5 × 10ⁿ qui vaut au moins `e`.
+function echelleNormale(e) {
+  for (let n = 2; n < 9; n++) {
+    for (const m of [1, 2, 2.5, 5]) if (m * 10 ** n >= e) return m * 10 ** n;
+  }
+  return 10 ** 9;
+}
+
+/** Échelle d'une vue de [l, h] px qui contient l'étendue plus `marge` de chaque côté ; 1:500 au moins. */
+export function echelleVue([xmin, ymin, xmax, ymax], [l, h] = [1600, 1000], marge = 0.15) {
+  const resolution = Math.max(((xmax - xmin) * (1 + 2 * marge)) / l, ((ymax - ymin) * (1 + 2 * marge)) / h);
+  return Math.max(ECHELLE_MIN, echelleNormale((resolution * DPI) / POUCE_M));
+}
+
+/** Échelle de la vue de situation : quatre fois celle de l'emprise, 1:10 000 au moins. */
+export function echelleSituation(echelle) {
+  return Math.max(ECHELLE_SITUATION_MIN, echelleNormale(4 * echelle));
+}
+
+/** Échelle graphique : plus longue distance 1, 2 ou 5 × 10ⁿ m qui tient en `maxPx` pixels. */
+export function barreEchelle(resolution, maxPx) {
+  let metres = 1;
+  for (let n = -1; n < 7; n++) {
+    for (const m of [1, 2, 5]) if ((m * 10 ** n) / resolution <= maxPx) metres = m * 10 ** n;
+  }
+  return { metres, px: metres / resolution, libelle: metres >= 1000 ? `${metres / 1000} km` : `${metres} m` };
+}
+
+const CALQUE = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
+const FOND = Object.fromEntries(FONDS.map((f) => [f.id, f]));
+
+/**
+ * Vues de la note : situation (fond Aérien), emprise (fond Plan), puis une par carte relevée des enjeux
+ * releves, dans leur ordre. { cle, fond, calque, legende « Intitulé – Source », situation?, proches }
+ * ; proches : tous les éléments de la carte sont à moins de 1 km (vue cadrée sur l'emprise élargie).
+ */
+export function vuesNote(synthese) {
+  const vues = [
+    { cle: "situation", fond: "aerien", calque: null, legende: `Situation – ${FOND.aerien.attribution}`, situation: true, proches: false },
+    { cle: "emprise", fond: "plan", calque: null, legende: `Emprise du projet – ${FOND.plan.attribution}`, proches: false },
+  ];
+  for (const enjeu of synthese) {
+    if (enjeu.etat !== "releve") continue;
+    for (const c of enjeu.cartes) {
+      if (c.etat !== "releve") continue;
+      const elements = c.resultat.elements ?? [];
+      vues.push({
+        cle: c.id, fond: "plan", calque: c.id, legende: `${c.nom} – ${CALQUE[c.id].attribution ?? FOND.plan.attribution}`,
+        proches: elements.length > 0 && elements.every((e) => e.proche),
+      });
+    }
+  }
+  return vues;
+}
+
+const FORMAT_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const FORMAT_M2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const m2 = (s) => `${FORMAT_M2.format(Math.round(s))} m²`;
+const A_COMPLETER = "à compléter";
+
+/** Texte d'un élément lu : libellé, numéro, nom, « à moins de 1 km » ; null pour un type inconnu. */
+export function texteElement(e) {
+  const t = texteType(e.type);
+  if (!t) return null;
+  return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${e.nom}` : "") + (e.proche ? " (à moins de 1 km)" : "");
+}
+
+// Liste ponctuée : « ; » à la fin de chaque puce, « . » à la dernière.
+const ponctuer = (items) => items.map((t, i) => t.replace(/[\s.;]+$/, "") + (i === items.length - 1 ? "." : " ;"));
+
+// Enjeux sans carte, pièces à rassembler par l'architecte (skill note-enjeux-projet).
+const ENJEUX_A_COMPLETER = [
+  ["Nappe et perméabilité", ["Études géotechniques et suivis piézométriques", "Niveaux de la nappe (m NGF) et perméabilité des sols"]],
+  ["Sols et fondations", ["Sondages et étude géotechnique : stratigraphie, risque de liquéfaction", "Système de fondation envisagé"]],
+  ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement"]],
+  ["Pollutions et nuisances", ["Qualité de l'air (AtmoSud), cartes de bruit et plan de prévention du bruit", "Diagnostic de pollution des sols, installations classées voisines", "Repérage de l'amiante avant démolition"]],
+  ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles"]],
+  ["Réseaux", ["Réseaux existants et postes de transformation (concessionnaires)", "Réseaux à dévoyer"]],
+  ["Végétalisation", ["Pleine terre et coefficient de biotope du PLUm", "Désimperméabilisation, îlot de chaleur"]],
+  ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
+];
+
+// Faits (n.1) et dispositions (n.2) d'une carte relevée.
+function faitsEtDispositions(c) {
+  const r = c.resultat;
+  if (r.zones) {
+    const faits = [
+      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` : ${z.libelle}` : ""}${z.url ? ` ; règlement : ${z.url}` : ""}`),
+      ...r.prescriptions.map((p) => `Prescription : ${p}`),
+    ];
+    const dispositions = [
+      ...r.zones.map((z) => `Le projet devra respecter le règlement de la zone ${z.code} du PLUm`),
+      ...r.prescriptions.map((p) => `Le projet devra prendre en compte la prescription « ${p} » du PLUm`),
+    ];
+    return { faits, dispositions, reference: "Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
+  }
+  const connus = r.elements.filter((e) => texteType(e.type));
+  const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${e.url}` : "")]);
+  const dispositions = connus.map((e) => texteType(e.type).contrainte);
+  return { faits, dispositions, reference: CALQUE[c.id].mention ?? "" };
+}
+
+/**
+ * Plan de la note : liste de blocs { type, ... } :
+ * - garde { titre, nom, client, lieu, date, architecte: lignes non vides, logo } ;
+ * - titre1 / titre2 / paragraphe { texte } ; puces { items } ; vue { cle } ; legende { texte } ; saut.
+ * `synthese` : syntheseEnjeux ; `cadastre` : parcelles lues (si l'étude n'en a pas) ; `date` : Date.
+ */
+export function planNote({ etude, reglages, synthese, cadastre, date }) {
+  const blocs = [];
+  const dateTexte = FORMAT_DATE.format(date);
+  const communes = texteCommunes(etude.communes);
+  const lieu = [etude.adresse.trim(), communes].filter(Boolean).join(", ");
+  const nom = etude.nom.trim() || "Étude sans nom";
+  const vues = new Map(vuesNote(synthese).map((v) => [v.cle, v]));
+  const vue = (cle) => [{ type: "vue", cle }, { type: "legende", texte: vues.get(cle).legende }];
+  const releves = synthese.filter((e) => e.etat === "releve");
+  const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat).map((c) => c.nom));
+
+  blocs.push({
+    type: "garde", titre: "Note d'enjeux", nom, client: etude.client.trim(), lieu, date: dateTexte,
+    architecte: [reglages.nom, reglages.agence, reglages.adresse, reglages.telephone, reglages.courriel].map((t) => t.trim()).filter(Boolean),
+    logo: reglages.logo || "",
+  });
+  blocs.push({ type: "saut" });
+
+  // Synthèse
+  blocs.push({ type: "titre1", texte: "Synthèse" });
+  blocs.push({ type: "paragraphe", texte: `La présente note établit les déterminants réglementaires et environnementaux du site de l'étude « ${nom} »${lieu ? `, ${lieu}` : ""}, pour en repérer les points bloquants en amont de la conception et fixer un cadre réaliste au projet.` });
+  if (releves.length) {
+    blocs.push({ type: "paragraphe", texte: "Les cartes consultées relèvent les enjeux suivants :" });
+    blocs.push({ type: "puces", items: releves.map((e) => e.intitule) });
+  } else {
+    blocs.push({ type: "paragraphe", texte: "Les cartes consultées ne relèvent aucun enjeu." });
+  }
+  const rien = cartesEtat("rien");
+  const absentes = cartesEtat("hors-couverture");
+  const injoignables = cartesEtat("injoignable");
+  if (rien.length) blocs.push({ type: "paragraphe", texte: `Sans contrainte relevée : ${rien.join(", ")}.` });
+  if (absentes.length) blocs.push({ type: "paragraphe", texte: `Sans donnée sur ce site : ${absentes.join(", ")}.` });
+  if (injoignables.length) blocs.push({ type: "paragraphe", texte: `Cartes injoignables lors de la production de la note, à consulter directement : ${injoignables.join(", ")}.` });
+  blocs.push({ type: "paragraphe", texte: "La prise en compte de ces enjeux dès l'esquisse permet de maîtriser la procédure et la conception du projet. Les enjeux que les cartes ne couvrent pas sont listés en fin de note, à compléter." });
+
+  // Contexte
+  const parcelles = etude.parcelles.length ? etude.parcelles : (cadastre?.parcelles ?? []);
+  const references = parcelles.map((p) => `${p.section} ${p.numero}${typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : ""}`);
+  blocs.push({ type: "titre1", texte: "Contexte" });
+  blocs.push({ type: "paragraphe", texte: `Client : ${etude.client.trim() || A_COMPLETER}.` });
+  blocs.push({ type: "paragraphe", texte: `Adresse : ${lieu || A_COMPLETER}.` });
+  blocs.push({ type: "paragraphe", texte: `Programme : ${etude.programme.trim() || A_COMPLETER}.` });
+  blocs.push({ type: "paragraphe", texte: `Parcelles : ${references.length ? references.join(", ") : A_COMPLETER}.` });
+  blocs.push({
+    type: "paragraphe",
+    texte: etude.mode === "parcelles"
+      ? `Contenance cadastrale totale : ${m2(contenanceTotale(etude.parcelles))}.`
+      : `Surface de l'emprise : ${m2(surfaceAnneaux(etude.emprise))}.`,
+  });
+  blocs.push(...vue("situation"), ...vue("emprise"));
+
+  // Enjeux releves
+  releves.forEach((enjeu, i) => {
+    const n = i + 1;
+    blocs.push({ type: "titre1", texte: `${n} – ${enjeu.intitule}` });
+    blocs.push({ type: "titre2", texte: `${n}.1 Étude réglementaire` });
+    const dispositions = [];
+    for (const c of enjeu.cartes.filter((x) => x.etat === "releve")) {
+      const { faits, dispositions: d, reference } = faitsEtDispositions(c);
+      blocs.push({ type: "paragraphe", texte: `${c.nom} :`, fort: true });
+      blocs.push(...vue(c.id));
+      if (faits.length) blocs.push({ type: "puces", items: faits });
+      if (reference) blocs.push({ type: "paragraphe", texte: `Référence : ${reference.replace(/\.?$/, ".")}` });
+      for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
+    }
+    const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) =>
+      `${x.nom} : ${x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
+    if (autres.length) blocs.push({ type: "paragraphe", texte: `Autres cartes de l'enjeu. ${autres.join(" ; ")}.` });
+    blocs.push({ type: "titre2", texte: `${n}.2 Dispositions à prendre en compte en phase projet et en phase travaux` });
+    blocs.push({ type: "puces", items: ponctuer(dispositions) });
+  });
+
+  // Enjeux à compléter
+  blocs.push({ type: "titre1", texte: "Enjeux à compléter" });
+  blocs.push({ type: "paragraphe", texte: "Les enjeux suivants ne sont pas couverts par les cartes consultées. Pièces à rassembler :" });
+  for (const [intitule, pieces] of ENJEUX_A_COMPLETER) {
+    blocs.push({ type: "titre2", texte: intitule });
+    blocs.push({ type: "puces", items: ponctuer(pieces) });
+  }
+
+  // Sources et réserves
+  const sources = [...new Set([FOND.aerien.attribution, FOND.plan.attribution, ...CALQUES.map((c) => c.attribution).filter(Boolean)])];
+  blocs.push({ type: "titre1", texte: "Sources et réserves" });
+  blocs.push({ type: "paragraphe", texte: `Note établie le ${dateTexte} à partir des données ouvertes consultées le ${dateTexte} : ${sources.join(", ")}.` });
+  blocs.push({ type: "paragraphe", texte: "Ces données sont indicatives et ne sont pas opposables : seuls font foi les documents officiels (PLUm approuvé, règlements des PPR, arrêtés de servitude) et l'avis des services compétents." });
+  return blocs;
+}
+
+/** Nom du fichier : « Note d'enjeux – <nom> – <AAAA-MM-JJ>.docx », caractères interdits remplacés. */
+export function nomFichierNote(etude, date) {
+  const nom = String(etude.nom ?? "").replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim() || "Étude";
+  const jour = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return `Note d'enjeux – ${nom} – ${jour}.docx`;
+}

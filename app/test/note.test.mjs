@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { echelleVue, echelleSituation, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote } from "../note.js";
+import { syntheseEnjeux } from "../enjeux.js";
+import { CALQUES } from "../calques.js";
+import { nouvelleEtude } from "../etude.js";
+
+test("echelles", () => {
+  assert.equal(echelleVue([0, 0, 100, 60], [1600, 1000]), 500, "1:500 au moins");
+  assert.equal(echelleVue([0, 0, 400, 100], [1600, 1000]), 2000);
+  assert.equal(echelleVue([0, 0, 1000, 1000], [1600, 1000]), 5000);
+  assert.equal(echelleSituation(500), 10000);
+  assert.equal(echelleSituation(5000), 20000);
+  assert.deepEqual(barreEchelle(resolutionEchelle(1000), 300), { metres: 50, px: 50 / resolutionEchelle(1000), libelle: "50 m" });
+  assert.equal(barreEchelle(resolutionEchelle(20000), 300).libelle, "1 km");
+});
+
+// Lecture d'essai : PLUm, ZNIEFF proche seule, PPR inondation et sismicité relevés ; captages injoignables.
+function resultatEssai() {
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: "https://exemple.fr/UEl.pdf" }], prescriptions: ["Périmètre de mixité sociale"] };
+  resultat.cadastre = { parcelles: [{ ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: [] }] };
+  resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true }] };
+  resultat.ppri = { elements: [{ type: "ppri-bleue", numero: "", nom: "B6", detail: "" }, { type: "ppri-bleue", numero: "", nom: "B5", detail: "" }] };
+  resultat.sismicite = { elements: [{ type: "sismicite-4", numero: "", nom: "", detail: "" }] };
+  resultat.captages = { erreur: true };
+  return resultat;
+}
+
+test("vues_note", () => {
+  const vues = vuesNote(syntheseEnjeux(resultatEssai()));
+  assert.deepEqual(vues.map((v) => [v.cle, v.fond, v.calque]), [
+    ["situation", "aerien", null], ["emprise", "plan", null],
+    ["plum", "plan", "plum"], ["znieff", "plan", "znieff"], ["ppri", "plan", "ppri"], ["sismicite", "plan", "sismicite"],
+  ]);
+  assert.equal(vues[0].legende, "Situation – IGN");
+  assert.equal(vues.find((v) => v.cle === "znieff").legende, "ZNIEFF – PatriNat (OFB, MNHN)");
+  assert.equal(vues.find((v) => v.cle === "znieff").proches, true, "élément seulement proche : vue élargie");
+  assert.equal(vues.find((v) => v.cle === "ppri").proches, false);
+});
+
+const texte = (b) => b.texte ?? (b.items ?? []).join(" | ");
+
+test("plan_note", () => {
+  const etude = {
+    ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }),
+    nom: "Villa Martin", client: "", adresse: "12 avenue du Ray", communes: [{ code: "06088", nom: "Nice" }],
+    mode: "parcelles", emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]],
+    parcelles: [{ ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: [] }, { ident: "b", section: "LA", numero: 52, commune: "06088", contenance: 747, anneaux: [] }],
+  };
+  const reglages = { nom: "A. Dupont", agence: "Atelier Dupont", adresse: "", telephone: "", courriel: "", logo: "" };
+  const synthese = syntheseEnjeux(resultatEssai());
+  const blocs = planNote({ etude, reglages, synthese, cadastre: resultatEssai().cadastre, date: new Date(2026, 11, 6) });
+
+  const garde = blocs[0];
+  assert.equal(garde.type, "garde");
+  assert.deepEqual([garde.titre, garde.nom, garde.lieu, garde.date], ["Note d'enjeux", "Villa Martin", "12 avenue du Ray, Nice", "6 décembre 2026"]);
+  assert.deepEqual(garde.architecte, ["A. Dupont", "Atelier Dupont"]);
+
+  const titres1 = blocs.filter((b) => b.type === "titre1").map((b) => b.texte);
+  assert.deepEqual(titres1, ["Synthèse", "Contexte", "1 – Urbanisme", "2 – Biodiversité et milieux naturels", "3 – Risque inondation",
+    "4 – Risque sismique", "Enjeux à compléter", "Sources et réserves"]);
+  assert.ok(blocs.some((b) => b.type === "titre2" && b.texte === "3.2 Dispositions à prendre en compte en phase projet et en phase travaux"));
+
+  // Synthèse : enjeux relevés en puces, cartes sans contrainte et injoignables à part.
+  const synth = blocs.slice(blocs.findIndex((b) => b.texte === "Synthèse"), blocs.findIndex((b) => b.texte === "Contexte"));
+  assert.ok(synth.some((b) => b.type === "puces" && b.items.join("|") === "Urbanisme|Biodiversité et milieux naturels|Risque inondation|Risque sismique"));
+  assert.ok(synth.some((b) => b.type === "paragraphe" && /^Sans contrainte relevée : .*Monuments historiques/.test(b.texte)));
+  assert.ok(synth.some((b) => b.type === "paragraphe" && /injoignables.*Captages d'eau/.test(b.texte)));
+
+  // Contexte : client et programme à compléter, parcelles, contenance, deux vues légendées.
+  const ctx = blocs.slice(blocs.findIndex((b) => b.texte === "Contexte"), blocs.findIndex((b) => b.texte === "1 – Urbanisme"));
+  const ctxTexte = ctx.map(texte).join("\n");
+  assert.match(ctxTexte, /Client : à compléter/);
+  assert.match(ctxTexte, /Programme : à compléter/);
+  assert.match(ctxTexte, /Parcelles : LA 51 \(745 m²\), LA 52 \(747 m²\)/);
+  assert.match(ctxTexte, /Contenance cadastrale totale : 1\s492 m²/u);
+  assert.deepEqual(ctx.filter((b) => b.type === "vue").map((b) => b.cle), ["situation", "emprise"]);
+  assert.equal(ctx[ctx.findIndex((b) => b.cle === "situation") + 1].type, "legende");
+
+  // Inondation : vue, faits sans les textes de contrainte, dispositions distinctes et ponctuées.
+  const inond = blocs.slice(blocs.findIndex((b) => b.texte === "3 – Risque inondation"), blocs.findIndex((b) => b.texte === "4 – Risque sismique"));
+  assert.ok(inond.some((b) => b.type === "vue" && b.cle === "ppri"));
+  const faits = inond.find((b) => b.type === "puces");
+  assert.match(faits.items.join("|"), /B6.*\|.*B5/);
+  const dispositions = inond.filter((b) => b.type === "puces").at(-1).items;
+  assert.equal(dispositions.length, 1, "même contrainte pour B6 et B5 : une seule puce");
+  assert.match(dispositions[0], /\.$/);
+  assert.ok(!faits.items.some((f) => f.includes(dispositions[0].slice(0, 30))), "pas de répétition entre n.1 et n.2");
+  assert.match(inond.map(texte).join("\n"), /Submersion marine : rien à signaler/);
+
+  // Urbanisme : zone, règlement, prescription ; dispositions terminées par « ; » sauf la dernière.
+  const urba = blocs.slice(blocs.findIndex((b) => b.texte === "1 – Urbanisme"), blocs.findIndex((b) => b.texte === "2 – Biodiversité et milieux naturels"));
+  const dispUrba = urba.filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(dispUrba.length >= 2);
+  assert.ok(dispUrba.slice(0, -1).every((d) => d.endsWith(";")) && dispUrba.at(-1).endsWith("."));
+  assert.match(urba.map(texte).join("\n"), /https:\/\/exemple\.fr\/UEl\.pdf/);
+
+  // Proche : signalé dans les faits.
+  assert.match(blocs.map(texte).join("\n"), /ZNIEFF de type 2 n°\s930020162, Le Var \(à moins de 1 km\)/u);
+
+  // Fin : enjeux à compléter (sans carte) et mention datée.
+  const fin = blocs.slice(blocs.findIndex((b) => b.texte === "Enjeux à compléter"));
+  assert.ok(fin.some((b) => b.type === "titre2" && b.texte === "Nappe et perméabilité"));
+  assert.match(fin.map(texte).join("\n"), /consultées le 6 décembre 2026/);
+});
+
+test("plan_note_sans_parcelles", () => {
+  const etude = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] };
+  const blocs = planNote({ etude, reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
+    synthese: syntheseEnjeux(resultatEssai()), cadastre: { erreur: true }, date: new Date(2026, 11, 6) });
+  const ctx = blocs.map(texte).join("\n");
+  assert.match(ctx, /Parcelles : à compléter/);
+  assert.match(ctx, /Surface de l'emprise : 400 m²/);
+  assert.deepEqual(blocs[0].architecte, []);
+  assert.equal(blocs[0].lieu, "");
+});
+
+test("nom_fichier_note", () => {
+  assert.equal(nomFichierNote({ nom: "Villa : Martin" }, new Date(2026, 11, 6)), "Note d'enjeux – Villa - Martin – 2026-12-06.docx");
+  assert.equal(nomFichierNote({ nom: " " }, new Date(2026, 0, 5)), "Note d'enjeux – Étude – 2026-01-05.docx");
+});
