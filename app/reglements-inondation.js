@@ -1,5 +1,239 @@
 // Fiches des PPR inondation (et du porter-à-connaissance des digues du Var) de Nice et Cagnes-sur-Mer,
 // rédigées à partir des documents en vigueur ; modèle et usage : app/reglements.js.
+// Résumés des projets nouveaux ; les mesures sur les biens existants (titres III et IV) restent au règlement.
+
+// PPRi de la basse vallée du Var : règlement du 18 avril 2011 (titre II, chap. 1 : zones rouges ; chap. 2 :
+// zones bleues) et révision partielle du 25 juin 2013 (titre II, chap. III : Grand Arénas, zone densément
+// urbanisée). Références : « II.1.2 » = titre II, chapitre 1, section 2.
+const BVV_ROUGE = "titre II, chap. 1";
+const BVV_BLEU = "titre II, chap. 2";
+const GA = "titre II, chap. III, section 1, révision partielle de 2013";
+
+const PLEIN_AIR_REFUGE = (ref) => `Aires de plein air : aire de refuge au-dessus de la cote d'implantation, sans remblai ni déblai significatif (${ref})`;
+const ESPACES_VERTS = (ref) => `Sans obstacle à l'écoulement ; arbres espacés d'au moins 5 m (${ref})`;
+const CLOTURES = (ref) => `Sans mur-bahut, sans obstacle au libre écoulement des eaux (${ref})`;
+const MOBILIER = (ref) => `Arrimé ou scellé (${ref})`;
+const VOIRIES = (ref) => `Au-dessus de la cote d'implantation ; en dessous seulement par nécessité technique ou environnementale, avec des transparences hydrauliques suffisantes (${ref})`;
+
+// Obligations communes aux zones bleues (section 1), reprises dans chaque zone bleue.
+const OBLIGATIONS_BLEUES = [
+  `Les remblais seront limités aux constructions et installations autorisées, à 4 m au moins des limites de l'unité foncière (${BVV_BLEU}, section 1, art. 1.1.1 B)`,
+  `Les locaux d'activités comporteront une zone refuge située 2 m au-dessus du premier niveau aménagé (${BVV_BLEU}, section 1, art. 1.1.2)`,
+  `Les voiries de desserte et les accès seront implantés au-dessus de la cote d'implantation (${BVV_BLEU}, section 1, art. 1.1.2)`,
+  `Les réseaux seront mis hors d'eau ou étanchéifiés, les cuves arrimées et le mobilier urbain scellé (${BVV_BLEU}, section 1, art. 1.1.2)`,
+  `Un établissement recevant plus de 20 personnes sera doté de mesures d'information, de mise en sécurité et d'évacuation, et d'un plan de secours (${BVV_BLEU}, section 1, art. 1.2)`,
+];
+
+// Zone bleue de la basse vallée du Var : interdictions, emprise, cote (avec et sans cote de référence), section.
+function zoneBleue({ section, sens, interdits, emprise, cote, parkings, obligations = [] }) {
+  const ref = (art) => `${BVV_BLEU}, section ${section}, art. ${art}`;
+  return {
+    famille: "B",
+    sens,
+    dispositions: {
+      "Nouveaux projets interdits": `${interdits} (${ref("1.1.1 A")})`,
+      "Emprise au sol": `${emprise} (${ref("1.1.1 B")})`,
+      "Cote d'implantation": `${cote} (${ref("1.1.2")})`,
+      "Parkings souterrains": `${parkings} (${ref(/autoris/.test(parkings) ? "1.1.2" : "1.1.1 A")})`,
+    },
+    obligations: [
+      `Le premier niveau aménageable sera calé au moins à la cote d'implantation : ${cote.charAt(0).toLowerCase()}${cote.slice(1)} (${ref("1.1.2")})`,
+      `L'emprise au sol respectera la règle de la zone : ${emprise.charAt(0).toLowerCase()}${emprise.slice(1)} (${ref("1.1.1 B")})`,
+      ...obligations.map((o) => `${o} (${ref(o.startsWith("L'accès") ? "1.1.2" : "1.2")})`),
+      ...OBLIGATIONS_BLEUES,
+    ],
+  };
+}
+
+// Dispositions du Grand Arénas (révision partielle de 2013), ajoutées à celles des zones B5 et B6.
+const GA_INTERDITS = "Grand Arénas : bâtiments de classe 1, projets menaçant la sécurité publique ou source de pollution en crue, reconstruction à l'identique après inondation, établissements accueillant des personnes vulnérables (maisons de retraite, EHPAD, prisons, campings, écoles, collèges et lycées) ; crèches admises si accès et premiers niveaux hors d'eau";
+const GA_COTE = "Grand Arénas : cote de référence de la carte 6/6 A ; habitations au-dessus de la cote d'implantation ; autres constructions admises en dessous sans occupation permanente, fermées et rendues étanches en vigilance rouge, après étude de vulnérabilité, plan d'alerte et de secours et avec zone refuge";
+const GA_PARKINGS = "Grand Arénas : parkings admis sous la cote d'implantation si leurs accès sont au-dessus ou équipés de portes étanches ; aires de stationnement au-dessus de la cote";
+const GA_REMBLAIS = "Grand Arénas : remblais faisant obstacle (îlots étanches) localisés et limités selon le plan de zonage 6/6 A";
+const GA_VOIRIES = "Grand Arénas : infrastructures admises sous la cote d'implantation si équipements et réseaux sensibles étanches ou hors d'eau, avec alerte et signalétique d'inondabilité";
+const OBLIGATIONS_GA = [
+  `Les îlots étanches et les remblais respecteront la localisation et l'emprise du plan de zonage 6/6 A (${GA}, art. 1.1.2)`,
+  `Les niveaux placés sous la cote d'implantation n'accueilleront ni occupation humaine permanente ni équipement sensible à l'eau, et seront rendus étanches en vigilance rouge (${GA}, art. 1.1.2)`,
+  `Une étude de vulnérabilité et un plan d'alerte et de secours seront réalisés avant la demande d'autorisation d'urbanisme (${GA}, art. 1.1.2)`,
+  `Une zone refuge accessible et dimensionnée selon la capacité d'accueil sera prévue (${GA}, art. 1.1.2)`,
+  `Les accès des parkings situés sous la cote d'implantation seront relevés ou équipés de portes étanches (${GA}, art. 1.1.2)`,
+];
+
+const B5 = {
+  section: 6,
+  sens: "aléa nul en crue de base, faible à moyen en crue exceptionnelle ; constructible sous prescriptions",
+  interdits: "Bâtiments de classe 1 et leur reconstruction",
+  emprise: "Constructions, installations et remblais limités à 50 % de la partie inondable de l'unité foncière (apprécié sur tout le secteur en cas de plan de masse au PLU) ; serres 80 %",
+  cote: "Cote de référence ; sans cote de référence, terrain naturel + 0,50 m",
+  parkings: "Parkings en sous-sol autorisés, accès des véhicules et des piétons au-dessus de la cote d'implantation ou porte étanche, avec dispositif d'alerte",
+  obligations: ["L'accès du parking souterrain sera relevé au-dessus de la cote d'implantation ou équipé d'une porte étanche, avec un dispositif d'alerte"],
+};
+const B6 = {
+  section: 7,
+  sens: "aléa nul en crue de base, fort à très fort en crue exceptionnelle ; constructible sous prescriptions",
+  interdits: "Bâtiments de classe 1 et leur reconstruction",
+  emprise: "Constructions, installations et remblais limités à 50 % de la partie inondable de l'unité foncière ; serres 60 %",
+  cote: "Cote de référence + 0,25 m ; sans cote de référence, terrain naturel + 1 m",
+  parkings: "Parkings collectifs souterrains autorisés, accès relevé au-dessus de la cote d'implantation ou porte étanche, avec dispositif d'alerte",
+  obligations: [
+    "L'accès du parking souterrain sera relevé au-dessus de la cote d'implantation ou équipé d'une porte étanche, avec un dispositif d'alerte",
+    "Un projet de loisirs sera doté d'un dispositif d'alerte",
+  ],
+};
+
+// Zone du Grand Arénas : zone B5 ou B6 complétée par la section 1 de la révision partielle de 2013.
+function zoneGrandArenas(base, sens) {
+  const z = zoneBleue(base);
+  const ajout = (sujet, texte) => (z.dispositions[sujet] ? `${z.dispositions[sujet]} ; ${texte} (${GA}, art. 1.1)` : `${texte} (${GA}, art. 1.1)`);
+  return {
+    ...z,
+    sens,
+    dispositions: {
+      ...z.dispositions,
+      "Nouveaux projets interdits": ajout("Nouveaux projets interdits", GA_INTERDITS),
+      "Cote d'implantation": ajout("Cote d'implantation", GA_COTE),
+      "Parkings souterrains": ajout("Parkings souterrains", GA_PARKINGS),
+      "Remblais": `${GA_REMBLAIS} (${GA}, art. 1.1.2)`,
+      "Voiries de desserte et accès": `${GA_VOIRIES} (${GA}, art. 1.1.2)`,
+    },
+    // Au Grand Arénas, les infrastructures et voiries peuvent être admises sous la cote d'implantation.
+    obligations: [...OBLIGATIONS_GA, ...z.obligations.filter((o) => !o.startsWith("Les voiries de desserte"))],
+  };
+}
+
+// Zone rouge R1, R2 ou R3 : exceptions admises, cote d'implantation, prescriptions communes.
+function zoneRouge({ section, sens, admis, cote, obligations = [] }) {
+  const ref = (art) => `${BVV_ROUGE}, section ${section}, art. ${art}`;
+  return {
+    famille: "R",
+    sens,
+    dispositions: {
+      "Nouveaux projets interdits": `Seuls sont admis : ${admis} ; reconstruction après inondation interdite (${ref("1.1.1")})`,
+      "Cote d'implantation": `${cote} (${ref("1.1.2")})`,
+      "Voiries de desserte et accès": VOIRIES(ref("1.1.2")),
+      "Clôtures": CLOTURES(ref("1.1.2")),
+      "Mobilier urbain": MOBILIER(ref("1.1.2")),
+      "Zone refuge": PLEIN_AIR_REFUGE(ref("1.1.2")),
+      "Espaces verts": ESPACES_VERTS(ref("1.1.2")),
+    },
+    obligations: [
+      `Aucune construction nouvelle hors des exceptions limitatives de la zone ne sera réalisée (${ref("1.1.1")})`,
+      `Un ouvrage admis sera calé au moins à la cote d'implantation : ${cote.charAt(0).toLowerCase()}${cote.slice(1)} (${ref("1.1.2")})`,
+      `Une aire de plein air comportera une aire de refuge au-dessus de la cote d'implantation et un affichage du risque et des consignes (${ref("1.1.2 et 1.2")})`,
+      ...obligations.map((o) => `${o} (${ref("1.1.2")})`),
+    ],
+  };
+}
+
+const ADMIS_ROUGE = "ouvrages réduisant le risque, clôtures sans mur-bahut, piscines, infrastructures, voiries et réseaux, ouvrages de services publics sans occupation permanente, mobilier urbain, aires de plein air avec leurs locaux techniques, serres sans remblai (emprise 60 %), reconstruction hors classes 1 et 2 après un sinistre autre que l'inondation";
+const ADMIS_AGRICOLE = ", bâtiments agricoles sans occupation permanente (emprise 30 %)";
+
+const BVV = {
+  id: "BVV_IN_2013",
+  nom: "Plan de prévention des risques naturels prévisibles d'inondation de la basse vallée du Var",
+  nomCourt: "PPRi de la basse vallée du Var",
+  approbation: "approuvé le 18 avril 2011, révisé partiellement le 25 juin 2013 (secteur du Grand Arénas) et modifié le 15 janvier 2014, le 2 décembre 2020 et le 16 février 2024",
+  lien: "https://www.alpes-maritimes.gouv.fr/Actions-de-l-Etat/Environnement-risques-naturels-et-technologiques/Les-risques-naturels-et-technologiques/Les-Plans-de-Prevention-des-Risques-PPR-et-Porter-a-Connaissance-PAC/PPR-et-PAC-approuves/NICE/PPR",
+  lienLibelle: "Règlement et pièces du PPR",
+  sujets: ["Nouveaux projets interdits", "Emprise au sol", "Cote d'implantation", "Parkings souterrains", "Remblais",
+    "Voiries de desserte et accès", "Clôtures", "Mobilier urbain", "Zone refuge", "Établissements recevant du public", "Espaces verts"],
+  familles: {
+    R: {
+      libelle: "zones R0 à R3",
+      dispositions: {
+        "Nouveaux projets interdits": `Tous travaux, ouvrages, remblais, aires de stationnement, aménagements et constructions, hors des exceptions limitatives de chaque zone (${BVV_ROUGE}, art. 1.1.1 de chaque section)`,
+      },
+    },
+    B: {
+      libelle: "zones B1 à B6",
+      dispositions: {
+        "Nouveaux projets interdits": `Activités stockant ou produisant des matières polluantes ou dangereuses en cas de submersion, sauf services publics ; reconstruction des bâtiments de classe 1 (${BVV_BLEU}, section 1, art. 1.1.1 A)`,
+        "Emprise au sol": `Fixée par zone ; dans la zone densément urbanisée délimitée au zonage, elle peut être adaptée au tissu urbain (titre II, chap. III, section 3, révision partielle de 2013)`,
+        "Cote d'implantation": `Premier niveau aménageable et plates-formes (dont aires de stationnement) au moins à la cote d'implantation de la zone, sauf aires de sport et de loisirs et serres ; ouvrages techniques de services publics admis en dessous sans occupation permanente (${BVV_BLEU}, section 1, art. 1.1.2)`,
+        "Remblais": `Limités aux constructions et installations autorisées, avec un recul d'au moins 4 m des limites de l'unité foncière (${BVV_BLEU}, section 1, art. 1.1.1 B)`,
+        "Voiries de desserte et accès": VOIRIES(`${BVV_BLEU}, section 1, art. 1.1.2`),
+        "Clôtures": CLOTURES(`${BVV_BLEU}, section 1, art. 1.1.2`),
+        "Mobilier urbain": MOBILIER(`${BVV_BLEU}, section 1, art. 1.1.2`),
+        "Zone refuge": `Locaux d'activités : zone refuge 2 m au-dessus du premier niveau aménagé ; aires de plein air : aire de refuge au-dessus de la cote d'implantation (${BVV_BLEU}, section 1, art. 1.1.2)`,
+        "Établissements recevant du public": `Au-delà de 20 personnes : prescriptions d'information, de mise en sécurité et d'évacuation, et plan de secours (${BVV_BLEU}, section 1, art. 1.2)`,
+        "Espaces verts": ESPACES_VERTS(`${BVV_BLEU}, section 1, art. 1.1.2`),
+      },
+    },
+  },
+  zones: {
+    R0: {
+      famille: "R",
+      sens: "zone d'écoulement du Var (lit mineur endigué) et des vallons affluents ; inconstructible",
+      dispositions: {
+        "Nouveaux projets interdits": `Seuls sont admis les ouvrages réduisant le risque, les infrastructures publiques de transport et les réseaux d'eau, de gaz et d'électricité, sans aggravation du risque (${BVV_ROUGE}, section 1, art. 1.1.1)`,
+      },
+      obligations: [`Aucune construction ni aire de stationnement ne sera réalisée (${BVV_ROUGE}, section 1, art. 1.1.1)`],
+    },
+    R1: zoneRouge({
+      section: 2, sens: "risque fort (hauteurs d'eau et vitesses élevées) ; inconstructible sauf exceptions",
+      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers",
+      cote: "Cote de référence + 0,50 m ; sans cote de référence, terrain naturel + 1,50 m",
+    }),
+    R2: zoneRouge({
+      section: 3, sens: "risque moyen en milieu non urbanisé, champ d'expansion des crues à préserver ; inconstructible sauf exceptions",
+      admis: ADMIS_ROUGE + ADMIS_AGRICOLE + ", abris de jardin légers, bâtiments d'accueil des aires de plein air au-dessus de la cote, restauration ou reconstruction des bâtiments de classes 2 et 3 à surface constante avec réduction de la vulnérabilité et plan de secours",
+      cote: "Cote de référence + 0,50 m ; sans cote de référence, terrain naturel + 1 m",
+    }),
+    R3: zoneRouge({
+      section: 4, sens: "bande de sécurité le long des digues et des berges ; inconstructible sauf exceptions",
+      admis: ADMIS_ROUGE + ", centrales solaires au sol après étude de danger, hors aval des digues et hors bande de 50 m à l'arrière des berges et digues",
+      cote: "Cote de référence + 0,50 m ; sans cote de référence, terrain naturel + 1,50 m",
+    }),
+    B1: zoneBleue({
+      section: 2, sens: "aléa faible en crue de base, faible à moyen en crue exceptionnelle ; constructible sous prescriptions",
+      interdits: "Bâtiments de classe 1 et leur reconstruction ; sous-sols et parkings souterrains",
+      emprise: "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière ; serres 60 %",
+      cote: "Cote de référence + 0,10 m ; sans cote de référence, terrain naturel + 0,50 m",
+      parkings: "Sous-sols et parkings souterrains interdits",
+    }),
+    B2: zoneBleue({
+      section: 3, sens: "aléa moyen en crue de base, faible à moyen en crue exceptionnelle ; constructible sous prescriptions",
+      interdits: "Bâtiments de classes 1 et 2, reconstruction des bâtiments de classe 1 ; sous-sols et parkings souterrains",
+      emprise: "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière ; serres 60 %",
+      cote: "Cote de référence + 0,25 m ; sans cote de référence, terrain naturel + 1 m",
+      parkings: "Sous-sols et parkings souterrains interdits",
+      obligations: ["Un projet de loisirs sera doté d'un dispositif d'alerte"],
+    }),
+    B3: zoneBleue({
+      section: 4, sens: "aléa faible en crue de base, fort à très fort en crue exceptionnelle ; constructible sous prescriptions",
+      interdits: "Bâtiments de classes 1 et 2, reconstruction des bâtiments de classe 1 ; sous-sols et parkings souterrains",
+      emprise: "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière ; serres 60 %",
+      cote: "Cote de référence + 0,25 m ; sans cote de référence, terrain naturel + 1 m",
+      parkings: "Sous-sols et parkings souterrains interdits",
+      obligations: ["Un projet de loisirs sera doté d'un dispositif d'alerte"],
+    }),
+    B4: zoneBleue({
+      section: 5, sens: "aléa moyen en crue de base, fort à très fort en crue exceptionnelle ; constructible sous prescriptions",
+      interdits: "Bâtiments de classes 1 et 2 et leur reconstruction ; sous-sols et parkings souterrains",
+      emprise: "Constructions, installations et remblais limités à 30 % de la partie inondable de l'unité foncière ; serres 60 %",
+      cote: "Cote de référence + 0,25 m ; sans cote de référence, terrain naturel + 1 m",
+      parkings: "Sous-sols et parkings souterrains interdits",
+      obligations: ["Un projet de loisirs sera doté d'un dispositif d'alerte"],
+    }),
+    B5: zoneBleue(B5),
+    B6: zoneBleue(B6),
+    B5GA: zoneGrandArenas(B5, "zone B5 du secteur du Grand Arénas (aléa nul en crue de base, faible à moyen en crue exceptionnelle), soumise aussi à la révision partielle de 2013"),
+    B6GA: zoneGrandArenas(B6, "zone B6 du secteur du Grand Arénas (aléa nul en crue de base, fort à très fort en crue exceptionnelle), soumise aussi à la révision partielle de 2013"),
+    IGA: {
+      famille: "B",
+      sens: "îlot d'implantation du Grand Arénas : îlot étanche délimité au plan de zonage 6/6 A, conçu pour rester hors d'eau, où s'implantent les constructions",
+      dispositions: {
+        "Nouveaux projets interdits": `${GA_INTERDITS} (${GA}, art. 1.1.1 A)`,
+        "Cote d'implantation": `${GA_COTE} (${GA}, art. 1.1.2)`,
+        "Parkings souterrains": `${GA_PARKINGS} (${GA}, art. 1.1.2)`,
+        "Remblais": `${GA_REMBLAIS} (${GA}, art. 1.1.2)`,
+        "Voiries de desserte et accès": `${GA_VOIRIES} (${GA}, art. 1.1.2)`,
+      },
+      obligations: [...OBLIGATIONS_GA, ...OBLIGATIONS_BLEUES.filter((o) => !o.startsWith("Les voiries de desserte"))],
+    },
+    NR: { famille: null, sens: "secteur non réglementé par le PPRi", dispositions: {}, obligations: [] },
+  },
+};
 
 /** Fiches des documents inondation, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_INONDATION = [];
+export const REGLEMENTS_INONDATION = [BVV];

@@ -97,3 +97,15 @@ test("fiche_inconnue", () => {
   assert.equal(ficheReglement("INCONNU"), null);
   assert.equal(ficheReglement(""), null);
 });
+
+// Fiches réelles du lot 4a : chaque document a sa fiche, saine, et chaque code de zone relevé le
+// 6 décembre 2026 dans le service PPR de la Métropole a la sienne.
+const CODES_4A = { BVV_IN_2013: ["R0", "R1", "R2", "R3", "B1", "B2", "B3", "B4", "B5", "B6", "B5GA", "B6GA", "IGA", "NR"] };
+test("fiches_reelles", () => {
+  for (const [id, codes] of Object.entries(CODES_4A)) {
+    const f = ficheReglement(id);
+    assert.ok(f, `fiche ${id}`);
+    assert.deepEqual(problemesFiche(f), [], id);
+    for (const c of codes) assert.ok(f.zones[c], `${id} ${c}`);
+  }
+});
