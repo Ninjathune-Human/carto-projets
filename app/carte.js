@@ -112,7 +112,7 @@ function renduContour(echelleMin) {
  * « calque-<id> » (un par carte de CALQUES) ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
- * poserRepere(point), tracerEmprise(trace), reunirAnneaux(liste), versEcran(point), modules } quand la
+ * poserRepere(point), tracerEmprise(trace), reunirAnneaux(liste), elargirAnneaux(anneaux, distance), versEcran(point), modules } quand la
  * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
  * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
  * - ajouterCouche(couche) : au-dessus du fond et des calques, sous le repère, le voile et le contour ;
@@ -133,6 +133,7 @@ function renduContour(echelleMin) {
  *   repère : contour rouge de 2 px (anneaux), aplat rouge à 15 % des parcelles, polygone en cours de
  *   dessin en pointillé avec ses sommets, le premier cerclé en modification ; sans argument : efface ;
  * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
+ * - elargirAnneaux(anneaux, distance) : emprise élargie de `distance` m, un seul polygone ;
  * - versEcran([x, y]) : position à l'écran en pixels, ou null ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
@@ -163,6 +164,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/layers/support/TileInfo.js",
       "@arcgis/core/layers/BaseDynamicLayer.js",
       "@arcgis/core/geometry/operators/unionOperator.js",
+      "@arcgis/core/geometry/operators/bufferOperator.js",
     ]);
   } catch (e) {
     onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
@@ -170,7 +172,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
-    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer, unionOperator,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer, unionOperator, bufferOperator,
   ] = modules;
 
   const carte = new EsriMap();
@@ -560,6 +562,13 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return unionOperator.executeMany(polygones)?.rings ?? [];
   }
 
+  // Emprise élargie de `distance` m (un seul polygone, écart au tampon exact de 1 m au plus) ; [] si vide.
+  function elargirAnneaux(anneaux, distance) {
+    if (!anneaux.length) return [];
+    const [tampon] = bufferOperator.bufferExecuteMany([polygone(anneaux)], [distance], { union: true, maxDeviation: 1 });
+    return tampon?.rings ?? [];
+  }
+
   // Position à l'écran (px) d'un point Lambert 93, ou null.
   function versEcran([x, y]) {
     const p = vue.toScreen(new Point({ x, y, spatialReference: SR }));
@@ -611,7 +620,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   return {
-    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, versEcran,
+    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, versEcran,
     modules: { Layer, BaseLayerViewGL2D, TileInfo },
   };
 }
