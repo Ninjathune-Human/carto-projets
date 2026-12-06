@@ -262,6 +262,21 @@ export function memoriserCalques(stockage, ids) {
   try { stockage?.setItem(CLE_CALQUES, JSON.stringify(ids)); } catch { /* stockage refusé ou plein : choix non retenu */ }
 }
 
+export const CLE_SECTIONS = "carto-projets.sections";
+
+/** Sections ouvertes mémorisées (noms de groupe), dans l'ordre de groupesCalques, sans doublon ; [] si absent ou illisible. */
+export function sectionsMemorisees(stockage) {
+  let noms = null;
+  try { noms = JSON.parse(stockage?.getItem(CLE_SECTIONS)); } catch { /* stockage refusé ou JSON illisible */ }
+  if (!Array.isArray(noms)) return [];
+  return groupesCalques().map((g) => g.nom).filter((nom) => noms.includes(nom));
+}
+
+/** Mémorise les sections ouvertes ; sans effet si le stockage est absent ou refuse l'écriture. */
+export function memoriserSections(stockage, noms) {
+  try { stockage?.setItem(CLE_SECTIONS, JSON.stringify(noms)); } catch { /* stockage refusé ou plein : choix non retenu */ }
+}
+
 /** Message d'un calque qui ne se charge pas. */
 export function texteCalqueInjoignable(nom) {
   return `Calque ${nom} injoignable.`;

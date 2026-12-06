@@ -1,4 +1,4 @@
-// Fiche du point touché : rendu, dans le panneau latéral, de ce qui a été lu en un point de la carte
+// Fiche du point touché : rendu, dans sa fenêtre posée sur la carte, de ce qui a été lu en un point de la carte
 // (zone et prescriptions du PLUm, parcelle du cadastre, éléments de chaque carte lue). Sans ArcGIS. Les
 // éléments sont créés par le document du conteneur (ownerDocument), ce qui permet de tester en Node
 // avec un DOM factice.
@@ -56,7 +56,9 @@ export function creerFiche(conteneur, { fermer }) {
     svg.append(trait);
     bouton.append(svg);
     bouton.addEventListener("click", () => fermer());
-    bloc.append(noeud("h2", "fiche-titre", "Au point touché"), bouton);
+    const titre = noeud("h2", "fiche-titre", "Au point touché");
+    titre.id = "fiche-titre"; // nomme la fenêtre de la fiche (aria-labelledby dans index.html)
+    bloc.append(titre, bouton);
     return bloc;
   }
 

@@ -137,7 +137,7 @@ body {
   margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
   list-style: none;
   display: flex; flex-direction: column; gap: 0.5rem;
-  flex: 0 4 auto; min-block-size: 0;   /* cède quatre fois plus que la fiche : une longue liste ne l'écrase pas */
+  flex: 0 4 auto; min-block-size: 0;   /* cède la hauteur quand le panneau est plein : la liste défile */
   overflow-y: auto; overscroll-behavior: contain;
 }
 .projets:empty { display: none; }
@@ -173,11 +173,17 @@ body {
 .cartes {
   margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
   display: flex; flex-direction: column;
-  flex: 0 4 auto; min-block-size: 0;   /* cède avant la fiche, comme la liste des projets */
+  flex: 0 4 auto; min-block-size: 0;   /* cède la hauteur quand le panneau est plein, comme la liste des projets */
   overflow-y: auto; overscroll-behavior: contain;
 }
-.cartes-groupe + .cartes-groupe { margin-block-start: 0.5rem; }
-.cartes-groupe-titre { margin: 0 0 0.125rem; padding: 0 var(--pad-texte); font-size: 0.8125rem; font-weight: 400; color: var(--gris); }
+.cartes-groupe + .cartes-groupe { margin-block-start: 0.25rem; }
+/* Titre de section : bouton de repli, comme le titre du panneau (nom, nombre de cartes allumées, chevron). */
+.cartes-groupe-titre { margin: 0; font: inherit; }
+.cartes-groupe-titre > .btn { inline-size: 100%; justify-content: space-between; }
+.cartes-groupe-nombre { margin-inline-start: 0.375rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
+.cartes-groupe-nombre::before { content: "\00b7\00a0"; }
+.cartes-groupe-nombre:empty { display: none; }
+.cartes-groupe-corps { padding-block-end: 0.25rem; }
 /* Toute la ligne est l'interrupteur (role="switch") : nom à gauche, piste et pastille à droite. */
 .carte-ligne {
   position: relative;
@@ -222,13 +228,43 @@ body {
 
 /* ---------------------------------------------------------------- fiche du point touché */
 
-.corps > .fiche {
-  margin: -4px; padding: 4px;   /* place pour l'anneau de focus et la zone de clic dans la zone qui défile */
-  flex: 0 1 auto; min-block-size: 0;
+/* Fenêtre posée sur la carte, non modale, de même matière que le panneau : en haut à droite. */
+.fiche {
+  position: fixed; z-index: 11;   /* au-dessus du panneau quand ils se chevauchent */
+  top: calc(env(safe-area-inset-top, 0px) + var(--marge));
+  right: calc(env(safe-area-inset-right, 0px) + var(--marge));
+  inline-size: min(22rem, 100vw - 2 * var(--marge) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-block-size: calc(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding: var(--pas);
+  border-radius: calc(var(--h) / 2 + var(--pas));   /* concentrique aux commandes en pilule */
+  background: var(--fond);
+  box-shadow: 0 0 0 1px var(--filet), 0 8px 24px rgb(0 0 0 / .12);
   overflow-y: auto; overscroll-behavior: contain;
   font-size: 0.8125rem; font-variant-numeric: tabular-nums;
 }
-.fiche-entete { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+/* Sous 740 px, panneau et fiche (22rem chacun et trois marges) ne tiennent pas côte à côte : la fiche
+   devient un volet en bas, pleine largeur, au plus la moitié de l'écran, et le panneau se limite à la
+   moitié haute tant qu'elle est ouverte, ses listes défilant au-dessus du volet. */
+@media (max-width: 739.98px) {
+  .fiche {
+    top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--marge));
+    left: calc(env(safe-area-inset-left, 0px) + var(--marge));
+    inline-size: auto; max-block-size: 50dvh;
+  }
+  body:has(> .fiche:not([hidden])) > .panneau {
+    max-block-size: calc(50dvh - 3 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .fiche { box-shadow: 0 0 0 1px var(--filet), 0 8px 24px rgb(0 0 0 / .5); }
+}
+/* L'en-tête (titre et croix) reste visible quand le contenu défile ; il recouvre la marge du haut. */
+.fiche-entete {
+  position: sticky; top: calc(-1 * var(--pas)); z-index: 1;
+  margin-block-start: calc(-1 * var(--pas)); padding-block-start: var(--pas);
+  background: var(--fond);
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+}
 .fiche-titre { margin: 0; padding: 0 var(--pad-texte); font-size: 0.9375rem; font-weight: 600; }
 .fiche-entete > .btn { flex: none; }
 .fiche-rubrique { margin-block-start: 0.5rem; }

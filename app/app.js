@@ -7,7 +7,7 @@
 
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
-import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques } from "./calques.js";
+import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques, sectionsMemorisees, memoriserSections } from "./calques.js";
 import { lirePoint } from "./lecture.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
@@ -67,7 +67,7 @@ function segment(groupe, valeur, texte, coche, choisir) {
 }
 
 // Vues du panneau : Projets (import et liste des projets) ou Cartes (liste des cartes thématiques).
-// Messages, choix du dessin maître, fiche et bandeau restent visibles dans les deux. Projets au
+// Messages, choix du dessin maître et bandeau restent visibles dans les deux. Projets au
 // démarrage, non mémorisée.
 const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
 nombreCartes.id = "vue-nombre";
@@ -110,6 +110,7 @@ function majNombreCartes() {
   nombreCartesVoix.textContent = n ? `, ${n} ${n > 1 ? "allumées" : "allumée"}` : "";
   if (n) choixCartes.setAttribute("aria-label", `Cartes${nombreCartesVoix.textContent}`);
   else choixCartes.removeAttribute("aria-label");
+  majNombresSections();
 }
 
 // Mémoire : un seul identifiant change à la fois, les autres restent comme ils sont (un calque en échec
@@ -120,10 +121,19 @@ function memoriser(id, allume) {
   memoriserCalques(stockageLocal(), CALQUES.map(c => c.id).filter(x => ids.includes(x)));
 }
 
-const boutonsCalques = creerListeCartes($("cartes"), {
+// Sections de la liste : celles ouvertes sont mémorisées, toutes repliées au premier lancement.
+function memoriserSection(nom, ouverte) {
+  const noms = sectionsMemorisees(stockageLocal()).filter(x => x !== nom);
+  if (ouverte) noms.push(nom);
+  memoriserSections(stockageLocal(), noms);
+}
+
+const { boutons: boutonsCalques, majNombres: majNombresSections } = creerListeCartes($("cartes"), {
   groupes: groupesCalques(),
   allumees: calquesMemorises(stockageLocal()),
+  ouvertes: sectionsMemorisees(stockageLocal()),
   basculer: basculerCalque,
+  basculerSection: memoriserSection,
 });
 majNombreCartes();
 
@@ -177,8 +187,14 @@ function fermerFiche() {
   dernierResultat = null;
   fichePoint.vider();
   carte?.poserRepere(null);
-  if (focusDansFiche) $("vues").querySelector("input:checked")?.focus({ preventScroll: true });
+  // La fiche est hors du panneau : panneau replié, le focus revient au bouton qui le déplie.
+  if (focusDansFiche) (corps.hidden ? replier : $("vues").querySelector("input:checked"))?.focus({ preventScroll: true });
 }
+
+// Échap ferme la fiche ouverte, où que soit le focus (fenêtre non modale).
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("fiche").hidden) fermerFiche();
+});
 
 function lireDernierPoint() {
   abandonnerLecture();
