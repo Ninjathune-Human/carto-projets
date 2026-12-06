@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   requeteIdentify, requeteIdentifyPlum, requeteParcelle, requeteGpu, requeteGeorisques, lirePlum, lireParcelle, lireGpu, lirePoint,
+  requeteParcelleGeo, lireParcelleGeo, requeteParcellesCoupees, lireParcellesCoupees, nomCommune,
 } from "../lecture.js";
 import { versL93 } from "../l93.js";
 import { CALQUES, COUCHES_PLUM } from "../calques.js";
@@ -374,4 +375,58 @@ test("lire_point_georisques_echec", async () => {
     assert.deepEqual(r.argiles, { erreur: true });
     assert.equal(r.sismicite.elements[0].type, "sismicite-4");
   }
+});
+
+// Entité réelle de la sous-couche 8 relevée le 6 décembre 2026 (Nice, KX 135).
+const ENTITE_KX135 = {
+  attributes: { CODEIDENT: "060088   KX0135", CCODEP: "06", CCOCOM: "088", SECT_CAD: "   KX", PARCELLE: 135, SURFACE: 366 },
+  geometry: { rings: [[[1043400, 6298600], [1043400, 6298620], [1043420, 6298620], [1043400, 6298600]]] },
+};
+const CHAMPS_GEO = "CODEIDENT,CCODEP,CCOCOM,SECT_CAD,PARCELLE,SURFACE";
+
+test("parcelle_geo", () => {
+  const u = new URL(requeteParcelleGeo(POINT));
+  assert.ok(u.href.startsWith(URL_CADASTRE + "/8/query?"));
+  const p = u.searchParams;
+  assert.equal(p.get("geometry"), "1043452,6298612");
+  assert.equal(p.get("geometryType"), "esriGeometryPoint");
+  assert.equal(p.get("inSR"), "2154");
+  assert.equal(p.get("spatialRel"), "esriSpatialRelIntersects");
+  assert.equal(p.get("outFields"), CHAMPS_GEO);
+  assert.equal(p.get("returnGeometry"), "true");
+  assert.equal(p.get("outSR"), "2154");
+  assert.equal(p.get("f"), "json");
+  assert.deepEqual(lireParcelleGeo({ features: [ENTITE_KX135] }), {
+    ident: "060088KX0135", section: "KX", numero: 135, commune: "06088", contenance: 366, anneaux: ENTITE_KX135.geometry.rings,
+  });
+  assert.equal(lireParcelleGeo({ features: [] }), null);
+  assert.equal(lireParcelleGeo({ features: [{ attributes: ENTITE_KX135.attributes }] }), null, "sans géométrie");
+  assert.throws(() => lireParcelleGeo({ error: { code: 400 } }));
+});
+
+test("parcelles_coupees", () => {
+  const anneaux = [[[1043400, 6298600], [1043400, 6298700], [1043500, 6298700], [1043400, 6298600]]];
+  const u = new URL(requeteParcellesCoupees(anneaux));
+  assert.ok(u.href.startsWith(URL_CADASTRE + "/8/query?"));
+  const p = u.searchParams;
+  assert.equal(p.get("geometryType"), "esriGeometryPolygon");
+  assert.deepEqual(JSON.parse(p.get("geometry")), { rings: anneaux, spatialReference: { wkid: 2154 } });
+  assert.equal(p.get("inSR"), "2154");
+  assert.equal(p.get("outFields"), CHAMPS_GEO);
+  assert.equal(p.get("returnGeometry"), "false");
+  const autre = { attributes: { ...ENTITE_KX135.attributes, CODEIDENT: "060088   KX0136", PARCELLE: 136, SURFACE: null } };
+  assert.deepEqual(lireParcellesCoupees({ features: [{ attributes: ENTITE_KX135.attributes }, autre] }), [
+    { ident: "060088KX0135", section: "KX", numero: 135, commune: "06088", contenance: 366, anneaux: [] },
+    { ident: "060088KX0136", section: "KX", numero: 136, commune: "06088", contenance: null, anneaux: [] },
+  ]);
+  assert.throws(() => lireParcellesCoupees({ error: { code: 400 } }));
+});
+
+test("nom_commune", async () => {
+  const appels = [];
+  const f = async (adresse) => { appels.push(adresse); return { ok: true, json: async () => ({ nom: "Nice", code: "06088" }) }; };
+  assert.equal(await nomCommune(f, "06088"), "Nice");
+  assert.equal(appels[0], "https://geo.api.gouv.fr/communes/06088?fields=nom");
+  assert.equal(await nomCommune(async () => ({ ok: false, status: 404, json: async () => ({}) }), "06088"), "06088");
+  assert.equal(await nomCommune(async () => { throw new TypeError("réseau"); }, "06088"), "06088");
 });
