@@ -152,9 +152,12 @@ export function classerPprInondation(resultats) {
   });
 }
 
-/** PPR mouvements de terrain de la Métropole (couche 4). */
+// Identifiant du document d'une zone de PPR (« Id Gaspar »), vide s'il manque.
+const pprDe = (a) => texte(a["Id Gaspar"]);
+
+/** PPR mouvements de terrain de la Métropole (couche 4) et cavités de Cimiez (couche 5), avec le document de chaque zone. */
 export function classerPprMouvements(resultats) {
-  return classer(resultats, [4], (r, a) => zonePpr("pprmvt", a));
+  return classer(resultats, [4, 5], (r, a) => ({ ...zonePpr("pprmvt", a), ppr: pprDe(a) }));
 }
 
 // Couleur d'une zone selon la première lettre d'un code (R0, B1a, b2…) : rouge (R), bleue (B), sinon sans couleur.
@@ -170,7 +173,7 @@ const couleurParLettre = (prefixe, code) => {
 export function classerPprIncendie(resultats) {
   return classer(resultats, [6], (r, a) => {
     const nom = texte(a["Nom de la Zone"]);
-    return el(couleurParLettre("pprif", nom), nom);
+    return { ...el(couleurParLettre("pprif", nom), nom), ppr: pprDe(a) };
   });
 }
 

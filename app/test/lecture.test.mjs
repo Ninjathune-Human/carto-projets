@@ -312,11 +312,11 @@ test("lire_point_ppr_metropole", async () => {
   const PPR = "https://cartes.nicecotedazur.org/heberge/rest/services/PPR/MapServer";
   const f = fetchCartes({
     "serv all:2,3": ok({ results: [{ layerId: 3, layerName: "Zonages", attributes: { "Nom de la Zone": "R1", "Code de la Zone": "R" } }] }),
-    "serv all:4": ok({ results: [{ layerId: 4, layerName: "PPR Mouvements de terrain", attributes: { "Nom de la Zone": "SEb", "Code de la Zone": "B" } }] }),
+    "serv all:4,5": ok({ results: [{ layerId: 4, layerName: "PPR Mouvements de terrain", attributes: { "Nom de la Zone": "SEb", "Code de la Zone": "B" } }] }),
   });
   const r = await lirePoint({ point: POINT, calques: ["ppri", "pprmvt"], fetch: f });
   assert.deepEqual(r.ppri.elements, [{ type: "ppri-rouge", numero: "", nom: "R1", detail: "", ppr: "" }]);
-  assert.deepEqual(r.pprmvt.elements, [{ type: "pprmvt-bleue", numero: "", nom: "SEb", detail: "" }]);
+  assert.deepEqual(r.pprmvt.elements, [{ type: "pprmvt-bleue", numero: "", nom: "SEb", detail: "", ppr: "" }]);
   assert.ok(f.appels.every((a) => a.startsWith(PPR + "/identify?")), f.appels.join("\n"));
   assert.deepEqual(f.appels.map((a) => new URL(a).searchParams.get("tolerance")), ["3", "3"]);
 });

@@ -110,7 +110,13 @@ test("classer_ppr_inondation_documents", () => {
 test("classer_ppr_mouvements", () => {
   assert.deepEqual(classerPprMouvements([
     zone(4, "SEb", "B"), zone(4, "R", "R"), zone(4, "C", "HZ"), zone(4, "GAEb3Ra3", "GAEb3Ra3"), zone(3, "R1", "R"), zone(2, "V", "V"),
-  ]), [el("pprmvt-rouge", "", "R"), el("pprmvt-bleue", "", "SEb"), el("pprmvt", "", "C"), el("pprmvt", "", "GAEb3Ra3")]);
+  ]), [el("pprmvt-rouge", "", "R"), el("pprmvt-bleue", "", "SEb"), el("pprmvt", "", "C"), el("pprmvt", "", "GAEb3Ra3")].map((e) => doc(e)));
+});
+
+// Cavités de Cimiez (sous-couche 5) lues avec la carte des mouvements de terrain ; chaque zone garde son document.
+test("classer_ppr_mouvements_cimiez", () => {
+  assert.deepEqual(classerPprMouvements([zone(5, "B1", "B", "NI_MT_2005"), zone(4, "Eb", "B", "NI_MT_2020")]).map((e) => [e.type, e.nom, e.ppr]),
+    [["pprmvt-bleue", "B1", "NI_MT_2005"], ["pprmvt-bleue", "Eb", "NI_MT_2020"]]);
 });
 
 // PPR incendies de forêt (couche 6) : couleur selon la première lettre du nom de zone (R0, B1a…) ; le
@@ -120,8 +126,8 @@ test("classer_ppr_incendie", () => {
     zone(6, "B1a", "B1a"), zone(6, "R", "R"), zone(6, "B0", "R0"), zone(6, "R0", "R0"), zone(6, " b2 ", "B2"), zone(6, "NR", "ZNCR"),
     zone(6, "ZNC", "ZNC"), zone(7, "Zone d'interdiction r", "r"), zone(4, "R", "R"),
   ]), [el("pprif-rouge", "", "R"), el("pprif-rouge", "", "R0"), el("pprif-bleue", "", "B1a"), el("pprif-bleue", "", "B0"),
-    el("pprif-bleue", "", "b2"), el("pprif", "", "NR"), el("pprif", "", "ZNC")]);
-  assert.deepEqual(classerPprIncendie([r(6, {})]), [el("pprif", "", "")]);
+    el("pprif-bleue", "", "b2"), el("pprif", "", "NR"), el("pprif", "", "ZNC")].map((e) => doc(e)));
+  assert.deepEqual(classerPprIncendie([r(6, {})]), [doc(el("pprif", "", ""), "")]);
 });
 
 // PPR technologique (couche 7) : couleur selon la première lettre du code (R, r interdiction ; B1, b2
