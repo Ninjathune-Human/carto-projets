@@ -108,3 +108,17 @@ test("panneau_etudes", () => {
   l1.click();
   assert.deepEqual(appels.at(-1), ["ouvrir", null], "replier l'étude ouverte");
 });
+
+test("resume_ecrit_si_change", () => {
+  const { conteneur, p } = panneau();
+  const etat = { etudes: [e1], ouverte: "e1", edition: false, reglages, resumes: { e1: "Pas d'emprise" } };
+  p.rendre(etat);
+  const resume = parClasse(conteneur, "etude-resume");
+  let ecritures = 0;
+  let valeur = resume.textContent;
+  Object.defineProperty(resume, "textContent", { get: () => valeur, set: v => { ecritures++; valeur = v; } });
+  p.rendre(etat);
+  assert.equal(ecritures, 0, "même texte : rien d'écrit (zone aria-live)");
+  p.rendre({ ...etat, resumes: { e1: "LA 51 · 745 m²" } });
+  assert.equal(ecritures, 1);
+});

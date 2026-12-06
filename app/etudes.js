@@ -203,7 +203,9 @@ export function creerPanneauEtudes(conteneur, actions) {
       l.refs.libelleModifier.textContent = enEdition ? "Terminer" : "Modifier l'emprise";
       modifier.setAttribute("aria-pressed", String(enEdition));
       blocEdition.hidden = !enEdition;
-      resume.textContent = resumes[e.id] ?? "";
+      // Zone aria-live : réécrite seulement si le texte change, sinon relue à chaque frappe.
+      const texteResume = resumes[e.id] ?? "";
+      if (resume.textContent !== texteResume) resume.textContent = texteResume;
     }
     // Les lignes ne bougent que si l'ordre change (création, import, suppression) : un élément déplacé
     // perd le focus.

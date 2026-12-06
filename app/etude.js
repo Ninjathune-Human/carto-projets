@@ -75,7 +75,10 @@ export function contenanceTotale(parcelles) {
 /** Réglages de l'architecte ramenés aux six champs texte. */
 export function reglagesNormalises(r) {
   const objet = r && typeof r === "object" ? r : {};
-  return Object.fromEntries(CHAMPS_REGLAGES.map(c => [c, typeof objet[c] === "string" ? objet[c] : ""]));
+  const reglages = Object.fromEntries(CHAMPS_REGLAGES.map(c => [c, typeof objet[c] === "string" ? objet[c] : ""]));
+  // Logo : image embarquée seulement, jamais une adresse distante venue d'un fichier.
+  if (!reglages.logo.startsWith("data:image/")) reglages.logo = "";
+  return reglages;
 }
 
 /** Contenu du fichier d'échange `.etude.json`. */
@@ -86,18 +89,48 @@ export function versFichier(etude, reglages) {
 const point = p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const anneaux = a => Array.isArray(a) && a.every(r => Array.isArray(r) && r.every(point));
 
+const DATE_INCONNUE = new Date(0).toISOString();
+const chaine = v => (typeof v === "string" ? v : "");
+const dateIso = v => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
+
+/**
+ * Étude complète et typée, champs absents ou de mauvais type remplacés par leur valeur vide ; null si
+ * l'identifiant ou la géométrie (emprise, sommets, anneaux des parcelles) ne vont pas.
+ */
+export function normaliserEtude(e) {
+  if (!e || typeof e !== "object" || typeof e.id !== "string" || !e.id) return null;
+  if (!anneaux(e.emprise) || !Array.isArray(e.sommets) || !e.sommets.every(point) || !Array.isArray(e.parcelles)) return null;
+  if (!e.parcelles.every(p => p && typeof p.ident === "string" && anneaux(p.anneaux))) return null;
+  return {
+    id: e.id, nom: chaine(e.nom), client: chaine(e.client), adresse: chaine(e.adresse),
+    communes: Array.isArray(e.communes)
+      ? e.communes.filter(c => c && typeof c.nom === "string" && c.nom).map(c => ({ code: chaine(c.code), nom: c.nom }))
+      : [],
+    programme: chaine(e.programme),
+    mode: e.mode === "parcelles" ? "parcelles" : "dessin",
+    emprise: e.emprise, sommets: e.sommets,
+    parcelles: e.parcelles.map(p => ({
+      ident: p.ident, section: chaine(p.section),
+      numero: typeof p.numero === "number" || typeof p.numero === "string" ? p.numero : "",
+      commune: chaine(p.commune),
+      contenance: typeof p.contenance === "number" && Number.isFinite(p.contenance) ? p.contenance : null,
+      anneaux: p.anneaux,
+    })),
+    creee: dateIso(e.creee) ?? DATE_INCONNUE, modifiee: dateIso(e.modifiee) ?? DATE_INCONNUE, dossier: dateIso(e.dossier),
+  };
+}
+
 /** Lit un fichier d'étude ; lève une Error au message affichable si le fichier ne convient pas. */
 export function depuisFichier(texte) {
   let donnees;
   try { donnees = JSON.parse(texte); } catch { throw new Error("Fichier d'étude illisible"); }
   if (!donnees || donnees.type !== TYPE_FICHIER) throw new Error("Ce fichier n'est pas une étude");
-  if (!(donnees.format <= FORMAT_FICHIER)) throw new Error("Étude enregistrée par une version plus récente de l'appli");
-  const e = donnees.etude;
-  const valide = e && typeof e === "object" && typeof e.id === "string" && typeof e.nom === "string"
-    && anneaux(e.emprise) && Array.isArray(e.sommets) && e.sommets.every(point)
-    && Array.isArray(e.parcelles) && e.parcelles.every(p => p && typeof p.ident === "string" && anneaux(p.anneaux));
-  if (!valide) throw new Error("Fichier d'étude illisible");
-  return { etude: e, reglages: reglagesNormalises(donnees.reglages) };
+  const format = donnees.format;
+  if (Number.isInteger(format) && format > FORMAT_FICHIER) throw new Error("Étude enregistrée par une version plus récente de l'appli");
+  if (!Number.isInteger(format) || format < 1) throw new Error("Fichier d'étude illisible");
+  const etude = normaliserEtude(donnees.etude);
+  if (!etude) throw new Error("Fichier d'étude illisible");
+  return { etude, reglages: reglagesNormalises(donnees.reglages) };
 }
 
 /** Nom du fichier d'échange : nom de l'étude sans caractères interdits. */
@@ -165,8 +198,8 @@ export function resumeEmprise(etude, edition) {
     return edition ? "Touchez les parcelles de l'emprise" : "Pas d'emprise";
   }
   const n = etude.sommets.length;
-  if (n >= 3) return `${n} sommets · touchez le premier pour fermer`;
-  if (n) return n === 1 ? "1 sommet posé" : `${n} sommets posés`;
+  if (n >= 3 && edition) return `${n} sommets · touchez le premier pour fermer`;
+  if (n) return (n === 1 ? "1 sommet posé" : `${n} sommets posés`) + (edition ? "" : ", polygone non fermé");
   if (etude.emprise.length) {
     const reste = etude.parcelles.length ? ` · ${references(etude.parcelles)}` : "";
     return m2(surfaceAnneaux(etude.emprise)) + reste;

@@ -4,7 +4,7 @@ import {
   nouvelleEtude, surfaceAnneaux, seRecoupe, basculerParcelle, codesCommunes, contenanceTotale,
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
-  anneauHoraire, etendueAnneaux, resumeEmprise, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
+  anneauHoraire, etendueAnneaux, resumeEmprise, normaliserEtude, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -38,6 +38,10 @@ test("reglages_architecte", () => {
   const refuse = { getItem: () => { throw new Error("refusé"); }, setItem: () => { throw new Error("refusé"); } };
   assert.deepEqual(reglagesMemorises(refuse), vides);
   assert.equal(memoriserReglages(refuse, r), false);
+  valeurs.set(CLE_REGLAGES, JSON.stringify({ ...vides, logo: "https://exemple.fr/pixel.png" }));
+  assert.equal(reglagesMemorises(stockage).logo, "", "logo distant refusé");
+  valeurs.set(CLE_REGLAGES, JSON.stringify({ ...vides, logo: "data:image/png;base64,AAAA" }));
+  assert.equal(reglagesMemorises(stockage).logo, "data:image/png;base64,AAAA");
 });
 
 test("etude_modele", () => {
@@ -94,6 +98,7 @@ test("resume_emprise", () => {
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0]] }, true), "1 sommet posé");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0], [2, 2]] }, false), "4 sommets posés, polygone non fermé");
 });
 
 test("communes_et_detail", () => {
@@ -111,4 +116,26 @@ test("communes_et_detail", () => {
 test("etendue_anneaux", () => {
   assert.deepEqual(etendueAnneaux([[[0, 5], [3, 9], [7, 1], [0, 5]], [[10, 2], [11, 3], [10, 2]]]), [0, 1, 11, 9]);
   assert.equal(etendueAnneaux([]), null);
+});
+
+test("etude_incomplete", () => {
+  const minimale = { id: "m", nom: "Lot", emprise: [], sommets: [], parcelles: [] };
+  const fichier = (etude, format = 1) => JSON.stringify({ type: "carto-projets/etude", format, etude });
+  assert.deepEqual(depuisFichier(fichier(minimale)).etude, {
+    id: "m", nom: "Lot", client: "", adresse: "", communes: [], programme: "", mode: "dessin",
+    emprise: [], sommets: [], parcelles: [], creee: "1970-01-01T00:00:00.000Z", modifiee: "1970-01-01T00:00:00.000Z", dossier: null,
+  });
+  for (const format of [null, "1", 0, -3, 1.5]) assert.throws(() => depuisFichier(fichier(minimale, format)), /illisible/, String(format));
+  const bizarre = {
+    ...minimale, mode: "autre", client: 3, communes: [{ code: "06088", nom: "Nice" }, "Nice", { nom: 2 }],
+    parcelles: [{ ident: "x", anneaux: [] }], dossier: "pas une date",
+  };
+  const e = normaliserEtude(bizarre);
+  assert.equal(e.mode, "dessin");
+  assert.equal(e.client, "");
+  assert.deepEqual(e.communes, [{ code: "06088", nom: "Nice" }]);
+  assert.deepEqual(e.parcelles, [{ ident: "x", section: "", numero: "", commune: "", contenance: null, anneaux: [] }]);
+  assert.equal(e.dossier, null);
+  assert.equal(normaliserEtude({ ...minimale, id: 4 }), null);
+  assert.equal(normaliserEtude({ ...minimale, emprise: [[["a", 1]]] }), null);
 });

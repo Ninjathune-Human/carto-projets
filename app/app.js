@@ -13,7 +13,7 @@ import { DELAI_FOND_MS } from "./fonds.js";
 import {
   nouvelleEtude, creerStockEtudes, reglagesMemorises, memoriserReglages, versFichier, depuisFichier, nomFichierEtude,
   basculerParcelle, codesCommunes, completerCommunes, communesDepuisTexte, seRecoupe, anneauHoraire, etendueAnneaux,
-  resumeEmprise, CHAMPS_REGLAGES,
+  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES,
 } from "./etude.js";
 import { creerPanneauEtudes } from "./etudes.js";
 import { creerFiche } from "./fiche.js";
@@ -370,6 +370,8 @@ function demanderPersistance() {
 
 const TEXTE_ETUDES_NON_CONSERVEES = "Études non conservées sur cet appareil (stockage indisponible)";
 const TEXTE_RECOUPE = "Le polygone se recoupe : corrigez le dernier sommet (Annuler).";
+const TEXTE_EMPRISE_FERMEE = "Emprise déjà fermée : Annuler la rouvre, Effacer permet de la redessiner.";
+const FORMAT_DATE_ETUDE = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 const RAYON_FERMETURE_PX = 22; // cible de 44 px autour du premier sommet
 const ECART_SOMMET_PX = 4; // un toucher aussi près du dernier sommet (double clic) est ignoré
 const TAILLE_LOGO_PX = 600;
@@ -410,17 +412,19 @@ function rendreEtudes(trace = true) {
   carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
 }
 
+// Études enregistrées, complétées et typées (une étude illisible est écartée) ; le rendu suit, hors de
+// la promesse : une erreur de rendu ne bloque pas les enregistrements.
 const pretEtudes = (async () => {
   try {
     const s = creerStockEtudes(await supportIndexedDB("carto-etudes"));
-    etudes = await s.lister();
+    etudes = (await s.lister()).map(normaliserEtude).filter(Boolean);
     stockEtudes = s;
   } catch {
     stockEtudes = creerStockEtudes(supportMemoire());
     message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true);
   }
-  rendreEtudes();
 })();
+pretEtudes.then(() => rendreEtudes());
 
 function persisterEtude(e) {
   pretEtudes.then(() => stockEtudes.enregistrer(e)).catch(() => message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true));
@@ -486,13 +490,16 @@ function commencerEdition() {
   rendreEtudes();
 }
 
-// Fin de la modification : un polygone ouvert de trois sommets ou plus est fermé s'il ne se recoupe pas.
+// Fin de la modification : un polygone ouvert de trois sommets ou plus est fermé s'il ne se recoupe
+// pas ; s'il se recoupe, il reste ouvert et le message le dit.
 function terminerEdition() {
   if (!edition) return;
   edition = false;
   const e = etudeOuverte();
-  if (e?.mode === "dessin" && e.sommets.length >= 3 && !seRecoupe(e.sommets)) fermerPolygone(e);
-  else rendreEtudes();
+  const aFermer = e?.mode === "dessin" && e.sommets.length >= 3;
+  if (aFermer && !seRecoupe(e.sommets)) { fermerPolygone(e); return; }
+  if (aFermer) message("etude", TEXTE_RECOUPE, true);
+  rendreEtudes();
 }
 
 function toucherEmprise(point, ecran) {
@@ -509,6 +516,8 @@ function toucherEmprise(point, ecran) {
     return;
   }
   if (e.sommets.length && pres(e.sommets.at(-1), ECART_SOMMET_PX)) return;
+  // Un toucher de trop ne commence pas un second polygone sur l'emprise fermée.
+  if (!e.sommets.length && e.emprise.length) { message("etude", TEXTE_EMPRISE_FERMEE); return; }
   message("etude", null);
   e.sommets = [...e.sommets, point];
   enregistrerEtRendre(e);
@@ -540,7 +549,8 @@ async function releverParcellesCoupees(e) {
 }
 
 function toucherParcelle(e, point) {
-  fileCadastre = fileCadastre.then(async () => {
+  // Une erreur imprévue n'arrête pas la file : les touchers suivants restent lus.
+  fileCadastre = fileCadastre.catch(() => {}).then(async () => {
     let parcelle;
     try {
       parcelle = lireParcelleGeo(await lireJson(requeteParcelleGeo(point)));
@@ -604,8 +614,9 @@ function exporterEtude(id) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-// Import d'un fichier .etude.json : une étude de même identifiant est remplacée (bandeau Annuler) ;
-// les coordonnées du fichier sont reprises si celles de l'appareil sont vides.
+// Import d'un fichier .etude.json : une étude de même identifiant n'est remplacée qu'après confirmation,
+// dates de modification à l'appui ; les coordonnées du fichier sont reprises si celles de l'appareil
+// sont vides.
 async function importerEtude(fichier) {
   deplier(true);
   montrerVue("etudes");
@@ -618,24 +629,19 @@ async function importerEtude(fichier) {
   }
   message("etude", null);
   const { etude, reglages } = lu;
+  const ancienne = etudes.find(x => x.id === etude.id);
+  if (ancienne) {
+    const date = iso => FORMAT_DATE_ETUDE.format(new Date(iso));
+    const question = `Remplacer l'étude « ${nomEtude(ancienne)} » de cet appareil (modifiée le ${date(ancienne.modifiee)}) `
+      + `par celle du fichier (modifiée le ${date(etude.modifiee)}) ?`;
+    if (!confirm(question)) return;
+  }
   if (CHAMPS_REGLAGES.every(c => !reglagesArchitecte[c]) && CHAMPS_REGLAGES.some(c => reglages[c])) {
     reglagesArchitecte = reglages;
     memoriserReglages(stockageLocal(), reglages);
   }
-  const ancienne = etudes.find(x => x.id === etude.id);
   annulerEnregistrement(etude.id);
-  if (ancienne) {
-    etudes = etudes.map(x => (x === ancienne ? etude : x));
-    bandeau.montrer(`${nomEtude(etude)} remplacée`, () => {
-      if (!presente(etude)) return;
-      annulerEnregistrement(etude.id);
-      etudes = etudes.map(x => (x === etude ? ancienne : x));
-      persisterEtude(ancienne);
-      rendreEtudes();
-    });
-  } else {
-    etudes = [etude, ...etudes];
-  }
+  etudes = ancienne ? etudes.map(x => (x === ancienne ? etude : x)) : [etude, ...etudes];
   persisterEtude(etude);
   ouvrirEtude(etude.id);
 }
