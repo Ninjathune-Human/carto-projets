@@ -61,9 +61,9 @@ export function composerDocx(blocs, images, docx) {
     } else if (b.type === "saut") {
       enfants.push(new Paragraph({ children: [new PageBreak()] }));
     } else if (b.type === "titre1") {
-      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_1 }));
+      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_1, keepNext: true }));
     } else if (b.type === "titre2") {
-      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_2 }));
+      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_2, keepNext: true }));
     } else if (b.type === "paragraphe") {
       enfants.push(texte(b.texte, { run: { bold: Boolean(b.fort) }, keepNext: Boolean(b.fort) }));
     } else if (b.type === "puces") {
