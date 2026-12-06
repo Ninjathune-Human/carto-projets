@@ -247,3 +247,21 @@ test("fiche_sismique_nice", () => {
   }
   assert.match(f.familles.B.dispositions["Spectre de calcul"], /1,2 .*catégorie III.*1,4 .*catégorie IV/);
 });
+
+test("fiche_sismique_fidele", () => {
+  const f = ficheReglement("NI_SISM_2019");
+  const g = f.familles.B.dispositions;
+  for (const [c, z] of Object.entries(f.zones)) {
+    assert.ok(z.obligations.some((o) => /à cheval sur deux zones.*la plus contraignante/.test(o)), `${c} : zone la plus contraignante`);
+    assert.ok(z.obligations.some((o) => /^Le projet sera dimensionné.*sauf maison individuelle/.test(o)), `${c} : dispense PS-MI`);
+    assert.ok(z.obligations.some((o) => /^Hors contrôle technique, le certificat/.test(o)), `${c} : certificat`);
+    const mi = z.dispositions["Maisons individuelles"];
+    if (["B0", "B1", "B4"].includes(c)) assert.match(mi, /entrant dans leur domaine d'application/, c);
+    else assert.doesNotMatch(mi, /calcul avec le spectre/, c);
+    if (z.dispositions["Liquéfaction"]) assert.match(z.dispositions["Liquéfaction"], /^Projets nouveaux :/, c);
+    for (const o of z.obligations.filter((o) => /liquéfaction/.test(o))) assert.match(o, /projet nouveau/, c);
+  }
+  assert.match(g["Études et attestations"], /notamment pour les ERP/);
+  assert.match(g["Bâtiments existants"], /non soumise au contrôle technique/);
+  assert.match(g["Bâtiments existants"], /réfections notamment/);
+});
