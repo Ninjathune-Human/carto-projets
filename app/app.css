@@ -308,3 +308,73 @@ body {
   .segments > label, .projet-ligne, .carte-ligne, .interrupteur, .interrupteur::after { transition: none; }
   .segments > label:active { scale: none; }
 }
+
+/* ---------------------------------------------------------------- études */
+
+.etudes {
+  margin: -4px; padding: 4px;   /* place pour l'anneau de focus dans la zone qui défile */
+  display: flex; flex-direction: column; gap: var(--pas);
+  flex: 0 4 auto; min-block-size: 0;   /* cède la hauteur quand le panneau est plein, comme les autres vues */
+  overflow-y: auto; overscroll-behavior: contain;
+  overflow-anchor: none;   /* Annuler et Effacer qui paraissent ne déplacent pas « Terminer » sous le doigt */
+}
+.etudes-tete, .etude-actions, .etude-edition, .etudes-logo-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.etudes-tete > .btn:first-child { flex: 1; }
+.etudes-vide { margin: 0; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
+.etudes-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
+.etudes-liste:empty { display: none; }
+/* Ligne d'une étude : bouton de repli (nom, communes et date, chevron), comme les sections des cartes. */
+.etude-ligne {
+  position: relative;
+  inline-size: 100%; min-block-size: 2.75rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.375rem var(--pad-texte);
+  border: 0; border-radius: calc(var(--h) / 2);
+  background: transparent; color: var(--text);
+  font: inherit; line-height: 1.25; text-align: start;
+  cursor: pointer; user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s;
+}
+@media (hover: hover) {
+  .etude-ligne:hover { background: color-mix(in oklab, transparent, var(--text) 8%); }
+}
+.etude-ligne:active { background: color-mix(in oklab, transparent, var(--text) 12%); }
+.etude-ligne:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.etude-ligne[aria-expanded="true"] { font-weight: 600; }
+.etude-ligne > .chevron { flex: none; inline-size: 1.25rem; block-size: 1.25rem; transition: rotate .2s; }
+.etude-ligne[aria-expanded="true"] > .chevron { rotate: 180deg; }
+.etude-texte { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
+.etude-nom, .etude-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etude-detail { font-size: 0.8125rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
+.etude-detail:empty { display: none; }
+.etude-corps { display: flex; flex-direction: column; gap: var(--pas); padding-block: 0.25rem 0.75rem; }
+.etude-champs, .etudes-reglages-corps { display: flex; flex-direction: column; gap: 0.5rem; }
+.etudes-reglages-corps { padding-block-start: 0.25rem; }
+/* Champs : libellé discret au-dessus, saisie en pilule de 44 px au moins ; 16 px évite le zoom d'iOS. */
+.champ { display: flex; flex-direction: column; gap: 0.25rem; }
+.champ-libelle { padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); }
+.champ-saisie {
+  min-block-size: 44px; inline-size: 100%;
+  padding: 0.5rem var(--pad-texte);
+  border: 0; border-radius: 22px;
+  background: transparent; color: var(--encre);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: inherit; font-size: max(16px, 1rem); line-height: 1.4;
+}
+textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
+.champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Emprise : mode et commande sur une ligne, Annuler et Effacer en dessous, puis le résumé. */
+.etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+/* Segments sur toute la largeur : « Modifier l'emprise » et « Terminer » ont ainsi la même place. */
+.etude-emprise > .segments { flex: 1 1 100%; }
+.etude-emprise > .etude-modifier { flex: none; }
+.etude-edition { flex-basis: 100%; }
+.etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.etudes-reglages-titre { margin: 0; font: inherit; }
+.etudes-reglages-titre > .btn { inline-size: 100%; justify-content: space-between; }
+.etudes-logo { max-block-size: 2.75rem; max-inline-size: 8rem; object-fit: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  .etude-ligne, .etude-ligne > .chevron { transition: none; }
+}

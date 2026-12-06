@@ -125,14 +125,17 @@ export function boutonImport(wrap) {
   const porteFichiers = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   const capture = { capture: true };
   document.addEventListener('dragenter', e => {
-    if (porteFichiers(e)) wrap.dispatchEvent(new CustomEvent('survol-fichier'));
+    // detail.etude : tous les éléments glissés sont des fichiers JSON (études), quand le navigateur le dit
+    const elements = [...(e.dataTransfer?.items ?? [])];
+    const etude = elements.length > 0 && elements.every(i => i.kind === 'file' && i.type === 'application/json');
+    if (porteFichiers(e)) wrap.dispatchEvent(new CustomEvent('survol-fichier', { detail: { etude } }));
   }, capture);
   document.addEventListener('dragover', e => { if (porteFichiers(e)) e.preventDefault(); }, capture);
   document.addEventListener('drop', e => {
     if (!porteFichiers(e)) return;
     e.preventDefault();
     // Dépôt ailleurs que sur le bouton : rien n'est importé, l'app explique
-    if (!btn.contains(e.target)) wrap.dispatchEvent(new CustomEvent('depot-hors-bouton'));
+    if (!btn.contains(e.target)) wrap.dispatchEvent(new CustomEvent('depot-hors-bouton', { detail: [...(e.dataTransfer.files ?? [])] }));
   }, capture);
 
   document.addEventListener('dragover', e => {

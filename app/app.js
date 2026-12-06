@@ -8,7 +8,14 @@
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
 import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques, sectionsMemorisees, memoriserSections } from "./calques.js";
-import { lirePoint } from "./lecture.js";
+import { lirePoint, requeteParcelleGeo, lireParcelleGeo, requeteParcellesCoupees, lireParcellesCoupees, nomCommune } from "./lecture.js";
+import { DELAI_FOND_MS } from "./fonds.js";
+import {
+  nouvelleEtude, creerStockEtudes, reglagesMemorises, memoriserReglages, versFichier, depuisFichier, nomFichierEtude,
+  basculerParcelle, codesCommunes, completerCommunes, communesDepuisTexte, seRecoupe, anneauHoraire, etendueAnneaux,
+  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES,
+} from "./etude.js";
+import { creerPanneauEtudes } from "./etudes.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
@@ -33,7 +40,8 @@ document.addEventListener("click", e => {
 }, true);
 
 // Zone de message, une ligne par clé : « sdk », « fond », « contour », « calque-<id> » (carte), « projet » (file et
-// import), « stock » (stockage et fiches illisibles), « couche » (couche des projets).
+// import), « stock » (stockage et fiches illisibles), « couche » (couche des projets), « etude » (emprise,
+// cadastre, fichiers d'étude), « etudes » (stockage des études), « etudes-reglages » (coordonnées).
 const message = creerMessages($("messages"));
 
 // ---------------------------------------------------------------- panneau
@@ -66,9 +74,9 @@ function segment(groupe, valeur, texte, coche, choisir) {
   return [choix, etiquette];
 }
 
-// Vues du panneau : Projets (import et liste des projets) ou Cartes (liste des cartes thématiques).
-// Messages, choix du dessin maître et bandeau restent visibles dans les deux. Projets au
-// démarrage, non mémorisée.
+// Vues du panneau : Projets (import et liste des projets), Cartes (liste des cartes thématiques) ou
+// Études. Messages, choix du dessin maître et bandeau restent visibles dans les trois. Projets au
+// démarrage, non mémorisée. Quitter la vue Études termine la modification de l'emprise.
 const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
 nombreCartes.id = "vue-nombre";
 nombreCartes.className = "vues-nombre";
@@ -79,14 +87,18 @@ nombreCartesVoix.className = "visuellement-cache";
 // le nom complet est donc aussi posé sur le bouton radio (aria-label), pour lire « Cartes, 2 allumées ».
 const [choixCartes, etiquetteCartes] = segment("vue", "cartes", "Cartes", false, montrerVue);
 etiquetteCartes.append(nombreCartes, nombreCartesVoix); // « Cartes » puis le nombre
-$("vues").replaceChildren(...segment("vue", "projets", "Projets", true, montrerVue), choixCartes, etiquetteCartes);
+$("vues").replaceChildren(
+  ...segment("vue", "projets", "Projets", true, montrerVue), choixCartes, etiquetteCartes,
+  ...segment("vue", "etudes", "Études", false, montrerVue),
+);
 
 function montrerVue(id) {
   $(`vue-${id}`).checked = true;
-  const cartes = id === "cartes";
-  $("import").hidden = cartes;
-  $("projets").hidden = cartes;
-  $("cartes").hidden = !cartes;
+  $("import").hidden = id !== "projets";
+  $("projets").hidden = id !== "projets";
+  $("cartes").hidden = id !== "cartes";
+  $("etudes").hidden = id !== "etudes";
+  if (id !== "etudes") terminerEdition();
 }
 
 // ---------------------------------------------------------------- carte et fonds
@@ -354,6 +366,328 @@ function demanderPersistance() {
   navigator.storage?.persist?.().catch(() => {});
 }
 
+// ---------------------------------------------------------------- études
+
+const TEXTE_ETUDES_NON_CONSERVEES = "Études non conservées sur cet appareil (stockage indisponible)";
+const TEXTE_RECOUPE = "Le polygone se recoupe : corrigez le dernier sommet (Annuler).";
+const TEXTE_EMPRISE_FERMEE = "Emprise déjà fermée : Annuler la rouvre, Effacer permet de la redessiner.";
+const FORMAT_DATE_ETUDE = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
+const RAYON_FERMETURE_PX = 22; // cible de 44 px autour du premier sommet
+const ECART_SOMMET_PX = 4; // un toucher aussi près du dernier sommet (double clic) est ignoré
+const TAILLE_LOGO_PX = 600;
+
+let stockEtudes = null;
+let etudes = []; // ordre d'affichage : chargé par date de modification, nouvelle étude en tête, figé ensuite
+let ouverte = null; // id de l'étude ouverte
+let edition = false; // emprise de l'étude ouverte en cours de modification
+let reglagesArchitecte = reglagesMemorises(stockageLocal());
+let fileCadastre = Promise.resolve(); // touchers du mode Parcelles, traités dans l'ordre
+const minuteries = new Map(); // id -> enregistrement différé pendant la saisie
+
+const nomEtude = e => e.nom.trim() || "Étude sans nom";
+const etudeOuverte = () => etudes.find(e => e.id === ouverte) ?? null;
+const presente = e => etudes.includes(e);
+
+const panneauEtudes = creerPanneauEtudes($("etudes"), {
+  nouvelle: creerEtude,
+  ouvrir: ouvrirEtude,
+  champ: changerChamp,
+  mode: changerMode,
+  edition: () => (edition ? terminerEdition() : commencerEdition()),
+  annuler: annulerEmprise,
+  effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e, e.mode, "Emprise effacée"); },
+  exporter: exporterEtude,
+  importer: importerEtude,
+  supprimer: supprimerEtude,
+  reglage: changerReglage,
+  logo: changerLogo,
+});
+
+// Panneau, et tracé de l'étude ouverte sur la carte (sauf `trace` faux : saisie d'un champ).
+function rendreEtudes(trace = true) {
+  const resumes = Object.fromEntries(etudes.map(e => [e.id, resumeEmprise(e, edition && e.id === ouverte)]));
+  panneauEtudes.rendre({ etudes, ouverte, edition, reglages: reglagesArchitecte, resumes });
+  if (!trace) return;
+  const e = etudeOuverte();
+  carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
+}
+
+// Études enregistrées, complétées et typées (une étude illisible est écartée) ; le rendu suit, hors de
+// la promesse : une erreur de rendu ne bloque pas les enregistrements.
+const pretEtudes = (async () => {
+  try {
+    const s = creerStockEtudes(await supportIndexedDB("carto-etudes"));
+    etudes = (await s.lister()).map(normaliserEtude).filter(Boolean);
+    stockEtudes = s;
+  } catch {
+    stockEtudes = creerStockEtudes(supportMemoire());
+    message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true);
+  }
+})();
+pretEtudes.then(() => rendreEtudes());
+
+function persisterEtude(e) {
+  pretEtudes.then(() => stockEtudes.enregistrer(e)).catch(() => message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true));
+}
+function annulerEnregistrement(id) {
+  clearTimeout(minuteries.get(id));
+  minuteries.delete(id);
+}
+// Date de modification mise à jour ; `differe` : écrit après 400 ms sans nouvelle saisie.
+function enregistrer(e, differe = false) {
+  e.modifiee = new Date().toISOString();
+  annulerEnregistrement(e.id);
+  if (!differe) { persisterEtude(e); return; }
+  minuteries.set(e.id, setTimeout(() => { minuteries.delete(e.id); persisterEtude(e); }, 400));
+}
+const enregistrerEtRendre = e => { enregistrer(e); rendreEtudes(); };
+
+async function lireJson(adresse) {
+  const r = await fetch(adresse, { signal: AbortSignal.timeout(DELAI_FOND_MS) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// Communes des parcelles absentes de l'étude, nommées par geo.api.gouv.fr ; puis enregistrement.
+function completerCommunesEtude(e, parcelles) {
+  const codes = codesCommunes(parcelles).filter(code => !e.communes.some(c => c.code === code));
+  if (!codes.length) return;
+  Promise.all(codes.map(code => nomCommune(globalThis.fetch.bind(globalThis), code))).then(noms => {
+    if (!presente(e)) return;
+    e.communes = completerCommunes(e.communes, codes.map((code, i) => ({ code, nom: noms[i] })));
+    enregistrerEtRendre(e);
+  });
+}
+
+function creerEtude() {
+  const e = nouvelleEtude({ id: crypto.randomUUID(), maintenant: new Date().toISOString() });
+  etudes = [e, ...etudes];
+  enregistrer(e);
+  ouvrirEtude(e.id);
+  panneauEtudes.focaliser(e.id);
+}
+
+function ouvrirEtude(id) {
+  terminerEdition();
+  ouverte = id;
+  rendreEtudes();
+  const etendue = etendueAnneaux(etudeOuverte()?.emprise ?? []);
+  if (etendue) carte?.cadrer(etendue);
+}
+
+function changerChamp(id, nom, valeur) {
+  const e = etudes.find(x => x.id === id);
+  if (!e) return;
+  if (nom === "communes") e.communes = communesDepuisTexte(valeur, e.communes);
+  else e[nom] = valeur;
+  enregistrer(e, true);
+  rendreEtudes(false);
+}
+
+function commencerEdition() {
+  if (!etudeOuverte()) return;
+  edition = true;
+  rendreEtudes();
+}
+
+// Fin de la modification : un polygone ouvert de trois sommets ou plus est fermé s'il ne se recoupe
+// pas ; s'il se recoupe, il reste ouvert et le message le dit.
+function terminerEdition() {
+  if (!edition) return;
+  edition = false;
+  const e = etudeOuverte();
+  const aFermer = e?.mode === "dessin" && e.sommets.length >= 3;
+  if (aFermer && !seRecoupe(e.sommets)) { fermerPolygone(e); return; }
+  if (aFermer) message("etude", TEXTE_RECOUPE, true);
+  rendreEtudes();
+}
+
+function toucherEmprise(point, ecran) {
+  const e = etudeOuverte();
+  if (!e || !carte) return;
+  if (e.mode === "parcelles") { toucherParcelle(e, point); return; }
+  const pres = (sommet, rayon) => {
+    const p = carte.versEcran(sommet);
+    return p && Math.hypot(p[0] - ecran[0], p[1] - ecran[1]) <= rayon;
+  };
+  if (e.sommets.length >= 3 && pres(e.sommets[0], RAYON_FERMETURE_PX)) {
+    if (seRecoupe(e.sommets)) message("etude", TEXTE_RECOUPE, true);
+    else fermerPolygone(e);
+    return;
+  }
+  if (e.sommets.length && pres(e.sommets.at(-1), ECART_SOMMET_PX)) return;
+  // Un toucher de trop ne commence pas un second polygone sur l'emprise fermée.
+  if (!e.sommets.length && e.emprise.length) { message("etude", TEXTE_EMPRISE_FERMEE); return; }
+  message("etude", null);
+  e.sommets = [...e.sommets, point];
+  enregistrerEtRendre(e);
+}
+
+function fermerPolygone(e) {
+  message("etude", null);
+  e.emprise = [anneauHoraire(e.sommets)];
+  e.sommets = [];
+  e.parcelles = [];
+  enregistrerEtRendre(e);
+  releverParcellesCoupees(e);
+}
+
+// Références des parcelles coupées par le polygone dessiné (sans géométrie).
+async function releverParcellesCoupees(e) {
+  const emprise = e.emprise;
+  let parcelles;
+  try {
+    parcelles = lireParcellesCoupees(await lireJson(requeteParcellesCoupees(emprise)));
+  } catch {
+    if (presente(e) && e.emprise === emprise) message("etude", "Parcelles coupées non relevées (cadastre injoignable)", true);
+    return;
+  }
+  if (!presente(e) || e.emprise !== emprise) return; // emprise changée entre-temps
+  e.parcelles = parcelles;
+  enregistrerEtRendre(e);
+  completerCommunesEtude(e, parcelles);
+}
+
+function toucherParcelle(e, point) {
+  // Une erreur imprévue n'arrête pas la file : les touchers suivants restent lus.
+  fileCadastre = fileCadastre.catch(() => {}).then(async () => {
+    let parcelle;
+    try {
+      parcelle = lireParcelleGeo(await lireJson(requeteParcelleGeo(point)));
+    } catch {
+      message("etude", "Cadastre injoignable : parcelle non lue", true);
+      return;
+    }
+    if (!parcelle || !presente(e) || e.mode !== "parcelles") return; // mer, voirie : rien
+    message("etude", null);
+    e.parcelles = basculerParcelle(e.parcelles, parcelle);
+    e.emprise = carte.reunirAnneaux(e.parcelles.map(p => p.anneaux));
+    enregistrerEtRendre(e);
+    completerCommunesEtude(e, [parcelle]);
+  });
+}
+
+// Annuler : dernière parcelle, dernier sommet, ou réouverture du polygone fermé.
+function annulerEmprise() {
+  const e = etudeOuverte();
+  if (!e) return;
+  if (e.mode === "parcelles") {
+    if (!e.parcelles.length) return;
+    e.parcelles = e.parcelles.slice(0, -1);
+    e.emprise = carte ? carte.reunirAnneaux(e.parcelles.map(p => p.anneaux)) : [];
+  } else if (e.sommets.length) {
+    e.sommets = e.sommets.slice(0, -1);
+  } else if (e.emprise.length) {
+    e.sommets = e.emprise[0].slice(0, -1);
+    e.emprise = [];
+    e.parcelles = [];
+  } else return;
+  message("etude", null);
+  enregistrerEtRendre(e);
+}
+
+// Vide l'emprise (Effacer, changement de mode) ; le bandeau permet de la rétablir.
+function viderEmprise(e, mode, texte) {
+  const avant = { mode: e.mode, emprise: e.emprise, sommets: e.sommets, parcelles: e.parcelles };
+  const avaitEmprise = e.emprise.length || e.sommets.length || e.parcelles.length;
+  Object.assign(e, { mode, emprise: [], sommets: [], parcelles: [] });
+  message("etude", null);
+  enregistrerEtRendre(e);
+  if (avaitEmprise) bandeau.montrer(texte, () => { if (presente(e)) { Object.assign(e, avant); enregistrerEtRendre(e); } });
+}
+
+function changerMode(mode) {
+  const e = etudeOuverte();
+  if (e && e.mode !== mode) viderEmprise(e, mode, "Emprise effacée");
+}
+
+function exporterEtude(id) {
+  const e = etudes.find(x => x.id === id);
+  if (!e) return;
+  const url = URL.createObjectURL(new Blob([versFichier(e, reglagesArchitecte)], { type: "application/json" }));
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = nomFichierEtude(e);
+  document.body.append(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// Import d'un fichier .etude.json : une étude de même identifiant n'est remplacée qu'après confirmation,
+// dates de modification à l'appui ; les coordonnées du fichier sont reprises si celles de l'appareil
+// sont vides.
+async function importerEtude(fichier) {
+  deplier(true);
+  montrerVue("etudes");
+  let lu;
+  try {
+    lu = depuisFichier(await fichier.text());
+  } catch (err) {
+    message("etude", `${fichier.name} : ${err.message}`, true);
+    return;
+  }
+  message("etude", null);
+  const { etude, reglages } = lu;
+  const ancienne = etudes.find(x => x.id === etude.id);
+  if (ancienne) {
+    const date = iso => FORMAT_DATE_ETUDE.format(new Date(iso));
+    const question = `Remplacer l'étude « ${nomEtude(ancienne)} » de cet appareil (modifiée le ${date(ancienne.modifiee)}) `
+      + `par celle du fichier (modifiée le ${date(etude.modifiee)}) ?`;
+    if (!confirm(question)) return;
+  }
+  if (CHAMPS_REGLAGES.every(c => !reglagesArchitecte[c]) && CHAMPS_REGLAGES.some(c => reglages[c])) {
+    reglagesArchitecte = reglages;
+    memoriserReglages(stockageLocal(), reglages);
+  }
+  annulerEnregistrement(etude.id);
+  etudes = ancienne ? etudes.map(x => (x === ancienne ? etude : x)) : [etude, ...etudes];
+  persisterEtude(etude);
+  ouvrirEtude(etude.id);
+}
+
+function supprimerEtude(id) {
+  const i = etudes.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const e = etudes[i];
+  const focusDansEtudes = $("etudes").contains(document.activeElement);
+  if (ouverte === id) { edition = false; ouverte = null; }
+  annulerEnregistrement(id);
+  etudes = etudes.filter(x => x !== e);
+  rendreEtudes();
+  pretEtudes.then(() => stockEtudes.supprimer(id)).catch(() => message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true));
+  bandeau.montrer(`${nomEtude(e)} supprimée`, () => {
+    if (etudes.some(x => x.id === id)) return; // réimportée entre-temps
+    etudes = [...etudes.slice(0, i), e, ...etudes.slice(i)];
+    persisterEtude(e);
+    rendreEtudes();
+  });
+  if (focusDansEtudes) $("bandeau").querySelector("button").focus();
+}
+
+function changerReglage(nom, valeur) {
+  reglagesArchitecte = { ...reglagesArchitecte, [nom]: valeur };
+  if (memoriserReglages(stockageLocal(), reglagesArchitecte)) message("etudes-reglages", null);
+  else message("etudes-reglages", "Coordonnées non conservées sur cet appareil (stockage refusé)", true);
+}
+
+// Logo réduit à TAILLE_LOGO_PX de côté au plus, gardé en PNG (data URL).
+async function changerLogo(fichier) {
+  try {
+    const image = await createImageBitmap(fichier);
+    const k = Math.min(1, TAILLE_LOGO_PX / Math.max(image.width, image.height));
+    const toile = document.createElement("canvas");
+    toile.width = Math.max(1, Math.round(image.width * k));
+    toile.height = Math.max(1, Math.round(image.height * k));
+    toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+    image.close?.();
+    changerReglage("logo", toile.toDataURL("image/png"));
+    rendreEtudes(false);
+  } catch {
+    message("etudes-reglages", `${fichier.name} : image illisible`, true);
+  }
+}
+
 // ---------------------------------------------------------------- démarrage : stock et carte
 
 async function ouvrirStock() {
@@ -395,6 +729,7 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   for (const id of allumes()) allumerCalque(id); // mémorisés au démarrage, ou touchés avant la carte
   c.vue.on("click", ev => {
     if (ev.button !== 0) return;
+    if (edition) { toucherEmprise([ev.mapPoint.x, ev.mapPoint.y], [ev.x, ev.y]); return; }
     if (!allumes().length) return;
     dernierPoint = [ev.mapPoint.x, ev.mapPoint.y];
     c.poserRepere(dernierPoint);
@@ -402,6 +737,8 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   });
   await pret;
   redessiner();
+  await pretEtudes;
+  rendreEtudes();
 }, () => { /* message « sdk » déjà affiché ; la liste reste utilisable */ });
 
 // ---------------------------------------------------------------- import
@@ -495,6 +832,17 @@ const file = creerFile({
 
 const zoneImport = $("import");
 boutonImport(zoneImport);
-zoneImport.addEventListener("fichiers", e => file.ajouter(e.detail));
-zoneImport.addEventListener("survol-fichier", () => { deplier(true); montrerVue("projets"); });
-zoneImport.addEventListener("depot-hors-bouton", () => file.noter(TEXTE_DEPOT_HORS_BOUTON, true));
+// Les fichiers .json sont des études, où qu'ils soient déposés ; les autres vont à l'import des projets.
+const estEtude = f => /\.json$/i.test(f.name);
+zoneImport.addEventListener("fichiers", e => {
+  const etudesDeposees = e.detail.filter(estEtude);
+  for (const f of etudesDeposees) importerEtude(f);
+  if (!etudesDeposees.length || etudesDeposees.length < e.detail.length) file.ajouter(e.detail.filter(f => !estEtude(f)));
+});
+zoneImport.addEventListener("survol-fichier", e => { deplier(true); montrerVue(e.detail?.etude ? "etudes" : "projets"); });
+zoneImport.addEventListener("depot-hors-bouton", e => {
+  const fichiers = e.detail ?? [];
+  const etudesDeposees = fichiers.filter(estEtude);
+  for (const f of etudesDeposees) importerEtude(f);
+  if (etudesDeposees.length < fichiers.length || !fichiers.length) file.noter(TEXTE_DEPOT_HORS_BOUTON, true);
+});

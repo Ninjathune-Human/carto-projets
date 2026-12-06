@@ -1,0 +1,141 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  nouvelleEtude, surfaceAnneaux, seRecoupe, basculerParcelle, codesCommunes, contenanceTotale,
+  versFichier, depuisFichier, nomFichierEtude,
+  creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
+  anneauHoraire, etendueAnneaux, resumeEmprise, normaliserEtude, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
+} from "../etude.js";
+import { supportMemoire } from "../stock.js";
+
+test("stock_etudes", async () => {
+  const stock = creerStockEtudes(supportMemoire());
+  const e = (id, modifiee) => ({ ...nouvelleEtude({ id, maintenant: "2026-12-01T00:00:00.000Z" }), modifiee });
+  await stock.enregistrer(e("a", "2026-12-02T00:00:00.000Z"));
+  await stock.enregistrer(e("b", "2026-12-04T00:00:00.000Z"));
+  await stock.enregistrer(e("c", "2026-12-03T00:00:00.000Z"));
+  assert.deepEqual((await stock.lister()).map(x => x.id), ["b", "c", "a"]);
+  await stock.enregistrer({ ...e("a", "2026-12-05T00:00:00.000Z"), nom: "Villa" });
+  const liste = await stock.lister();
+  assert.deepEqual(liste.map(x => x.id), ["a", "b", "c"]);
+  assert.equal(liste[0].nom, "Villa");
+  assert.equal((await stock.supprimer("b")).id, "b");
+  assert.equal(await stock.supprimer("b"), null);
+  assert.deepEqual((await stock.lister()).map(x => x.id), ["a", "c"]);
+});
+
+test("reglages_architecte", () => {
+  const vides = { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" };
+  const valeurs = new Map();
+  const stockage = { getItem: k => valeurs.get(k) ?? null, setItem: (k, v) => valeurs.set(k, v) };
+  assert.equal(CLE_REGLAGES, "carto-projets.architecte");
+  assert.deepEqual(reglagesMemorises(stockage), vides);
+  const r = { ...vides, nom: "A. Dupont", courriel: "a@exemple.fr" };
+  assert.equal(memoriserReglages(stockage, r), true);
+  assert.deepEqual(reglagesMemorises(stockage), r);
+  valeurs.set(CLE_REGLAGES, "{");
+  assert.deepEqual(reglagesMemorises(stockage), vides);
+  const refuse = { getItem: () => { throw new Error("refusé"); }, setItem: () => { throw new Error("refusé"); } };
+  assert.deepEqual(reglagesMemorises(refuse), vides);
+  assert.equal(memoriserReglages(refuse, r), false);
+  valeurs.set(CLE_REGLAGES, JSON.stringify({ ...vides, logo: "https://exemple.fr/pixel.png" }));
+  assert.equal(reglagesMemorises(stockage).logo, "", "logo distant refusé");
+  valeurs.set(CLE_REGLAGES, JSON.stringify({ ...vides, logo: "data:image/png;base64,AAAA" }));
+  assert.equal(reglagesMemorises(stockage).logo, "data:image/png;base64,AAAA");
+});
+
+test("etude_modele", () => {
+  const e = nouvelleEtude({ id: "e1", maintenant: "2026-12-06T10:00:00.000Z" });
+  assert.deepEqual([e.nom, e.mode, e.emprise, e.parcelles, e.dossier, e.creee, e.modifiee], ["Nouvelle étude", "dessin", [], [], null, "2026-12-06T10:00:00.000Z", "2026-12-06T10:00:00.000Z"]);
+  const p1 = { ident: "060088KX0135", section: "KX", numero: 135, commune: "06088", contenance: 366, anneaux: [] };
+  const p2 = { ident: "060149AB0012", section: "AB", numero: 12, commune: "06149", contenance: 1000, anneaux: [] };
+  let ps = basculerParcelle([], p1); ps = basculerParcelle(ps, p2);
+  assert.deepEqual(ps.map(p => p.ident), ["060088KX0135", "060149AB0012"]);
+  assert.deepEqual(codesCommunes(ps), ["06088", "06149"]);
+  assert.equal(contenanceTotale(ps), 1366);
+  assert.deepEqual(basculerParcelle(ps, { ...p1 }).map(p => p.ident), ["060149AB0012"]);
+});
+
+test("etude_geometrie", () => {
+  const carre = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
+  const trou = [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]];
+  assert.equal(surfaceAnneaux([carre]), 100);
+  assert.equal(surfaceAnneaux([carre, trou]), 64);
+  assert.equal(seRecoupe([[0, 0], [10, 0], [10, 10], [0, 10]]), false);
+  assert.equal(seRecoupe([[0, 0], [10, 10], [10, 0], [0, 10]]), true, "nœud papillon");
+  assert.equal(seRecoupe([[0, 0], [10, 0], [5, 5]]), false);
+});
+
+test("etude_fichier", () => {
+  const e = { ...nouvelleEtude({ id: "e1", maintenant: "2026-12-06T10:00:00.000Z" }), nom: "Villa : Martin/2", emprise: [[[0, 0], [0, 1], [1, 1], [0, 0]]] };
+  const r = { nom: "A. Dupont", agence: "", adresse: "", telephone: "", courriel: "", logo: "" };
+  const lu = depuisFichier(versFichier(e, r));
+  assert.deepEqual(lu, { etude: e, reglages: r });
+  assert.equal(nomFichierEtude(e), "Villa - Martin-2.etude.json");
+  assert.equal(nomFichierEtude({ nom: "  " }), "etude.etude.json");
+  assert.throws(() => depuisFichier("{"), /illisible/);
+  assert.throws(() => depuisFichier(JSON.stringify({ type: "autre", format: 1 })), /pas une étude/);
+  assert.throws(() => depuisFichier(JSON.stringify({ type: "carto-projets/etude", format: 2, etude: e })), /plus récente/);
+  assert.throws(() => depuisFichier(JSON.stringify({ type: "carto-projets/etude", format: 1, etude: { ...e, emprise: [[["a", 1]]] } })), /illisible/);
+});
+
+test("anneau_horaire", () => {
+  assert.deepEqual(anneauHoraire([[0, 0], [10, 0], [10, 10], [0, 10]]), [[0, 10], [10, 10], [10, 0], [0, 0], [0, 10]]);
+  assert.deepEqual(anneauHoraire([[0, 0], [0, 10], [10, 10], [10, 0]]), [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]);
+});
+
+test("resume_emprise", () => {
+  const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  const la51 = { ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: [] };
+  const la52 = { ident: "b", section: "LA", numero: 52, commune: "06088", contenance: 747, anneaux: [] };
+  assert.match(resumeEmprise({ ...base, mode: "parcelles", parcelles: [la51, la52] }, false), /^LA 51, LA 52 · 1\s492 m²$/u);
+  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]], parcelles: [la51] }, false), "100 m² · LA 51");
+  const douze = Array.from({ length: 12 }, (_, i) => ({ ...la51, ident: `p${i}`, numero: i + 1, contenance: 0 }));
+  assert.equal(resumeEmprise({ ...base, mode: "parcelles", parcelles: douze }, false), "LA 1, LA 2, LA 3, LA 4, LA 5, LA 6, LA 7, LA 8 et 4 autres · 0 m²");
+  assert.equal(resumeEmprise(base, false), "Pas d'emprise");
+  assert.equal(resumeEmprise(base, true), "Touchez la carte pour poser les sommets");
+  assert.equal(resumeEmprise({ ...base, mode: "parcelles" }, true), "Touchez les parcelles de l'emprise");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0]] }, true), "1 sommet posé");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
+  assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0], [2, 2]] }, false), "4 sommets posés, polygone non fermé");
+});
+
+test("communes_et_detail", () => {
+  const nice = { code: "06088", nom: "Nice" };
+  const slv = { code: "06123", nom: "Saint-Laurent-du-Var" };
+  assert.deepEqual(completerCommunes([{ code: "", nom: "nice" }], [nice, slv]), [{ code: "", nom: "nice" }, slv]);
+  assert.deepEqual(completerCommunes([nice], [nice]), [nice]);
+  assert.deepEqual(communesDepuisTexte("Nice,  Saint-Laurent-du-Var , ", [nice]), [nice, { code: "", nom: "Saint-Laurent-du-Var" }]);
+  assert.equal(texteCommunes([nice, slv]), "Nice, Saint-Laurent-du-Var");
+  const e = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  assert.equal(detailEtude(e), "");
+  assert.equal(detailEtude({ ...e, communes: [slv], dossier: "2026-12-06T10:00:00.000Z" }), "Saint-Laurent-du-Var · 12/2026");
+});
+
+test("etendue_anneaux", () => {
+  assert.deepEqual(etendueAnneaux([[[0, 5], [3, 9], [7, 1], [0, 5]], [[10, 2], [11, 3], [10, 2]]]), [0, 1, 11, 9]);
+  assert.equal(etendueAnneaux([]), null);
+});
+
+test("etude_incomplete", () => {
+  const minimale = { id: "m", nom: "Lot", emprise: [], sommets: [], parcelles: [] };
+  const fichier = (etude, format = 1) => JSON.stringify({ type: "carto-projets/etude", format, etude });
+  assert.deepEqual(depuisFichier(fichier(minimale)).etude, {
+    id: "m", nom: "Lot", client: "", adresse: "", communes: [], programme: "", mode: "dessin",
+    emprise: [], sommets: [], parcelles: [], creee: "1970-01-01T00:00:00.000Z", modifiee: "1970-01-01T00:00:00.000Z", dossier: null,
+  });
+  for (const format of [null, "1", 0, -3, 1.5]) assert.throws(() => depuisFichier(fichier(minimale, format)), /illisible/, String(format));
+  const bizarre = {
+    ...minimale, mode: "autre", client: 3, communes: [{ code: "06088", nom: "Nice" }, "Nice", { nom: 2 }],
+    parcelles: [{ ident: "x", anneaux: [] }], dossier: "pas une date",
+  };
+  const e = normaliserEtude(bizarre);
+  assert.equal(e.mode, "dessin");
+  assert.equal(e.client, "");
+  assert.deepEqual(e.communes, [{ code: "06088", nom: "Nice" }]);
+  assert.deepEqual(e.parcelles, [{ ident: "x", section: "", numero: "", commune: "", contenance: null, anneaux: [] }]);
+  assert.equal(e.dossier, null);
+  assert.equal(normaliserEtude({ ...minimale, id: 4 }), null);
+  assert.equal(normaliserEtude({ ...minimale, emprise: [[["a", 1]]] }), null);
+});

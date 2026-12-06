@@ -181,7 +181,7 @@ export function creerListeCartes(conteneur, { groupes, allumees, ouvertes, bascu
 }
 
 /** Chevron du titre du panneau (index.html), qui pivote quand son bouton est déplié. */
-function chevron(doc) {
+export function chevron(doc) {
   const espace = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(espace, "svg");
   svg.setAttribute("class", "chevron");

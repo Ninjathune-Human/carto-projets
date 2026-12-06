@@ -143,6 +143,76 @@ export function lireParcelle(json) {
   };
 }
 
+const CHAMPS_PARCELLE_GEO = "CODEIDENT,CCODEP,CCOCOM,SECT_CAD,PARCELLE,SURFACE";
+
+function requeteParcelles(geometry, geometryType, avecGeometrie) {
+  const p = new URLSearchParams({
+    geometry,
+    geometryType,
+    inSR: String(WKID),
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: CHAMPS_PARCELLE_GEO,
+    returnGeometry: String(avecGeometrie),
+    ...(avecGeometrie ? { outSR: String(WKID) } : {}),
+    f: "json",
+  });
+  return `${URL_CADASTRE}/${COUCHE_PARCELLES}/query?${p}`;
+}
+
+/** Adresse de la parcelle au point [x, y] (Lambert 93), avec sa géométrie. */
+export function requeteParcelleGeo([x, y]) {
+  return requeteParcelles(`${x},${y}`, "esriGeometryPoint", true);
+}
+
+/** Adresse des parcelles coupées par un polygone (anneaux Lambert 93), sans géométrie. */
+export function requeteParcellesCoupees(anneaux) {
+  return requeteParcelles(JSON.stringify({ rings: anneaux, spatialReference: { wkid: WKID } }), "esriGeometryPolygon", false);
+}
+
+function entitesParcelles(json) {
+  if (!json || json.error) throw new Error("réponse cadastre en erreur");
+  if (!Array.isArray(json.features)) throw new Error("réponse cadastre sans features");
+  return json.features;
+}
+
+function parcelleDe(entite, anneaux) {
+  const a = entite.attributes || {};
+  const ident = texte(a.CODEIDENT).replace(/\s+/g, "");
+  if (!ident) return null;
+  return {
+    ident,
+    section: texte(a.SECT_CAD),
+    numero: a.PARCELLE,
+    commune: texte(a.CCODEP) + texte(a.CCOCOM),
+    contenance: typeof a.SURFACE === "number" && Number.isFinite(a.SURFACE) ? a.SURFACE : null,
+    anneaux,
+  };
+}
+
+/** Parcelle { ident, section, numero, commune, contenance, anneaux } (première entité), ou null. Lève si la réponse est en erreur. */
+export function lireParcelleGeo(json) {
+  const e = entitesParcelles(json)[0];
+  const anneaux = e?.geometry?.rings;
+  return Array.isArray(anneaux) && anneaux.length ? parcelleDe(e, anneaux) : null;
+}
+
+/** Parcelles coupées (anneaux vides). Lève si la réponse est en erreur. */
+export function lireParcellesCoupees(json) {
+  return entitesParcelles(json).map((e) => parcelleDe(e, [])).filter(Boolean);
+}
+
+/** Nom de la commune au code INSEE (geo.api.gouv.fr) ; le code en cas d'échec. */
+export async function nomCommune(fetchFn, code) {
+  try {
+    const r = await fetchFn(`https://geo.api.gouv.fr/communes/${encodeURIComponent(code)}?fields=nom`);
+    if (!r.ok) return code;
+    const j = await r.json();
+    return typeof j?.nom === "string" && j.nom ? j.nom : code;
+  } catch {
+    return code;
+  }
+}
+
 /**
  * Entités GeoJSON d'une couche du GPU remises sous la forme d'un identify : [{ layerId: couche, attributes }].
  * Lève si la réponse n'a pas de liste features.
