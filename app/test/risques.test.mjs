@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONTRAINTES_RISQUES, classerArgiles, classerSismicite, classerCavites, classerMouvements, classerPeb,
+  CONTRAINTES_RISQUES, classerArgiles, classerSismicite, classerCavites, classerMouvements, classerPeb, classerSubmersion,
 } from "../risques.js";
 
 const el = (type, nom = "", detail = "") => ({ type, numero: "", nom, detail });
@@ -29,6 +29,8 @@ test("contraintes_risques", () => {
     ["peb-c", "Zone C du plan d'exposition au bruit", "Constructions individuelles non groupées admises dans les secteurs déjà urbanisés et desservis, sans forte hausse de capacité d'accueil."],
     ["peb-d", "Zone D du plan d'exposition au bruit", "Constructions admises, avec isolation acoustique renforcée (L. 112-12)."],
     ["peb", "Zone du plan d'exposition au bruit", "Règles du PEB selon la zone (code de l'urbanisme, L. 112-10)."],
+    ["submersion", "Zone exposée à la submersion marine",
+      "Porter-à-connaissance de l'État, pris en compte par l'article R. 111-2 du code de l'urbanisme : projet refusé ou soumis à prescriptions selon le niveau marin."],
   ]);
 });
 
@@ -86,4 +88,18 @@ test("classer_peb", () => {
   assert.deepEqual(classerPeb([r(3, { TXT: "Zone E" })]), [el("peb", "Zone E")]);
   assert.deepEqual(classerPeb([r(25, { TXT: "Zone C" })]), [], "autre couche");
   assert.deepEqual(classerPeb(null), []);
+});
+
+// Submersion marine (couche 9 du service PPR) : attributs d'identify par alias, dont « Niveau actuel -
+// Niveau 2100 » suivi d'une espace (relevé du 6 décembre 2026).
+test("classer_submersion", () => {
+  const r = (layerId, niveau, type) => ({ layerId, attributes: { "Niveau actuel - Niveau 2100 ": niveau, Type: type, "Id Gaspar": "06_IN_2017" } });
+  assert.deepEqual(classerSubmersion([r(9, "1,71704 - 2,11704", "plage"), r(9, "1,71944 - 2,11944", "plage")]),
+    [el("submersion", "plage", "Niveau marin : 1,72 m aujourd'hui, 2,12 m en 2100")], "niveaux arrondis, doublon retiré");
+  assert.deepEqual(classerSubmersion([r(9, "2,12949 - 2,52949", "port"), r(9, "1,5 - 1,9", "autre")]),
+    [el("submersion", "port", "Niveau marin : 2,13 m aujourd'hui, 2,53 m en 2100"), el("submersion", "", "Niveau marin : 1,50 m aujourd'hui, 1,90 m en 2100")]);
+  assert.deepEqual(classerSubmersion([r(9, "inconnu", "plage")]), [el("submersion", "plage", "inconnu")], "niveau illisible gardé tel quel");
+  assert.deepEqual(classerSubmersion([r(9, undefined, undefined)]), [el("submersion")]);
+  assert.deepEqual(classerSubmersion([r(6, "1 - 2", "plage")]), [], "autre couche");
+  assert.deepEqual(classerSubmersion(null), []);
 });

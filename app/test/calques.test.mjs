@@ -7,8 +7,8 @@ import {
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
-import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements } from "../servitudes.js";
-import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb } from "../risques.js";
+import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique } from "../servitudes.js";
+import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -21,7 +21,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "captages", "ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]);
+    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -42,7 +42,14 @@ test("calques_descriptions", () => {
   assert.equal(par.pprmvt.nom, "PPR mouvements de terrain");
   assert.deepEqual(par.ppri.services, [{ url: PPR, couches: [2, 3], seules: true }]);
   assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4], seules: true }]);
-  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 2);
+  assert.deepEqual([par.pprif.services, par.pprt.services, par.submersion.services],
+    [[{ url: PPR, couches: [6], seules: true }], [{ url: PPR, couches: [7], seules: true }], [{ url: PPR, couches: [9], seules: true }]]);
+  assert.deepEqual([par.pprif.nom, par.pprt.nom, par.submersion.nom], ["PPR incendies de forêt", "PPR technologique", "Submersion marine"]);
+  assert.deepEqual([par.pprif.vide, par.pprt.vide, par.submersion.vide],
+    ["Aucune zone du PPR incendies de forêt", "Aucune zone du PPR technologique", "Hors des zones exposées à la submersion marine"]);
+  assert.deepEqual([par.pprif.classer, par.pprt.classer, par.submersion.classer], [classerPprIncendie, classerPprTechnologique, classerSubmersion]);
+  assert.equal(par.submersion.mention, "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes");
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 5);
   // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
     assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
@@ -55,9 +62,9 @@ test("calques_descriptions", () => {
   for (const c of CALQUES) assert.ok(!("tolerance" in c), c.id);
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
-  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
+  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
   const GPU = ["monuments", "sites", "electricite"];
-  const DDTM = ["ppri", "pprmvt"];
+  const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
   for (const c of CALQUES) {
     assert.ok(c.nom && c.groupe, c.id);
@@ -71,8 +78,8 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments",
-    "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+    "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
@@ -105,7 +112,7 @@ test("groupes_calques", () => {
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
     ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
-    ["Risques et bruit", ["ppri", "pprmvt", "argiles", "cavites", "mvt", "sismicite", "peb"]],
+    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "peb"]],
   ]);
 });
 

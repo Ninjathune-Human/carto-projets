@@ -6,9 +6,9 @@
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
 import {
-  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprMouvements,
+  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements,
 } from "./servitudes.js";
-import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb } from "./risques.js";
+import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
@@ -170,6 +170,12 @@ export const CALQUES = [
     { seules: true, attribution: ATTRIBUTION_PPR }),
   carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("pprif", "PPR incendies de forêt", RISQUES, PPR, [6], classerPprIncendie, "Aucune zone du PPR incendies de forêt",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("pprt", "PPR technologique", RISQUES, PPR, [7], classerPprTechnologique, "Aucune zone du PPR technologique",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("submersion", "Submersion marine", RISQUES, PPR, [9], classerSubmersion, "Hors des zones exposées à la submersion marine",
+    "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes", { seules: true, attribution: ATTRIBUTION_PPR }),
   carteGeorisques("argiles", "Argiles (retrait-gonflement)", imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
     "Exposition a priori nulle au retrait-gonflement des argiles"),
   carteGeorisques("cavites", "Cavités souterraines", pointsGeorisques("CAVITE_LOCALISEE", RENDU_CAVITES), "cavites", classerCavites,
@@ -227,8 +233,8 @@ export function parametresGpu({ gpu, filtre, champs }) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprmvt", "ppri", "peb", "sites", "monuments", "captages",
-  "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
+export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+  "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`
