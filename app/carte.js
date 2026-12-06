@@ -15,6 +15,7 @@ import { niveauxVue, echelleMini, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
 import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
+import { barreEchelle } from "./note.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -134,6 +135,8 @@ function renduContour(echelleMin) {
  *   dessin en pointillé avec ses sommets, le premier cerclé en modification ; sans argument : efface ;
  * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
  * - elargirAnneaux(anneaux, distance) : emprise élargie de `distance` m, un seul polygone ;
+ * - creerCapture() : carte cachée de 1 600 × 1 000 px pour les vues de la note, { capturer({ fond, calque,
+ *   anneaux, cadre, echelle, signal }) -> JPEG (Uint8Array) ou null, detruire() } ;
  * - versEcran([x, y]) : position à l'écran en pixels, ou null ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
@@ -569,6 +572,120 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return tampon?.rings ?? [];
   }
 
+  // ------------------------------------------------------------ prise de vue (note d'enjeux)
+  // Carte cachée hors de l'écran, de 1 600 × 1 000 px : la carte de l'écran ne bouge pas. Fonds gardés
+  // d'une vue à l'autre ; calques chargés comme à l'écran (préparations, ajustements des rendus).
+  async function creerCapture() {
+    const [L, H] = [1600, 1000];
+    const boite = document.createElement("div");
+    boite.setAttribute("aria-hidden", "true");
+    Object.assign(boite.style, { position: "fixed", left: "-20000px", top: "0", width: `${L}px`, height: `${H}px`, pointerEvents: "none" });
+    document.body.append(boite);
+    const carteVue = new EsriMap();
+    const trace = new GraphicsLayer({ listMode: "hide" });
+    const vueCapture = new MapView({
+      container: boite, map: carteVue, spatialReference: SR,
+      center: new Point({ x: NICE[0], y: NICE[1], spatialReference: SR }), scale: 5000,
+      background: { color: [255, 255, 255, 1] },
+      constraints: { rotationEnabled: false, snapToZoom: false },
+      ui: { components: [] },
+    });
+    await vueCapture.when();
+    const fondsCapture = new Map();
+    const annule = signal => { if (signal?.aborted) throw new DOMException("Production annulée", "AbortError"); };
+
+    // Fin de dessin : la vue reste calme trois relevés de suite (200 ms) avant le délai ; faux sinon.
+    async function attendreDessin(signal) {
+      const fin = Date.now() + DELAI_FOND_MS;
+      await attendre(300);
+      for (let calme = 0; Date.now() < fin;) {
+        annule(signal);
+        calme = vueCapture.updating ? 0 : calme + 1;
+        if (calme >= 3) return true;
+        await attendre(200);
+      }
+      return false;
+    }
+
+    // Échelle graphique en bas à gauche, échelle numérique, flèche du nord en haut à droite.
+    function habiller(g, l, h, echelle) {
+      const resolution = vueCapture.resolution * (L / l);
+      const barre = barreEchelle(resolution, 260);
+      const [x, y] = [24, h - 24];
+      g.fillStyle = "rgba(255,255,255,0.88)";
+      g.fillRect(x - 12, y - 54, barre.px + 150, 66);
+      g.fillStyle = "#1c1c1a";
+      g.font = "600 20px system-ui, sans-serif";
+      g.textBaseline = "alphabetic";
+      g.fillText(`0`, x - 5, y - 22);
+      g.fillText(barre.libelle, x + barre.px - g.measureText(barre.libelle).width / 2, y - 22);
+      g.fillText(`1:${echelle.toLocaleString("fr-FR")}`, x + barre.px + 24, y - 2);
+      for (let i = 0; i < 2; i++) {
+        g.fillStyle = i ? "#ffffff" : "#1c1c1a";
+        g.fillRect(x + (i * barre.px) / 2, y - 14, barre.px / 2, 10);
+      }
+      g.strokeStyle = "#1c1c1a";
+      g.lineWidth = 2;
+      g.strokeRect(x, y - 14, barre.px, 10);
+      const [cx, cy] = [l - 56, 64];
+      g.fillStyle = "rgba(255,255,255,0.88)";
+      g.beginPath(); g.arc(cx, cy, 38, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = "#1c1c1a";
+      g.beginPath(); g.moveTo(cx, cy - 26); g.lineTo(cx + 12, cy + 12); g.lineTo(cx, cy + 4); g.lineTo(cx - 12, cy + 12); g.closePath(); g.fill();
+      g.font = "700 18px system-ui, sans-serif";
+      g.fillText("N", cx - g.measureText("N").width / 2, cy + 32);
+    }
+
+    // Vue JPEG (Uint8Array) du fond `fond`, du calque `calque` (ou aucun) et du contour de l'emprise,
+    // centrée sur `cadre` [xmin, ymin, xmax, ymax] à l'échelle 1:`echelle` ; null si la carte ne se
+    // charge ou ne se dessine pas dans le délai. Rejette (AbortError) si `signal` est interrompu.
+    async function capturer({ fond, calque, anneaux, cadre, echelle, signal }) {
+      annule(signal);
+      carteVue.removeAll();
+      if (!fondsCapture.has(fond)) fondsCapture.set(fond, new Basemap({ baseLayers: [creerCoucheFond(FONDS.find(f => f.id === fond))] }));
+      carteVue.basemap = fondsCapture.get(fond);
+      if (calque) {
+        const def = calqueDe(calque);
+        const services = creerServicesCalque(def);
+        try {
+          await sousDelai(s => Promise.all(services.map(c => c.load({ signal: s }).then(() => preparations.get(c)?.(s)))), DELAI_FOND_MS);
+        } catch {
+          annule(signal);
+          return null;
+        }
+        for (const c of services) {
+          const ajuster = ajustements.get(c);
+          if (ajuster && c.renderer) c.renderer = ajuster(c.renderer.clone());
+        }
+        carteVue.add(new GroupLayer({ layers: services, opacity: def.opacite, listMode: "hide" }));
+      }
+      trace.removeAll();
+      trace.add(new Graphic({
+        geometry: polygone(anneaux),
+        symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
+      }));
+      carteVue.add(trace);
+      vueCapture.center = new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR });
+      vueCapture.scale = echelle;
+      if (!(await attendreDessin(signal))) return null;
+      const { data } = await vueCapture.takeScreenshot({ format: "png", width: L, height: H });
+      annule(signal);
+      const toile = document.createElement("canvas");
+      toile.width = data.width;
+      toile.height = data.height;
+      const g = toile.getContext("2d");
+      g.putImageData(data, 0, 0);
+      habiller(g, data.width, data.height, echelle);
+      const blob = await new Promise(r => toile.toBlob(r, "image/jpeg", 0.85));
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    }
+
+    return {
+      capturer,
+      detruire() { vueCapture.destroy(); boite.remove(); },
+    };
+  }
+
   // Position à l'écran (px) d'un point Lambert 93, ou null.
   function versEcran([x, y]) {
     const p = vue.toScreen(new Point({ x, y, spatialReference: SR }));
@@ -621,6 +738,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
 
   return {
     vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, versEcran,
+    creerCapture,
     modules: { Layer, BaseLayerViewGL2D, TileInfo },
   };
 }
