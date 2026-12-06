@@ -14,11 +14,11 @@ const ETATS = { releve: "Contrainte relevée", rien: "Rien à signaler", injoign
 
 /**
  * Crée le panneau dans `conteneur`. actions : nouvelle(), ouvrir(id | null), champ(id, nom, valeur),
- * mode(valeur), edition(), annuler(), effacer(), lire(id), exporter(id), importer(fichier), supprimer(id),
- * reglage(nom, valeur), logo(fichier).
+ * mode(valeur), edition(), annuler(), effacer(), lire(id), produire(id), annulerProduction(id), exporter(id),
+ * importer(fichier), supprimer(id), reglage(nom, valeur), logo(fichier).
  * Rend { rendre(etat), focaliser(id) } ; etat : { etudes (ordre d'affichage), ouverte (id ou null),
  * edition (booléen), reglages, resumes ({ [id]: texte }), lectures ({ [id]: { statut: "lecture" | "faite",
- * synthese } }, synthese de syntheseEnjeux) }. rendre met à jour sur place : un champ qui a
+ * synthese } }, synthese de syntheseEnjeux), productions ({ [id]: { etape } } : une production à la fois) }. rendre met à jour sur place : un champ qui a
  * le focus garde sa saisie, et le bouton « Modifier l'emprise » / « Terminer » reste le même élément.
  */
 export function creerPanneauEtudes(conteneur, actions) {
@@ -181,18 +181,27 @@ export function creerPanneauEtudes(conteneur, actions) {
     resume.setAttribute("aria-live", "polite");
     emprise.append(segments, modifier, edition, resume);
 
-    // Lire l'emprise, Exporter et Supprimer sur une ligne, la synthèse dessous : la lecture ne les
-    // déplace pas.
+    // Lire l'emprise, Produire la note Word, Exporter et Supprimer sur une ligne ; avancement de la
+    // production et synthèse dessous : ni l'une ni l'autre ne les déplace.
     const lire = bouton("Lire l'emprise", null, () => actions.lire(id));
     lire.classList.add("etude-lire");
+    const produire = bouton("Produire la note Word", "secondaire", () => actions.produire(id));
+    const production = el("div", "etude-production");
+    production.hidden = true;
+    const etape = el("p", "etude-production-etape");
+    etape.setAttribute("aria-live", "polite");
+    production.append(etape, bouton("Annuler", "secondaire", () => actions.annulerProduction(id)));
     const lecture = el("div", "etude-lecture");
     lecture.setAttribute("aria-live", "polite");
 
     const fichiers = el("div", "etude-actions");
-    fichiers.append(lire, bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
+    fichiers.append(lire, produire, bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
 
-    corps.append(blocChamps, emprise, fichiers, lecture);
-    return { champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume, lire, lecture, lectureRendue: null };
+    corps.append(blocChamps, emprise, fichiers, production, lecture);
+    return {
+      champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume, lire, lecture, lectureRendue: null,
+      produire, production, etape,
+    };
   }
 
   // Lignes d'une carte dans la synthèse : éléments (libellé, numéro, nom, « à moins de 1 km »), zones et
@@ -246,7 +255,8 @@ export function creerPanneauEtudes(conteneur, actions) {
     conteneurLecture.replaceChildren(liste);
   }
 
-  function rendre({ etudes, ouverte, edition, reglages: r, resumes, lectures = {} }) {
+  function rendre({ etudes, ouverte, edition, reglages: r, resumes, lectures = {}, productions = {} }) {
+    const productionEnCours = Object.keys(productions).length > 0;
     const ids = new Set(etudes.map(e => e.id));
     for (const id of [...lignes.keys()]) if (!ids.has(id)) lignes.delete(id);
     for (const e of etudes) {
@@ -269,8 +279,14 @@ export function creerPanneauEtudes(conteneur, actions) {
       if (resume.textContent !== texteResume) resume.textContent = texteResume;
       const lu = lectures[e.id] ?? null;
       const enLecture = lu?.statut === "lecture";
-      l.refs.lire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture));
+      const enProduction = productions[e.id] ?? null;
+      l.refs.lire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture || Boolean(enProduction)));
       l.refs.lire.setAttribute("aria-busy", String(enLecture));
+      l.refs.produire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture || productionEnCours));
+      l.refs.produire.setAttribute("aria-busy", String(Boolean(enProduction)));
+      l.refs.production.hidden = !enProduction;
+      const texteEtape = enProduction?.etape ?? "";
+      if (l.refs.etape.textContent !== texteEtape) l.refs.etape.textContent = texteEtape;
       // Synthèse reconstruite seulement quand la lecture change : les enjeux dépliés le restent.
       if (lu !== l.refs.lectureRendue) {
         l.refs.lectureRendue = lu;

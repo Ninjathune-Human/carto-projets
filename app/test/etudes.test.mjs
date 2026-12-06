@@ -166,11 +166,39 @@ test("panneau_lecture", async () => {
   // Lire l'emprise, Exporter et Supprimer sur une même ligne, la synthèse dessous : ils ne bougent pas.
   const corpsEtude = parClasse(li(), "etude-corps");
   const actions = parClasse(corpsEtude, "etude-actions");
-  assert.deepEqual(actions.enfants.map(texteDe), ["Lire l'emprise", "Exporter", "Supprimer"]);
+  assert.deepEqual(actions.enfants.map(texteDe), ["Lire l'emprise", "Produire la note Word", "Exporter", "Supprimer"]);
   assert.ok(corpsEtude.enfants.indexOf(actions) < corpsEtude.enfants.indexOf(parClasse(corpsEtude, "etude-lecture")));
   resultat.cadastre = { parcelles: [{ commune: "06123" }] };
   p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
   const eau = trouver(li(), (x) => x.classes?.has("enjeu-ligne") && texteDe(x).startsWith("Ressource en eau"));
   assert.equal(texteDe(eau), "Ressource en eauDonnée absente ici");
   assert.match(texteDe(trouver(li(), (x) => x.id === eau.getAttribute("aria-controls"))), /Captages d'eau : donnée disponible à Nice seulement/);
+});
+
+test("panneau_production", () => {
+  const { conteneur, appels, p } = panneau();
+  const avecEmprise = { ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] };
+  const etat = { etudes: [avecEmprise, e2], ouverte: "e1", edition: false, reglages, resumes: {}, lectures: {}, productions: {} };
+  p.rendre({ ...etat, etudes: [{ ...e1 }, e2] });
+  const li = () => conteneur.enfants[2].enfants.find((x) => x.getAttribute("data-id") === "e1");
+  const produire = () => boutonNomme(li(), "Produire la note Word");
+  const bloc = () => parClasse(li(), "etude-production");
+  assert.equal(produire().getAttribute("aria-disabled"), "true", "sans emprise");
+  p.rendre(etat);
+  assert.equal(produire().getAttribute("aria-disabled"), "false");
+  assert.equal(bloc().hidden, true);
+  produire().click();
+  assert.deepEqual(appels.at(-1), ["produire", "e1"]);
+  p.rendre({ ...etat, productions: { e1: { etape: "Vues 3/8…" } } });
+  assert.equal(produire().getAttribute("aria-disabled"), "true");
+  assert.equal(produire().getAttribute("aria-busy"), "true");
+  assert.equal(boutonNomme(li(), "Lire l'emprise").getAttribute("aria-disabled"), "true", "pas de lecture pendant la production");
+  assert.equal(bloc().hidden, false);
+  assert.equal(texteDe(parClasse(bloc(), "etude-production-etape")), "Vues 3/8…");
+  boutonNomme(bloc(), "Annuler").click();
+  assert.deepEqual(appels.at(-1), ["annulerProduction", "e1"]);
+  // Une production à la fois : celle d'une autre étude rend le bouton inactif.
+  p.rendre({ ...etat, productions: { e2: { etape: "Lecture des cartes…" } } });
+  assert.equal(produire().getAttribute("aria-disabled"), "true");
+  assert.equal(bloc().hidden, true);
 });
