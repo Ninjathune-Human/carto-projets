@@ -11,7 +11,7 @@
 // la Métropole reste ainsi visible sous le voile.
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
-import { niveauxVue, echelleMini, anneauxContrainte, anneauxVoile } from "./outils.js";
+import { niveauxVue, echelleMini, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
 import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
@@ -184,7 +184,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     const { etendue, polygones } = contour;
     calculerEchelle = () => echelleMini(etendue.xmax - etendue.xmin, etendue.ymax - etendue.ymin, ...tailleVue());
     echelle = calculerEchelle();
-    contrainte = new Polygon({ rings: anneauxContrainte(polygones), spatialReference: SR });
+    // Centre de la vue borné au rectangle de la Métropole : borné au contour exact (polygone dentelé,
+    // littoral compris), le déplacement se bloquait dès que le centre touchait le bord (constaté le
+    // 6 décembre 2026). Le voile montre ce qui est hors Métropole.
+    contrainte = new Extent({ ...etendue, spatialReference: SR });
     dessus.push(new GraphicsLayer({
       title: "Voile hors Métropole",
       graphics: [new Graphic({
