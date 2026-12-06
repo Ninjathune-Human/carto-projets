@@ -53,6 +53,10 @@ export const CONTRAINTES_SERVITUDES = {
   "ppri-rouge": { libelle: "Zone rouge du PPR inondation", contrainte: TEXTE_PPR },
   "ppri-bleue": { libelle: "Zone bleue du PPR inondation", contrainte: TEXTE_PPR },
   "ppri": { libelle: "Zone du PPR inondation", contrainte: TEXTE_PPR },
+  "pac-digues-var": {
+    libelle: "Zone inondable du porter-à-connaissance des digues du Var (CAP 3000, Grand Arénas)",
+    contrainte: "Prescriptions du cahier de recommandations joint au porter-à-connaissance de l'État ; à confirmer auprès de la DDTM.",
+  },
   "vallon": { libelle: "Vallon du PPR inondation", contrainte: TEXTE_PPR },
   "pprmvt-rouge": { libelle: "Zone rouge du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt-bleue": { libelle: "Zone bleue du PPR mouvements de terrain", contrainte: TEXTE_PPR },
@@ -132,9 +136,20 @@ function zonePpr(prefixe, a) {
   return el(code === "R" ? `${prefixe}-rouge` : code === "B" ? `${prefixe}-bleue` : prefixe, texte(a["Nom de la Zone"]));
 }
 
-/** PPR inondation de la Métropole : vallons (couche 2) et zonages (couche 3). */
+/** Identifiant du porter-à-connaissance des digues du Var (CAP 3000, Grand Arénas), servi avec les zonages des PPR inondation. */
+export const ID_PAC_DIGUES_VAR = "NI_IN_2023";
+
+/**
+ * PPR inondation de la Métropole : vallons (couche 2) et zonages (couche 3) ; chaque zone garde l'identifiant
+ * de son document (`ppr`, « Id Gaspar ») ; la zone du porter-à-connaissance des digues du Var a son propre type.
+ */
 export function classerPprInondation(resultats) {
-  return classer(resultats, [2, 3], (r, a) => (r.layerId === 2 ? el("vallon", texte(a["Nom de la Zone"])) : zonePpr("ppri", a)));
+  return classer(resultats, [2, 3], (r, a) => {
+    const ppr = texte(a["Id Gaspar"]);
+    if (r.layerId === 2) return { ...el("vallon", texte(a["Nom de la Zone"])), ppr };
+    const zone = zonePpr("ppri", a);
+    return { ...zone, type: ppr === ID_PAC_DIGUES_VAR ? "pac-digues-var" : zone.type, ppr };
+  });
 }
 
 /** PPR mouvements de terrain de la Métropole (couche 4). */

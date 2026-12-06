@@ -13,7 +13,7 @@ test("contraintes_servitudes", () => {
   assert.deepEqual(Object.keys(CONTRAINTES_SERVITUDES), ["ligne-aerienne", "ligne-souterraine", "ligne",
     "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4",
     "captage-rapproche", "captage-eloigne", "captage",
-    "ppri-rouge", "ppri-bleue", "ppri", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
+    "ppri-rouge", "ppri-bleue", "ppri", "pac-digues-var", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
     "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt"]);
   for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
@@ -85,15 +85,26 @@ test("contraintes_gpu", () => {
   assert.equal(CONTRAINTES_SERVITUDES["zone-ligne"].contrainte, CONTRAINTES_SERVITUDES["ligne"].contrainte);
 });
 
-const zone = (layerId, nom, code) => r(layerId, { "Nom de la Zone": nom, "Code de la Zone": code, "Id Gaspar": "NI_IN_2023" });
+const zone = (layerId, nom, code, ppr = "BVV_IN_2013") => r(layerId, { "Nom de la Zone": nom, "Code de la Zone": code, "Id Gaspar": ppr });
+const doc = (e, ppr = "BVV_IN_2013") => ({ ...e, ppr });
 
 test("classer_ppr_inondation", () => {
   assert.deepEqual(classerPprInondation([
     zone(3, "R1", "R"), zone(3, "B4", "B"), zone(3, " B2 ", " b "), zone(3, "NR", "NR"), zone(3, "PA", ""), zone(3, "IGA", undefined),
     zone(2, "V12", "V"), zone(4, "SEb", "B"), r(25, { COTE_PPR: "19,32" }),
   ]), [el("ppri-rouge", "", "R1"), el("ppri-bleue", "", "B4"), el("ppri-bleue", "", "B2"), el("ppri", "", "NR"), el("ppri", "", "PA"),
-    el("ppri", "", "IGA"), el("vallon", "", "V12")]);
-  assert.deepEqual(classerPprInondation([r(3, {})]), [el("ppri", "", "")]);
+    el("ppri", "", "IGA"), el("vallon", "", "V12")].map((e) => doc(e)));
+  assert.deepEqual(classerPprInondation([r(3, {})]), [doc(el("ppri", "", ""), "")]);
+});
+
+// Chaque zone garde l'identifiant de son document ; la zone du porter-à-connaissance des digues du Var
+// (NI_IN_2023, présente dans la sous-couche 3) n'est jamais nommée zone du PPR inondation.
+test("classer_ppr_inondation_documents", () => {
+  const e = classerPprInondation([zone(3, "B", "B", "NI_IN_1986"), zone(3, "B", "B", "NI_IN_2023"), zone(3, "R", "R", "CM_IN_2001"),
+    r(3, { "Nom de la Zone": "B6", "Code de la Zone": "B" })]);
+  assert.deepEqual(e.map((x) => [x.type, x.nom, x.ppr]), [["ppri-rouge", "R", "CM_IN_2001"], ["ppri-bleue", "B", "NI_IN_1986"],
+    ["ppri-bleue", "B6", ""], ["pac-digues-var", "B", "NI_IN_2023"]]);
+  assert.ok(!/PPR inondation/.test(CONTRAINTES_SERVITUDES["pac-digues-var"].libelle));
 });
 
 test("classer_ppr_mouvements", () => {
