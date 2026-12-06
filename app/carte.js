@@ -7,7 +7,7 @@
 // Géorisques (BRGM, en Lambert 93 : images du WMS redessinées à la taille de la vue, points du WFS).
 //
 // Couches, de bas en haut : fond (carte.basemap), calques (ordre d'ORDRE_CARTE, afficherCalque),
-// couches ajoutées par ajouterCouche (projets), repère (poserRepere), voile, contour. Ce qui sort de
+// couches ajoutées par ajouterCouche (projets), repère (poserRepere), emprise (tracerEmprise), voile, contour. Ce qui sort de
 // la Métropole reste ainsi visible sous le voile.
 
 import { contourL93, TUILAGE_L93 } from "./l93.js";
@@ -112,7 +112,7 @@ function renduContour(echelleMin) {
  * « calque-<id> » (un par carte de CALQUES) ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
- * poserRepere(point), modules } quand la
+ * poserRepere(point), tracerEmprise(trace), reunirAnneaux(liste), versEcran(point), modules } quand la
  * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
  * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
  * - ajouterCouche(couche) : au-dessus du fond et des calques, sous le repère, le voile et le contour ;
@@ -129,6 +129,11 @@ function renduContour(echelleMin) {
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
  * - poserRepere([x, y] | null) : un seul repère (point plein, liseré clair) en Lambert 93, au-dessus
  *   des projets et sous le voile ; null le retire ;
+ * - tracerEmprise({ anneaux, sommets, parcelles, edition }) : emprise de l'étude ouverte, au-dessus du
+ *   repère : contour rouge de 2 px (anneaux), aplat rouge à 15 % des parcelles, polygone en cours de
+ *   dessin en pointillé avec ses sommets, le premier cerclé en modification ; sans argument : efface ;
+ * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
+ * - versEcran([x, y]) : position à l'écran en pixels, ou null ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
 export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
@@ -157,6 +162,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/views/2d/layers/BaseLayerViewGL2D.js",
       "@arcgis/core/layers/support/TileInfo.js",
       "@arcgis/core/layers/BaseDynamicLayer.js",
+      "@arcgis/core/geometry/operators/unionOperator.js",
     ]);
   } catch (e) {
     onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
@@ -164,7 +170,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
-    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer,
+    Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer, unionOperator,
   ] = modules;
 
   const carte = new EsriMap();
@@ -173,6 +179,9 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   // Repère du point touché : juste au-dessus des projets, sous le voile et le contour.
   const coucheRepere = new GraphicsLayer({ title: "Repère", listMode: "hide" });
   dessus.push(coucheRepere);
+  // Emprise de l'étude ouverte : au-dessus du repère, sous le voile et le contour.
+  const coucheEmprise = new GraphicsLayer({ title: "Emprise", listMode: "hide" });
+  dessus.push(coucheEmprise);
 
   const contour = await promesseContour;
   const tailleVue = () => [Math.max(1, conteneur.clientWidth), Math.max(1, conteneur.clientHeight)];
@@ -501,6 +510,62 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     }));
   }
 
+  // ------------------------------------------------------------ emprise
+  const ROUGE = [211, 47, 47];
+  const polygone = anneaux => new Polygon({ rings: anneaux, spatialReference: SR });
+
+  function tracerEmprise({ anneaux = [], sommets = [], parcelles = [], edition = false } = {}) {
+    coucheEmprise.removeAll();
+    for (const p of parcelles) {
+      if (!p.anneaux?.length) continue;
+      coucheEmprise.add(new Graphic({
+        geometry: polygone(p.anneaux),
+        symbol: { type: "simple-fill", color: [...ROUGE, 0.15], outline: { color: [...ROUGE, 0.6], width: 0.75 } },
+      }));
+    }
+    if (anneaux.length) {
+      // 1,5 pt font 2 px.
+      coucheEmprise.add(new Graphic({
+        geometry: polygone(anneaux),
+        symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
+      }));
+    }
+    if (sommets.length > 1) {
+      coucheEmprise.add(new Graphic({
+        geometry: new Polyline({ paths: [sommets], spatialReference: SR }),
+        symbol: { type: "simple-line", color: ROUGE, width: 1.5, style: "dash" },
+      }));
+    }
+    sommets.forEach(([x, y], i) => {
+      const geometry = new Point({ x, y, spatialReference: SR });
+      if (i === 0 && edition && sommets.length >= 3) {
+        // Premier sommet cerclé : on le touche pour fermer.
+        coucheEmprise.add(new Graphic({
+          geometry,
+          symbol: { type: "simple-marker", style: "circle", size: 18, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
+        }));
+      }
+      coucheEmprise.add(new Graphic({
+        geometry,
+        symbol: { type: "simple-marker", style: "circle", size: 9, color: ROUGE, outline: { color: couleurFond(), width: 1.5 } },
+      }));
+    });
+  }
+
+  // Réunion de polygones Lambert 93 (listes d'anneaux) ; [] si la liste est vide.
+  function reunirAnneaux(listeAnneaux) {
+    const polygones = listeAnneaux.filter(a => a?.length).map(polygone);
+    if (polygones.length === 0) return [];
+    if (polygones.length === 1) return polygones[0].rings;
+    return unionOperator.executeMany(polygones)?.rings ?? [];
+  }
+
+  // Position à l'écran (px) d'un point Lambert 93, ou null.
+  function versEcran([x, y]) {
+    const p = vue.toScreen(new Point({ x, y, spatialReference: SR }));
+    return p ? [p.x, p.y] : null;
+  }
+
   try {
     await vue.when();
   } catch (e) {
@@ -545,5 +610,8 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     carte.add(couche, i >= 0 ? i : carte.layers.length);
   }
 
-  return { vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, modules: { Layer, BaseLayerViewGL2D, TileInfo } };
+  return {
+    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, versEcran,
+    modules: { Layer, BaseLayerViewGL2D, TileInfo },
+  };
 }
