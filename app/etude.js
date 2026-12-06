@@ -105,3 +105,34 @@ export function nomFichierEtude(etude) {
   const nom = String(etude.nom ?? "").replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim();
   return `${nom || "etude"}.etude.json`;
 }
+
+/** Stock des études au-dessus d'un support { tout, ecrire, effacer } (voir stock.js). */
+export function creerStockEtudes(support) {
+  async function lister() {
+    return (await support.tout()).slice().sort((a, b) =>
+      a.modifiee < b.modifiee ? 1 : a.modifiee > b.modifiee ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+  async function enregistrer(etude) {
+    await support.ecrire(etude);
+  }
+  async function supprimer(id) {
+    const etude = (await support.tout()).find(e => e.id === id) || null;
+    if (etude) await support.effacer(id);
+    return etude;
+  }
+  return { lister, enregistrer, supprimer };
+}
+
+export const CLE_REGLAGES = "carto-projets.architecte";
+
+/** Coordonnées de l'architecte mémorisées ; champs vides si absentes, illisibles ou stockage refusé. */
+export function reglagesMemorises(stockage) {
+  let r = null;
+  try { r = JSON.parse(stockage?.getItem(CLE_REGLAGES)); } catch { /* stockage refusé ou JSON illisible */ }
+  return reglagesNormalises(r);
+}
+
+/** Mémorise les coordonnées ; faux si le stockage refuse l'écriture. */
+export function memoriserReglages(stockage, reglages) {
+  try { stockage.setItem(CLE_REGLAGES, JSON.stringify(reglagesNormalises(reglages))); return true; } catch { return false; }
+}

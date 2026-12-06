@@ -3,7 +3,41 @@ import assert from "node:assert/strict";
 import {
   nouvelleEtude, surfaceAnneaux, seRecoupe, basculerParcelle, codesCommunes, contenanceTotale,
   versFichier, depuisFichier, nomFichierEtude,
+  creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
 } from "../etude.js";
+import { supportMemoire } from "../stock.js";
+
+test("stock_etudes", async () => {
+  const stock = creerStockEtudes(supportMemoire());
+  const e = (id, modifiee) => ({ ...nouvelleEtude({ id, maintenant: "2026-12-01T00:00:00.000Z" }), modifiee });
+  await stock.enregistrer(e("a", "2026-12-02T00:00:00.000Z"));
+  await stock.enregistrer(e("b", "2026-12-04T00:00:00.000Z"));
+  await stock.enregistrer(e("c", "2026-12-03T00:00:00.000Z"));
+  assert.deepEqual((await stock.lister()).map(x => x.id), ["b", "c", "a"]);
+  await stock.enregistrer({ ...e("a", "2026-12-05T00:00:00.000Z"), nom: "Villa" });
+  const liste = await stock.lister();
+  assert.deepEqual(liste.map(x => x.id), ["a", "b", "c"]);
+  assert.equal(liste[0].nom, "Villa");
+  assert.equal((await stock.supprimer("b")).id, "b");
+  assert.equal(await stock.supprimer("b"), null);
+  assert.deepEqual((await stock.lister()).map(x => x.id), ["a", "c"]);
+});
+
+test("reglages_architecte", () => {
+  const vides = { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" };
+  const valeurs = new Map();
+  const stockage = { getItem: k => valeurs.get(k) ?? null, setItem: (k, v) => valeurs.set(k, v) };
+  assert.equal(CLE_REGLAGES, "carto-projets.architecte");
+  assert.deepEqual(reglagesMemorises(stockage), vides);
+  const r = { ...vides, nom: "A. Dupont", courriel: "a@exemple.fr" };
+  assert.equal(memoriserReglages(stockage, r), true);
+  assert.deepEqual(reglagesMemorises(stockage), r);
+  valeurs.set(CLE_REGLAGES, "{");
+  assert.deepEqual(reglagesMemorises(stockage), vides);
+  const refuse = { getItem: () => { throw new Error("refusé"); }, setItem: () => { throw new Error("refusé"); } };
+  assert.deepEqual(reglagesMemorises(refuse), vides);
+  assert.equal(memoriserReglages(refuse, r), false);
+});
 
 test("etude_modele", () => {
   const e = nouvelleEtude({ id: "e1", maintenant: "2026-12-06T10:00:00.000Z" });
