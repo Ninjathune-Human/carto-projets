@@ -123,5 +123,71 @@ const MVT_NICE = {
   },
 };
 
+// PPR mouvements de terrain et cavités souterraines de Cimiez (Nice), règlement approuvé le 5 décembre 2008 :
+// titre II, chap. 1 (zone rouge R*, art. 211 et 212), chap. 2 (zones B1 et B2, art. 221 et 222), chap. 3 (B2, art. 231).
+const REJETS_CIMIEZ = (art) => `Eaux usées, pluviales, de drainage et de piscine rejetées dans les réseaux collectifs ou, à défaut, dans un exutoire hors des zones R*, B1 et B2 ; ni épandage, ni assainissement autonome rejetant au milieu naturel (art. ${art})`;
+const ETUDE_VIDES = "étude géotechnique : recherche des vides résiduels sur la parcelle ou l'emprise, mode de fondations, impact sur la stabilité des terrains et des propriétés voisines";
+const CIMIEZ = {
+  id: "NI_MT_2005",
+  nom: "Plan de prévention des risques naturels prévisibles de mouvements de terrain et de cavités souterraines de Nice (colline de Cimiez)",
+  nomCourt: "PPR des cavités de Cimiez",
+  approbation: "approuvé le 5 décembre 2008",
+  lien: "https://www.alpes-maritimes.gouv.fr/contenu/telechargement/26832/222194/file/Reglement.pdf",
+  sujets: SUJETS_MVT,
+  familles: {
+    R: { libelle: "zone rouge R*", dispositions: {} },
+    B: {
+      libelle: "zones B1 et B2",
+      dispositions: {
+        "Nouveaux projets interdits": "Épandage d'eau en surface ou en profondeur (sauf irrigation contrôlée), rejets hors des réseaux collectifs, assainissement autonome rejetant au milieu naturel, pompage dans les nappes (art. 221)",
+        "Projets admis": "Tous travaux, ouvrages et constructions hors interdictions ; coupes de bois conformes à la gestion durable des forêts (art. 222)",
+        "Stabilité et parades": "Projet tenant compte de la présence éventuelle de cavités et résistant aux tassements différentiels (art. 222)",
+        "Rejets d'eaux": REJETS_CIMIEZ("221 et 222"),
+        "Accès, réseaux et terrassements": "Affouillements et excavations tenus hors d'eau pendant les travaux ; canalisations de fluides et de gaz et réservoirs étanches et résistant à des mouvements localisés (art. 222)",
+      },
+    },
+  },
+  zones: {
+    "R*": {
+      famille: "R",
+      sens: "danger fort : présomption de cavités importantes (anciennes galeries de gypse) ; inconstructible sauf exceptions",
+      dispositions: {
+        "Nouveaux projets interdits": "Tous travaux, ouvrages et constructions hors exceptions, dont les habitations nouvelles ; épandage d'eau, rejets hors réseaux, assainissement autonome, pompage dans les nappes (art. 211)",
+        "Projets admis": "Entretien et réparation des bâtiments existants, accès, ouvrages réduisant le risque ; extensions et changements de destination (sauf établissements recevant du public de types J, R, S, U) si les eaux sont évacuées hors zone ; infrastructures et ouvrages de services publics ; annexes et constructions agricoles sans occupation permanente (art. 212)",
+        "Étude géotechnique": `Extensions et changements de destination de plus de 100 m² de SHOB, annexes de plus de 15 m², infrastructures : ${ETUDE_VIDES} (art. 212)`,
+        "Rejets d'eaux": REJETS_CIMIEZ("211 et 212"),
+      },
+      obligations: [
+        "Aucune habitation nouvelle ni construction hors des exceptions de la zone rouge ne sera réalisée (art. 211)",
+        "Les eaux usées, pluviales et de drainage seront rejetées dans les réseaux collectifs ou dans un exutoire hors des zones R*, B1 et B2 (art. 212)",
+        `Une extension ou un changement de destination de plus de 100 m² de SHOB sera précédé d'une ${ETUDE_VIDES} (art. 212)`,
+      ],
+    },
+    B1: {
+      famille: "B",
+      sens: "danger limité : aléa d'affaissement ou d'effondrement faible à moyen ; constructible sous prescriptions",
+      dispositions: {},
+      obligations: [
+        "Le projet tiendra compte de la présence éventuelle de cavités et résistera aux tassements différentiels (art. 222)",
+        "Les eaux usées, pluviales et de drainage seront rejetées dans les réseaux collectifs ou dans un exutoire hors des zones R*, B1 et B2 (art. 222)",
+        "Les excavations seront tenues hors d'eau pendant les travaux et les canalisations seront étanches (art. 222)",
+      ],
+    },
+    B2: {
+      famille: "B",
+      sens: "danger limité : aléa d'affaissement ou d'effondrement fort (niveau 5) ; constructible sous prescriptions",
+      dispositions: {
+        "Étude géotechnique": `Tout projet de construction, extension ou changement de destination de plus de 100 m² de SHOB : dispositions constructives garantissant la stabilité, ${ETUDE_VIDES} (art. 231)`,
+      },
+      obligations: [
+        `Tout projet de construction sera précédé d'une ${ETUDE_VIDES}, et ses dispositions constructives garantiront sa stabilité (art. 231)`,
+        "Le projet tiendra compte de la présence éventuelle de cavités et résistera aux tassements différentiels (art. 222)",
+        "Les eaux usées, pluviales et de drainage seront rejetées dans les réseaux collectifs ou dans un exutoire hors des zones R*, B1 et B2 (art. 222)",
+        "Les excavations seront tenues hors d'eau pendant les travaux et les canalisations seront étanches (art. 222)",
+      ],
+    },
+  },
+};
+
 /** Fiches des documents mouvements de terrain, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_MOUVEMENTS = [MVT_NICE];
+export const REGLEMENTS_MOUVEMENTS = [MVT_NICE, CIMIEZ];

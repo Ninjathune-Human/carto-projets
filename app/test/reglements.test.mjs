@@ -161,6 +161,7 @@ test("tableaux_colonne_vide", () => {
 // Fiches réelles du lot 4b.
 const CODES_4B = {
   NI_MT_2020: ["R", "R*", "RR*", "C", "Eb", "EbERa", "EbG", "EbGRa", "EbRa", "EbpEGRa", "EbpERa", "EbpG", "EbpGRa", "EbpRa", "G", "GRa", "Ra"],
+  NI_MT_2005: ["R*", "B1", "B2"],
 };
 test("fiches_reelles_4b", () => {
   for (const [id, codes] of Object.entries(CODES_4B)) {
