@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
-  classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique,
+  classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique,
 } from "../servitudes.js";
 import { CONTRAINTES } from "../patrimoine.js";
 
@@ -14,7 +14,7 @@ test("contraintes_servitudes", () => {
     "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4",
     "captage-rapproche", "captage-eloigne", "captage",
     "ppri-rouge", "ppri-bleue", "ppri", "pac-digues-var", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
-    "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt"]);
+    "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt", "pprsismique"]);
   for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
     libelle: "Protection radioélectrique contre les obstacles (PT2)",
@@ -47,9 +47,9 @@ test("classer_captages", () => {
 
 test("resultats_absents_ou_sans_attributs", () => {
   for (const f of [classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
-    classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique]) {
+    classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique]) {
     assert.deepEqual(f(undefined), []);
-    assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: 2 }, { layerId: 3 }, { layerId: 4 }, { layerId: 6 }, { layerId: 7 },
+    assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: 2 }, { layerId: 3 }, { layerId: 4 }, { layerId: 6 }, { layerId: 7 }, { layerId: 10 },
       { layerId: "assiette_sup_s" }, { layerId: "generateur_sup_l" }]));
   }
 });
@@ -151,4 +151,14 @@ test("contraintes_ppr_metropole", () => {
     "Zone rouge du PPR technologique", "Zone bleue du PPR technologique", "Zone du PPR technologique"]);
   for (const t of types)
     assert.equal(CONTRAINTES_SERVITUDES[t].contrainte, "Règlement du plan selon la zone (rouge, bleue) ; zonage détaillé dans le document du PPR.");
+});
+
+// PPR sismique (couche 10) : zones B0 à B4 du PPR de Nice (nom = code de la zone) ; le polygone du zonage
+// national (06_SISM_2010), servi sur la même couche, n'est pas une zone du PPR.
+test("classer_ppr_sismique", () => {
+  assert.deepEqual(classerPprSismique([
+    zone(10, "2", "B2", "NI_SISM_2019"), zone(10, "Niveau 4 -Sismicité moyenne", "Niv 4 -Sismicité moyenne", "06_SISM_2010"),
+    zone(10, "0", "B0", "NI_SISM_2019"), zone(6, "B1", "B1", "NI_IF_2019"),
+  ]), [doc(el("pprsismique", "", "B2"), "NI_SISM_2019"), doc(el("pprsismique", "", "B0"), "NI_SISM_2019")]);
+  assert.deepEqual(CONTRAINTES_SERVITUDES.pprsismique.libelle, "Zone du PPR sismique");
 });

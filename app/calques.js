@@ -7,7 +7,7 @@
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
 import {
-  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements,
+  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
 import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
@@ -214,6 +214,8 @@ export const CALQUES = [
     "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
   carteGeorisques("sismicite", "Sismicité", imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
     "Zonage sismique non renseigné"),
+  carteLue("pprsismique", "PPR sismique", RISQUES, PPR, [10], classerPprSismique, "Aucune zone du PPR sismique",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR, couverture: NICE_SEULEMENT }),
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
@@ -282,7 +284,7 @@ export function typeWfs(gpu) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**

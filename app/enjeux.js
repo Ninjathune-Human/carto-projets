@@ -9,7 +9,7 @@ export const ENJEUX = [
   { id: "biodiversite", intitule: "Biodiversité et milieux naturels", cartes: ["natura2000", "znieff", "continuite"] },
   { id: "eau", intitule: "Ressource en eau", cartes: ["captages"] },
   { id: "inondation", intitule: "Risque inondation", cartes: ["ppri", "submersion"] },
-  { id: "sismique", intitule: "Risque sismique", cartes: ["sismicite"] },
+  { id: "sismique", intitule: "Risque sismique", cartes: ["sismicite", "pprsismique"] },
   { id: "sols", intitule: "Sols et autres risques naturels", cartes: ["argiles", "cavites", "mvt", "pprmvt"] },
   { id: "incendie", intitule: "Risques incendie et technologique", cartes: ["pprif", "pprt"] },
   { id: "servitudes", intitule: "Servitudes", cartes: ["aerien", "radio", "gaz", "electricite"] },
