@@ -48,10 +48,43 @@ test("couverture", () => {
   assert.equal(eau.cartes[0].etat, "hors-couverture");
   assert.equal(eau.cartes[0].couverture, "Nice seulement");
   assert.equal(s.find((e) => e.id === "servitudes").etat, "hors-couverture", "Électricité lue, mais trois cartes sur quatre absentes : à vérifier");
-  // À Nice, ou communes inconnues : rien à signaler.
+  // À Nice, ou communes inconnues : rien à signaler ; la réserve de couverture ne tombe que si tout le site est à Nice.
   resultat.cadastre = { parcelles: [{ commune: "06088" }, { commune: "06123" }] };
   s = syntheseEnjeux(resultat);
   assert.equal(s.find((e) => e.id === "eau").etat, "rien");
+  assert.equal(s.find((e) => e.id === "eau").cartes[0].couverture, "Nice seulement", "site à cheval sur Nice : réserve gardée");
+  resultat.cadastre = { parcelles: [{ commune: "06088" }] };
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").cartes[0].couverture, null, "site à Nice : pas de réserve");
   resultat.cadastre = { erreur: true };
   assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").etat, "rien");
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "eau").cartes[0].couverture, "Nice seulement", "communes inconnues : réserve gardée");
+});
+
+// Près de l'aéroport (site sous le PEB), une carte Aérien vide n'est pas « rien à signaler » : la donnée de la
+// Métropole ne porte pas les surfaces de dégagement ; la hauteur est à vérifier auprès de la DGAC.
+test("aerien_a_verifier", () => {
+  const vide = { elements: [] };
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, vide]));
+  resultat.plum = { zones: [], prescriptions: [] };
+  resultat.cadastre = { parcelles: [{ commune: "06088" }] };
+  let s = syntheseEnjeux(resultat);
+  assert.equal(s.find((e) => e.id === "servitudes").cartes.find((c) => c.id === "aerien").etat, "rien", "loin de l'aéroport : rien");
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "" }] };
+  s = syntheseEnjeux(resultat);
+  const serv = s.find((e) => e.id === "servitudes");
+  const aerien = serv.cartes.find((c) => c.id === "aerien");
+  assert.equal(aerien.etat, "a-verifier");
+  assert.match(aerien.remarque, /aucune servitude dans la donnée de la Métropole.*DGAC/);
+  assert.match(aerien.disposition, /^La hauteur des constructions et des grues sera vérifiée auprès de la DGAC/);
+  assert.equal(serv.etat, "a-verifier");
+  // Une carte injoignable de l'enjeu l'emporte sur « à vérifier » : l'état de l'enjeu invite à relire.
+  resultat.radio = { erreur: true };
+  const injoignable = syntheseEnjeux(resultat).find((e) => e.id === "servitudes");
+  assert.equal(injoignable.etat, "injoignable");
+  assert.equal(injoignable.cartes.find((c) => c.id === "aerien").etat, "a-verifier");
+  resultat.radio = { elements: [] };
+  resultat.aerien = { elements: [{ type: "t5", numero: "", nom: "", detail: "" }] };
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "servitudes").cartes.find((c) => c.id === "aerien").etat, "releve");
+  resultat.aerien = { erreur: true };
+  assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "servitudes").cartes.find((c) => c.id === "aerien").etat, "injoignable");
 });

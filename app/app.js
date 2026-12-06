@@ -20,6 +20,7 @@ import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
 import { syntheseEnjeux } from "./enjeux.js";
 import { vuesNote, planNote, nomFichierNote, echelleVue, echelleSituation } from "./note.js";
 import { chargerDocx, composerDocx } from "./note-docx.js";
+import { capturerAffichee } from "./capture-affichee.js";
 import { creerFiche } from "./fiche.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
@@ -526,6 +527,23 @@ async function lireEtude(id) {
   rendreEtudes(false);
 }
 
+// Passages de la page en arrière-plan : une vue de la note capturée pendant l'un d'eux est recommencée.
+let masquages = 0;
+document.addEventListener("visibilitychange", () => { if (document.hidden) masquages++; });
+
+// Se résout quand la page est affichée ; rejette (AbortError) si `signal` est interrompu.
+function quandAffichee(signal) {
+  return new Promise((resoudre, rejeter) => {
+    const fin = () => { document.removeEventListener("visibilitychange", vu); signal?.removeEventListener("abort", annuler); };
+    const vu = () => { if (!document.hidden) { fin(); resoudre(); } };
+    const annuler = () => { fin(); rejeter(new DOMException("Production annulée", "AbortError")); };
+    if (signal?.aborted) return annuler();
+    document.addEventListener("visibilitychange", vu);
+    signal?.addEventListener("abort", annuler);
+    vu();
+  });
+}
+
 function telecharger(blob, nom) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
@@ -578,7 +596,11 @@ async function produireNote(id) {
       const cadre = v.proches ? cadreElargi : cadreEmprise;
       const echelleVueCourante = v.situation ? echelleSituation(echelle) : v.proches ? echelleVue(cadreElargi) : echelle;
       try {
-        images[v.cle] = await capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal });
+        // La carte ne se dessine que page affichée : la vue attend le retour sur l'onglet.
+        images[v.cle] = await capturerAffichee({
+          capturer: () => capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal }),
+          estMasquee: () => document.hidden, compteMasquages: () => masquages, quandAffichee, signal: controle.signal,
+        });
       } catch (err) {
         if (err?.name === "AbortError") throw err;
         images[v.cle] = null; // une vue en échec : « Vue indisponible », la note continue
