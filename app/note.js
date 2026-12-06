@@ -204,7 +204,8 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
   }
 
   // Sources et réserves
-  const sources = [...new Set([FOND.aerien.attribution, FOND.plan.attribution, ...CALQUES.map((c) => c.attribution).filter(Boolean)])];
+  const sources = [...new Set([FOND.aerien.attribution, FOND.plan.attribution, ...CALQUES.map((c) => c.attribution).filter(Boolean)]
+    .flatMap((a) => a.split(" ; ")))];
   blocs.push({ type: "titre1", texte: "Sources et réserves" });
   blocs.push({ type: "paragraphe", texte: `Note établie le ${dateTexte} à partir des données ouvertes consultées le ${dateTexte} : ${sources.join(", ")}.` });
   blocs.push({ type: "paragraphe", texte: "Ces données sont indicatives et ne sont pas opposables : seuls font foi les documents officiels (PLUm approuvé, règlements des PPR, arrêtés de servitude) et l'avis des services compétents." });
