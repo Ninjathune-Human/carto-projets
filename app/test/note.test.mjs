@@ -237,3 +237,18 @@ test("plan_note_adresses_lisibles", () => {
   assert.match(tout, /PAC débordement VAR CAP 3000/, "lien du porter-à-connaissance (vraie fiche) lisible");
   assert.doesNotMatch(tout, /%[0-9A-F]{2}/i, "aucun caractère encodé dans le texte");
 });
+
+test("plan_note_aerien_a_verifier", () => {
+  const resultat = resultatEssai();
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "" }] };
+  const blocs = planNote({ etude: { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] },
+    reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
+    synthese: syntheseEnjeux(resultat), cadastre: resultat.cadastre, date: new Date(2026, 11, 6) });
+  const tout = blocs.map(texte).join("\n");
+  assert.match(tout, /Servitudes/);
+  assert.doesNotMatch(tout, /Sans contrainte relevée : [^\n]*Aérien/);
+  assert.match(tout, /À vérifier : Aérien\./);
+  assert.match(tout, /Autres cartes de l'enjeu\. [^\n]*Aérien : aucune servitude dans la donnée de la Métropole/);
+  assert.match(tout, /La hauteur des constructions et des grues sera vérifiée auprès de la DGAC/);
+  assert.ok(!vuesNote(syntheseEnjeux(resultat)).some((v) => v.cle === "aerien"), "pas de vue d'une carte vide");
+});

@@ -186,7 +186,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   const nom = etude.nom.trim() || "Étude sans nom";
   const vues = new Map(vuesNote(synthese).map((v) => [v.cle, v]));
   const vue = (cle) => [{ type: "vue", cle }, { type: "legende", texte: vues.get(cle).legende }];
-  const releves = synthese.filter((e) => e.etat === "releve");
+  const releves = synthese.filter((e) => e.etat === "releve" || e.etat === "a-verifier");
   // Noms des cartes d'un état ; une carte limitée à un territoire garde sa réserve (« donnée disponible à Nice seulement »).
   const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat)
     .map((c) => (c.couverture && etat === "rien" ? `${c.nom} (donnée disponible à ${c.couverture})` : c.nom)));
@@ -210,7 +210,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   const rien = cartesEtat("rien");
   const absentes = cartesEtat("hors-couverture");
   const injoignables = cartesEtat("injoignable");
+  const aVerifier = cartesEtat("a-verifier");
   if (rien.length) blocs.push({ type: "paragraphe", texte: `Sans contrainte relevée : ${rien.join(", ")}.` });
+  if (aVerifier.length) blocs.push({ type: "paragraphe", texte: `À vérifier : ${aVerifier.join(", ")}.` });
   if (absentes.length) blocs.push({ type: "paragraphe", texte: `Sans donnée sur ce site : ${absentes.join(", ")}.` });
   if (injoignables.length) blocs.push({ type: "paragraphe", texte: `Cartes injoignables lors de la production de la note, à consulter directement : ${injoignables.join(", ")}.` });
   blocs.push({ type: "paragraphe", texte: "La prise en compte de ces enjeux dès l'esquisse permet de maîtriser la procédure et la conception du projet. Les enjeux que les cartes ne couvrent pas sont listés en fin de note, à compléter." });
@@ -250,8 +252,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
       for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
     }
-    const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) =>
-      `${x.nom} : ${x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
+    for (const x of enjeu.cartes) if (x.etat === "a-verifier" && !dispositions.includes(x.disposition)) dispositions.push(x.disposition);
+    const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) => `${x.nom} : ${x.etat === "a-verifier" ? x.remarque
+      : x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
     if (autres.length) blocs.push({ type: "paragraphe", texte: `Autres cartes de l'enjeu. ${autres.join(" ; ")}.` });
     blocs.push({ type: "titre2", texte: `${n}.2 Dispositions à prendre en compte en phase projet et en phase travaux` });
     blocs.push(dispositions.length ? { type: "puces", items: ponctuer(dispositions) } : { type: "paragraphe", texte: "Pas de disposition particulière relevée." });
