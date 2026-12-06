@@ -2,6 +2,8 @@
 // bibliothèque docx (MIT), chargée de jsDelivr à la première note. A4 portrait, aucune police imposée
 // (celles du thème Word s'appliquent), titres en styles Titre 1 et Titre 2, vues sur la largeur utile.
 
+import { LARGEUR_PAPIER_M } from "./note.js";
+
 export const URL_DOCX = "https://cdn.jsdelivr.net/npm/docx@9.16.2/+esm";
 
 let chargement = null;
@@ -11,10 +13,11 @@ export function chargerDocx() {
   return chargement;
 }
 
-// A4 en twips (1/1 440 de pouce), marges de 2 cm ; largeur utile en pixels à 96 ppp (17 cm).
+// A4 en twips (1/1 440 de pouce), marges de 2 cm ; vues sur la largeur utile (17 cm, en pixels à 96 ppp),
+// largeur dont dépendent les échelles imprimées sur les vues.
 const PAGE = { width: 11906, height: 16838 };
 const MARGE = 1134;
-const LARGEUR_UTILE_PX = Math.round((17 / 2.54) * 96);
+const LARGEUR_UTILE_PX = Math.round((LARGEUR_PAPIER_M / 0.0254) * 96);
 const LOGO_MAX = [180, 90];
 
 // Taille d'une image PNG (en-tête IHDR) ; null si ce n'en est pas une.
@@ -86,12 +89,12 @@ export function composerDocx(blocs, images, docx) {
     creator: "carto-projets",
     title: "Note d'enjeux",
     styles: {
-      // Titres sobres, à l'encre du site ; tailles de Word, polices du thème.
+      // Polices du thème Word (corps et titres : Création > Polices les change) ; titres sobres, à l'encre du site.
       default: {
-        document: { paragraph: { spacing: { after: 120 } } },
-        title: { run: { color: "1C1C1A", size: 52 } },
-        heading1: { run: { color: "1C1C1A", size: 32, bold: true }, paragraph: { spacing: { before: 360, after: 120 } } },
-        heading2: { run: { color: "1C1C1A", size: 26, bold: true }, paragraph: { spacing: { before: 240, after: 80 } } },
+        document: { run: { font: { theme: "body" }, size: 22 }, paragraph: { spacing: { after: 120 } } },
+        title: { run: { font: { theme: "headings" }, color: "1C1C1A", size: 52 } },
+        heading1: { run: { font: { theme: "headings" }, color: "1C1C1A", size: 32, bold: true }, paragraph: { spacing: { before: 360, after: 120 } } },
+        heading2: { run: { font: { theme: "headings" }, color: "1C1C1A", size: 26, bold: true }, paragraph: { spacing: { before: 240, after: 80 } } },
       },
       paragraphStyles: [
         { id: "Caption", name: "caption", basedOn: "Normal", next: "Normal", quickFormat: true, run: { italics: true, size: 18 } },

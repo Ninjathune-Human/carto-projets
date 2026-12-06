@@ -10,10 +10,16 @@ import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
 const POUCE_M = 0.0254;
 const DPI = 96;
 const ECHELLE_MIN = 500;
-const ECHELLE_SITUATION_MIN = 10000;
+const ECHELLE_SITUATION_MIN = 25000;
+/** Largeur d'une vue en pixels et largeur où elle est imprimée dans la note (17 cm, largeur utile de l'A4). */
+export const LARGEUR_VUE_PX = 1600;
+export const LARGEUR_PAPIER_M = 0.17;
 
-/** Résolution (m par pixel) d'une échelle (1:echelle) à 96 ppp. */
-export const resolutionEchelle = (echelle) => (echelle * POUCE_M) / DPI;
+// Les échelles de la note sont celles du papier : vraies au double décimètre sur la note imprimée.
+/** Résolution (m par pixel de la vue) d'une échelle papier 1:echelle. */
+export const resolutionEchelle = (echelle) => (echelle * LARGEUR_PAPIER_M) / LARGEUR_VUE_PX;
+/** Échelle de la carte cachée (écran à 96 ppp) qui donne l'échelle papier 1:echelle. */
+export const echelleEcran = (echelle) => (resolutionEchelle(echelle) * DPI) / POUCE_M;
 
 // Plus petite échelle de la suite 1, 2, 2,5, 5 × 10ⁿ qui vaut au moins `e`.
 function echelleNormale(e) {
@@ -23,13 +29,13 @@ function echelleNormale(e) {
   return 10 ** 9;
 }
 
-/** Échelle d'une vue de [l, h] px qui contient l'étendue plus `marge` de chaque côté ; 1:500 au moins. */
-export function echelleVue([xmin, ymin, xmax, ymax], [l, h] = [1600, 1000], marge = 0.15) {
+/** Échelle papier d'une vue de [l, h] px qui contient l'étendue plus `marge` de chaque côté ; 1:500 au moins. */
+export function echelleVue([xmin, ymin, xmax, ymax], [l, h] = [LARGEUR_VUE_PX, 1000], marge = 0.15) {
   const resolution = Math.max(((xmax - xmin) * (1 + 2 * marge)) / l, ((ymax - ymin) * (1 + 2 * marge)) / h);
-  return Math.max(ECHELLE_MIN, echelleNormale((resolution * DPI) / POUCE_M));
+  return Math.max(ECHELLE_MIN, echelleNormale((resolution * l) / LARGEUR_PAPIER_M));
 }
 
-/** Échelle de la vue de situation : quatre fois celle de l'emprise, 1:10 000 au moins. */
+/** Échelle papier de la vue de situation : quatre fois celle de l'emprise, 1:25 000 au moins. */
 export function echelleSituation(echelle) {
   return Math.max(ECHELLE_SITUATION_MIN, echelleNormale(4 * echelle));
 }
@@ -97,7 +103,7 @@ const ENJEUX_A_COMPLETER = [
   ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
-// Faits (n.1) et dispositions (n.2) d'une carte relevée.
+// Faits (n.1), dispositions (n.2) et document de référence ou réserve d'une carte relevée.
 function faitsEtDispositions(c) {
   const r = c.resultat;
   if (r.zones) {
@@ -109,12 +115,12 @@ function faitsEtDispositions(c) {
       ...r.zones.map((z) => `Le projet devra respecter le règlement de la zone ${z.code} du PLUm`),
       ...r.prescriptions.map((p) => `Le projet devra prendre en compte la prescription « ${p} » du PLUm`),
     ];
-    return { faits, dispositions, reference: "Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
+    return { faits, dispositions, reference: "Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
   }
   const connus = r.elements.filter((e) => texteType(e.type));
   const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${e.url}` : "")]);
   const dispositions = connus.map((e) => texteType(e.type).contrainte);
-  return { faits, dispositions, reference: CALQUE[c.id].mention ?? "" };
+  return { faits, dispositions, reference: CALQUE[c.id].mention ? `Réserve : ${CALQUE[c.id].mention}` : "" };
 }
 
 /**
@@ -132,7 +138,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
   const vues = new Map(vuesNote(synthese).map((v) => [v.cle, v]));
   const vue = (cle) => [{ type: "vue", cle }, { type: "legende", texte: vues.get(cle).legende }];
   const releves = synthese.filter((e) => e.etat === "releve");
-  const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat).map((c) => c.nom));
+  // Noms des cartes d'un état ; une carte limitée à un territoire garde sa réserve (« donnée disponible à Nice seulement »).
+  const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat)
+    .map((c) => (c.couverture && etat === "rien" ? `${c.nom} (donnée disponible à ${c.couverture})` : c.nom)));
 
   blocs.push({
     type: "garde", titre: "Note d'enjeux", nom, client: etude.client.trim(), lieu, date: dateTexte,
@@ -164,7 +172,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
   blocs.push({ type: "titre1", texte: "Contexte" });
   blocs.push({ type: "paragraphe", texte: `Client : ${etude.client.trim() || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Adresse : ${lieu || A_COMPLETER}.` });
-  blocs.push({ type: "paragraphe", texte: `Programme : ${etude.programme.trim() || A_COMPLETER}.` });
+  blocs.push({ type: "paragraphe", texte: `Programme : ${etude.programme.trim().replace(/[\s.;:]+$/, "") || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Parcelles : ${references.length ? references.join(", ") : A_COMPLETER}.` });
   blocs.push({
     type: "paragraphe",
@@ -185,7 +193,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date }) {
       blocs.push({ type: "paragraphe", texte: `${c.nom} :`, fort: true });
       blocs.push(...vue(c.id));
       if (faits.length) blocs.push({ type: "puces", items: faits });
-      if (reference) blocs.push({ type: "paragraphe", texte: `Référence : ${reference.replace(/\.?$/, ".")}` });
+      if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
       for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
     }
     const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) =>

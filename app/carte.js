@@ -15,7 +15,7 @@ import { niveauxVue, echelleMini, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
 import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
-import { barreEchelle } from "./note.js";
+import { barreEchelle, echelleEcran } from "./note.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
 } from "./fonds.js";
@@ -592,7 +592,13 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       constraints: { rotationEnabled: false, snapToZoom: false },
       ui: { components: [] },
     });
-    await vueCapture.when();
+    try {
+      await sousDelai(() => vueCapture.when(), DELAI_FOND_MS);
+    } catch (err) {
+      vueCapture.destroy();
+      boite.remove();
+      throw err;
+    }
     const annule = signal => { if (signal?.aborted) throw new DOMException("Production annulée", "AbortError"); };
 
     // Fin de dessin : la vue reste calme trois relevés de suite (200 ms) avant le délai ; faux sinon.
@@ -638,13 +644,14 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     }
 
     // Vue JPEG (Uint8Array) du fond `fond`, du calque `calque` (ou aucun) et du contour de l'emprise,
-    // centrée sur `cadre` [xmin, ymin, xmax, ymax] à l'échelle 1:`echelle` ; null si la carte ne se
+    // centrée sur `cadre` [xmin, ymin, xmax, ymax] à l'échelle papier 1:`echelle` (vue imprimée sur
+    // 17 cm, voir note.js) ; null si la carte ne se
     // charge ou ne se dessine pas dans le délai. Rejette (AbortError) si `signal` est interrompu.
     async function capturer({ fond, calque, anneaux, cadre, echelle, signal }) {
       annule(signal);
       carteVue.removeAll();
       carteVue.basemap = null;
-      await vueCapture.goTo({ center: new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR }), scale: echelle }, { animate: false });
+      await vueCapture.goTo({ center: new Point({ x: (cadre[0] + cadre[2]) / 2, y: (cadre[1] + cadre[3]) / 2, spatialReference: SR }), scale: echelleEcran(echelle) }, { animate: false });
       carteVue.basemap = new Basemap({ baseLayers: [creerCoucheFond(FONDS.find(f => f.id === fond))] });
       if (calque) {
         const def = calqueDe(calque);

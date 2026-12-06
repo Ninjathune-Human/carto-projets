@@ -1,18 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { echelleVue, echelleSituation, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote } from "../note.js";
+import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
 
 test("echelles", () => {
-  assert.equal(echelleVue([0, 0, 100, 60], [1600, 1000]), 500, "1:500 au moins");
-  assert.equal(echelleVue([0, 0, 400, 100], [1600, 1000]), 2000);
-  assert.equal(echelleVue([0, 0, 1000, 1000], [1600, 1000]), 5000);
-  assert.equal(echelleSituation(500), 10000);
-  assert.equal(echelleSituation(5000), 20000);
-  assert.deepEqual(barreEchelle(resolutionEchelle(1000), 300), { metres: 50, px: 50 / resolutionEchelle(1000), libelle: "50 m" });
-  assert.equal(barreEchelle(resolutionEchelle(20000), 300).libelle, "1 km");
+  // Échelles sur le papier : la vue de 1 600 px est imprimée sur 17 cm.
+  assert.equal(resolutionEchelle(1000), 1000 * 0.17 / 1600, "m par pixel de l'image à 1:1 000 sur le papier");
+  assert.ok(Math.abs(echelleEcran(1000) - (1000 * 0.17 / 1600) * 96 / 0.0254) < 1e-9, "échelle de la carte cachée à 96 ppp");
+  assert.equal(echelleVue([0, 0, 40, 20], [1600, 1000]), 500, "1:500 au moins");
+  assert.equal(echelleVue([0, 0, 100, 60], [1600, 1000]), 1000);
+  assert.equal(echelleVue([0, 0, 400, 100], [1600, 1000]), 5000);
+  assert.equal(echelleVue([0, 0, 1000, 1000], [1600, 1000]), 20000);
+  assert.equal(echelleSituation(1000), 25000);
+  assert.equal(echelleSituation(10000), 50000);
+  assert.deepEqual(barreEchelle(resolutionEchelle(1000), 300), { metres: 20, px: 20 / resolutionEchelle(1000), libelle: "20 m" });
+  assert.equal(barreEchelle(resolutionEchelle(50000), 300).libelle, "1 km");
 });
 
 // Lecture d'essai : PLUm, ZNIEFF proche seule, PPR inondation et sismicité relevés ; captages injoignables.
@@ -67,6 +71,8 @@ test("plan_note", () => {
   assert.ok(synth.some((b) => b.type === "puces" && b.items.join("|") === "Urbanisme|Biodiversité et milieux naturels|Risque inondation|Risque sismique"));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /^Sans contrainte relevée : .*Monuments historiques/.test(b.texte)));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /injoignables.*Captages d'eau/.test(b.texte)));
+  assert.ok(synth.some((b) => b.type === "paragraphe" && /Sans contrainte relevée : .*Gaz \(donnée disponible à Nice seulement\)/.test(b.texte)),
+    "une carte limitée à Nice ne dit pas « rien » sans sa réserve");
 
   // Contexte : client et programme à compléter, parcelles, contenance, deux vues légendées.
   const ctx = blocs.slice(blocs.findIndex((b) => b.texte === "Contexte"), blocs.findIndex((b) => b.texte === "1 – Urbanisme"));
@@ -88,6 +94,7 @@ test("plan_note", () => {
   assert.match(dispositions[0], /\.$/);
   assert.ok(!faits.items.some((f) => f.includes(dispositions[0].slice(0, 30))), "pas de répétition entre n.1 et n.2");
   assert.match(inond.map(texte).join("\n"), /Submersion marine : rien à signaler/);
+  assert.match(inond.map(texte).join("\n"), /^Réserve : Indicatif/m, "une réserve n'est pas présentée comme un document de référence");
 
   // Urbanisme : zone, règlement, prescription ; dispositions terminées par « ; » sauf la dernière.
   const urba = blocs.slice(blocs.findIndex((b) => b.texte === "1 – Urbanisme"), blocs.findIndex((b) => b.texte === "2 – Biodiversité et milieux naturels"));
@@ -106,12 +113,13 @@ test("plan_note", () => {
 });
 
 test("plan_note_sans_parcelles", () => {
-  const etude = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] };
+  const etude = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), programme: "Dix logements.", emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] };
   const blocs = planNote({ etude, reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
     synthese: syntheseEnjeux(resultatEssai()), cadastre: { erreur: true }, date: new Date(2026, 11, 6) });
   const ctx = blocs.map(texte).join("\n");
   assert.match(ctx, /Parcelles : à compléter/);
   assert.match(ctx, /Surface de l'emprise : 400 m²/);
+  assert.match(ctx, /Programme : Dix logements\.$/m, "pas de double point");
   assert.deepEqual(blocs[0].architecte, []);
   assert.equal(blocs[0].lieu, "");
 });

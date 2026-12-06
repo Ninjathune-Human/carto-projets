@@ -549,9 +549,12 @@ async function produireNote(id) {
   const arreter = () => { if (controle.signal.aborted) throw new DOMException("Production annulée", "AbortError"); };
   let capture = null;
   message("etude", null);
+  // La note est faite de l'étude telle qu'au lancement : une modification pendant la production ne la
+  // rend pas incohérente (contexte d'une emprise, vues d'une autre).
+  const instantane = structuredClone(e);
   try {
     etape("Lecture des cartes…");
-    const emprise = e.emprise;
+    const emprise = instantane.emprise;
     let elargie = null;
     try {
       const anneaux = carte.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M);
@@ -574,16 +577,21 @@ async function produireNote(id) {
       etape(`Vues ${i + 1}/${vues.length}…`);
       const cadre = v.proches ? cadreElargi : cadreEmprise;
       const echelleVueCourante = v.situation ? echelleSituation(echelle) : v.proches ? echelleVue(cadreElargi) : echelle;
-      images[v.cle] = await capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal });
+      try {
+        images[v.cle] = await capture.capturer({ fond: v.fond, calque: v.calque, anneaux: emprise, cadre, echelle: echelleVueCourante, signal: controle.signal });
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+        images[v.cle] = null; // une vue en échec : « Vue indisponible », la note continue
+      }
     }
 
     etape("Mise en page…");
     const date = new Date();
     const docx = await chargerDocx();
     arreter();
-    const blob = await composerDocx(planNote({ etude: e, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date }), images, docx);
+    const blob = await composerDocx(planNote({ etude: instantane, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date }), images, docx);
     arreter();
-    telecharger(blob, nomFichierNote(e, date));
+    telecharger(blob, nomFichierNote(instantane, date));
     if (presente(e)) {
       e.dossier = date.toISOString();
       enregistrer(e);
@@ -773,6 +781,7 @@ function supprimerEtude(id) {
   if (i < 0) return;
   const e = etudes[i];
   const focusDansEtudes = $("etudes").contains(document.activeElement);
+  productions.get(id)?.controle.abort(); // pas de note téléchargée pour une étude supprimée
   if (ouverte === id) { edition = false; ouverte = null; }
   annulerEnregistrement(id);
   etudes = etudes.filter(x => x !== e);
