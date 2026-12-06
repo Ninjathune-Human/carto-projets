@@ -86,6 +86,8 @@ test("resume_emprise", () => {
   const la52 = { ident: "b", section: "LA", numero: 52, commune: "06088", contenance: 747, anneaux: [] };
   assert.match(resumeEmprise({ ...base, mode: "parcelles", parcelles: [la51, la52] }, false), /^LA 51, LA 52 · 1\s492 m²$/u);
   assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]], parcelles: [la51] }, false), "100 m² · LA 51");
+  const douze = Array.from({ length: 12 }, (_, i) => ({ ...la51, ident: `p${i}`, numero: i + 1, contenance: 0 }));
+  assert.equal(resumeEmprise({ ...base, mode: "parcelles", parcelles: douze }, false), "LA 1, LA 2, LA 3, LA 4, LA 5, LA 6, LA 7, LA 8 et 4 autres · 0 m²");
   assert.equal(resumeEmprise(base, false), "Pas d'emprise");
   assert.equal(resumeEmprise(base, true), "Touchez la carte pour poser les sommets");
   assert.equal(resumeEmprise({ ...base, mode: "parcelles" }, true), "Touchez les parcelles de l'emprise");

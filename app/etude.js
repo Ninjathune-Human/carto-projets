@@ -151,7 +151,12 @@ export function anneauHoraire(sommets) {
 
 const FORMAT_M2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const m2 = (s) => `${FORMAT_M2.format(Math.round(s))} m²`;
-const references = (parcelles) => parcelles.map(p => `${p.section} ${p.numero}`).join(", ");
+const MAX_REFERENCES = 8;
+const references = (parcelles) => {
+  const texte = parcelles.slice(0, MAX_REFERENCES).map(p => `${p.section} ${p.numero}`).join(", ");
+  const reste = parcelles.length - MAX_REFERENCES;
+  return reste > 0 ? `${texte} et ${reste} ${reste > 1 ? "autres" : "autre"}` : texte;
+};
 
 /** Ligne de résumé de l'emprise d'une étude ; `edition` : emprise en cours de modification. */
 export function resumeEmprise(etude, edition) {

@@ -365,7 +365,8 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Emprise : mode et commande sur une ligne, Annuler et Effacer en dessous, puis le résumé. */
 .etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.etude-emprise > .segments { flex: 1 1 10rem; }
+/* Segments sur toute la largeur : « Modifier l'emprise » et « Terminer » ont ainsi la même place. */
+.etude-emprise > .segments { flex: 1 1 100%; }
 .etude-emprise > .etude-modifier { flex: none; }
 .etude-edition { flex-basis: 100%; }
 .etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
