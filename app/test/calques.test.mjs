@@ -111,8 +111,8 @@ test("services_gpu", () => {
 });
 
 test("parametres_gpu_patrinat", () => {
-  assert.deepEqual(parametresGpu({ gpu: "patrinat_zps:zps", geom: "geom", champs: ["id_mnhn", "nom_site", "url_fiche"] }), {
-    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: "patrinat_zps:zps", outputFormat: "application/json", srsName: "CRS:84",
+  assert.deepEqual(parametresGpu({ gpu: "patrinat_zps:zps", geom: "geom", srs: "EPSG:4326", champs: ["id_mnhn", "nom_site", "url_fiche"] }), {
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: "patrinat_zps:zps", outputFormat: "application/json", srsName: "EPSG:4326",
     propertyName: "id_mnhn,nom_site,url_fiche,geom", cql_filter: "BBOX(geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
 });
 
@@ -122,6 +122,9 @@ test("cartes_milieux_naturels", () => {
   assert.deepEqual(par.natura2000.services.map((s) => [s.gpu, s.geom, s.champs, s.filtre]), [
     ["patrinat_sic:sic", "geom", champs, undefined], ["patrinat_zps:zps", "geom", champs, undefined]]);
   assert.deepEqual(par.znieff.services.map((s) => s.gpu), ["patrinat_znieff2:znieff2", "patrinat_znieff1:znieff1"]);
+  // PatriNat : CRS:84 rend un membre crs « urn:ogc:def:crs:CRS::84 » refusé par la GeoJSONLayer ; EPSG:4326
+  // rend « urn:ogc:def:crs:EPSG::4326 », accepté, coordonnées toujours en longitude puis latitude.
+  for (const s of [...par.natura2000.services, ...par.znieff.services]) assert.equal(parametresGpu(s).srsName, "EPSG:4326", s.gpu);
   assert.equal(par.natura2000.services[1].rendu.symbol.style, "backward-diagonal");
   const [continuite] = par.continuite.services;
   assert.equal(continuite.url, "https://cartes.nicecotedazur.org/heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer");

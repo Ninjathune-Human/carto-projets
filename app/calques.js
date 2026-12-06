@@ -85,7 +85,9 @@ const RENDU_CORRIDORS = {
   uniqueValueInfos: [{ value: "corridor à conserver", symbol: rond([30, 130, 70]) }, { value: "corridor à restaurer", symbol: rond([230, 120, 20]) }],
 };
 const CHAMPS_PATRINAT = ["id_mnhn", "nom_site", "url_fiche"];
-const patrinat = (gpu, rendu) => ({ gpu, geom: "geom", champs: CHAMPS_PATRINAT, rendu });
+// PatriNat demandé en EPSG:4326 : en CRS:84, son GeoJSON porte un membre crs que le SDK refuse (constaté
+// le 6 décembre 2026) ; en EPSG:4326, les coordonnées restent en longitude puis latitude.
+const patrinat = (gpu, rendu) => ({ gpu, geom: "geom", srs: "EPSG:4326", champs: CHAMPS_PATRINAT, rendu });
 
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
@@ -147,9 +149,9 @@ const RAYON_RECENSEMENT_M = 500;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
  * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, geom?,
- *   filtre?, champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe
+ *   srs?, filtre?, champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe
  *   wfs_sup:, ou complet pour un autre producteur du même flux : patrinat_sic:sic), geom = champ de
- *   géométrie (the_geom par défaut), filtre = condition CQL sur ses entités (suptype en minuscules),
+ *   géométrie (the_geom par défaut), srs = système demandé pour le dessin (CRS:84 par défaut), filtre = condition CQL sur ses entités (suptype en minuscules),
  *   facultative ; champs = propriétés lues au toucher et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
  *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
@@ -257,15 +259,15 @@ export function couchesTraits(service) {
 
 /**
  * Requête GetFeature (paramètres du flux URL_GPU) d'une couche du GPU sur toute l'emprise de la
- * Métropole, avec ses champs et sa géométrie. Le GeoJSON est demandé en WGS84 (CRS:84, longitude
- * puis latitude) : la GeoJSONLayer du SDK refuse tout autre membre `crs` et reprojette elle-même
- * en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
+ * Métropole, avec ses champs et sa géométrie. Le GeoJSON est demandé en WGS84, longitude puis latitude
+ * (CRS:84, ou `srs` du service) : la GeoJSONLayer du SDK n'accepte que certains membres `crs` et
+ * reprojette elle-même en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
  */
-export function parametresGpu({ gpu, geom = "the_geom", filtre, champs }) {
+export function parametresGpu({ gpu, geom = "the_geom", srs = "CRS:84", filtre, champs }) {
   const bbox = `BBOX(${geom},${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`;
   return {
     service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
-    outputFormat: "application/json", srsName: "CRS:84", propertyName: [...champs, geom].join(","),
+    outputFormat: "application/json", srsName: srs, propertyName: [...champs, geom].join(","),
     cql_filter: filtre ? `(${filtre}) AND ${bbox}` : bbox,
   };
 }
