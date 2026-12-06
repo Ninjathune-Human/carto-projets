@@ -210,6 +210,12 @@ test("requete_identify_tolerance", () => {
   assert.equal(new URL(requeteIdentify(SERV, POINT, [25], 95)).searchParams.get("tolerance"), "95");
 });
 
+test("requete_gpu_patrinat", () => {
+  const u = new URL(requeteGpu({ gpu: "patrinat_sic:sic", geom: "geom", champs: ["id_mnhn", "nom_site", "url_fiche"] }, [1039731, 6312718]));
+  assert.equal(u.searchParams.get("typeNames"), "patrinat_sic:sic");
+  assert.match(u.searchParams.get("cql_filter"), /^INTERSECTS\(geom,SRID=2154;POLYGON\(\(/);
+});
+
 test("requete_gpu", () => {
   const s = { gpu: "assiette_sup_s", filtre: "suptype='ac1'", champs: ["typeass", "nomsuplitt"] };
   const u = new URL(requeteGpu(s, [1044500, 6298800]));

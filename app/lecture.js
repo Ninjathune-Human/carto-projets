@@ -5,7 +5,7 @@
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
@@ -61,17 +61,18 @@ export function requeteParcelle(url, [x, y]) {
 }
 
 /**
- * Adresse de la lecture au point [x, y] (Lambert 93) d'une couche du GPU { gpu, filtre, champs } :
+ * Adresse de la lecture au point [x, y] (Lambert 93) d'une couche du GPU { gpu, geom?, filtre?, champs } :
  * entités qui coupent le carré de demi-côté `tolerance` pixels centré au point, sans géométrie.
  * Le préfixe SRID=2154; est indispensable : sans lui le GPU ne renvoie rien.
  */
-export function requeteGpu({ gpu, filtre, champs }, [x, y], tolerance = 3) {
+export function requeteGpu({ gpu, geom = "the_geom", filtre, champs }, [x, y], tolerance = 3) {
   const d = tolerance * PIXEL_M;
   const [x1, y1, x2, y2] = [x - d, y - d, x + d, y + d];
+  const carre = `INTERSECTS(${geom},SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`;
   const p = new URLSearchParams({
-    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
     outputFormat: "application/json", propertyName: champs.join(","), count: String(MAX_ENTITES_GPU),
-    cql_filter: `(${filtre}) AND INTERSECTS(the_geom,SRID=2154;POLYGON((${x1} ${y1},${x2} ${y1},${x2} ${y2},${x1} ${y2},${x1} ${y1})))`,
+    cql_filter: filtre ? `(${filtre}) AND ${carre}` : carre,
   });
   return `${URL_GPU}?${p}`;
 }

@@ -120,10 +120,11 @@ const RAYON_RECENSEMENT_M = 500;
  *   (épaisseur des traits selon l'échelle, voir styles.js) } ;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
- * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, filtre,
- *   champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe wfs_sup:),
- *   filtre = condition CQL sur ses entités (suptype en minuscules), champs = propriétés lues au toucher
- *   et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
+ * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, geom?,
+ *   filtre?, champs, rendu, etiquette?, paliers?, surfacique? } ; gpu = type WFS (sans le préfixe
+ *   wfs_sup:, ou complet pour un autre producteur du même flux : patrinat_sic:sic), geom = champ de
+ *   géométrie (the_geom par défaut), filtre = condition CQL sur ses entités (suptype en minuscules),
+ *   facultative ; champs = propriétés lues au toucher et dessinées (parametresGpu ajoute la géométrie) ; rendu = rendu du SDK (objet à autocast) ;
  *   etiquette = { champ? ou expression? (Arcade), couleur, echelleMax? } ; paliers et surfacique :
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
  * - services de Géorisques, dessinés par l'appli : { image, couche, echelles: [min, max], api } (image du
@@ -224,12 +225,18 @@ export function couchesTraits(service) {
  * puis latitude) : la GeoJSONLayer du SDK refuse tout autre membre `crs` et reprojette elle-même
  * en Lambert 93. L'emprise du filtre reste exprimée en Lambert 93.
  */
-export function parametresGpu({ gpu, filtre, champs }) {
+export function parametresGpu({ gpu, geom = "the_geom", filtre, champs }) {
+  const bbox = `BBOX(${geom},${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`;
   return {
-    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: `wfs_sup:${gpu}`,
-    outputFormat: "application/json", srsName: "CRS:84", propertyName: [...champs, "the_geom"].join(","),
-    cql_filter: `(${filtre}) AND BBOX(the_geom,${EMPRISE_METROPOLE.join(",")},'EPSG:2154')`,
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
+    outputFormat: "application/json", srsName: "CRS:84", propertyName: [...champs, geom].join(","),
+    cql_filter: filtre ? `(${filtre}) AND ${bbox}` : bbox,
   };
+}
+
+/** Type WFS d'un service du flux : `gpu` complet s'il a un préfixe (patrinat_sic:sic), sinon type du GPU (wfs_sup:). */
+export function typeWfs(gpu) {
+  return gpu.includes(":") ? gpu : `wfs_sup:${gpu}`;
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */

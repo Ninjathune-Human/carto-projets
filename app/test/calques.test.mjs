@@ -108,6 +108,12 @@ test("services_gpu", () => {
   assert.deepEqual(EMPRISE_METROPOLE, [1002044, 6291137, 1055972, 6370110]);
 });
 
+test("parametres_gpu_patrinat", () => {
+  assert.deepEqual(parametresGpu({ gpu: "patrinat_zps:zps", geom: "geom", champs: ["id_mnhn", "nom_site", "url_fiche"] }), {
+    service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: "patrinat_zps:zps", outputFormat: "application/json", srsName: "CRS:84",
+    propertyName: "id_mnhn,nom_site,url_fiche,geom", cql_filter: "BBOX(geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
+});
+
 test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
     ["Urbanisme", ["plum", "cadastre"]],
