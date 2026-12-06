@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
-  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise,
+  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise,
 } from "../lecture-emprise.js";
 import { lireService } from "../lecture.js";
 import { CALQUES, URL_GPU } from "../calques.js";
@@ -98,4 +98,68 @@ test("lire_service_post", async () => {
   assert.equal(appels[0].options.body, "a=1");
   await lireService(f, "https://x.fr/q?a=1", (j) => j, 1000);
   assert.equal(appels[1].options.method, undefined);
+});
+
+// Emprise de 100 m de côté et élargissement (carré de 2 100 m) : on les reconnaît dans les requêtes à 1042400.
+const ELARGIE = [[[1042400, 6297600], [1042400, 6299700], [1044500, 6299700], [1044500, 6297600], [1042400, 6297600]]];
+const json = (corps, status = 200) => ({ ok: status < 400, status, json: async () => corps, text: async () => JSON.stringify(corps) });
+const parElargie = (adresse, options) => decodeURIComponent(adresse + (options?.body ?? "")).replace(/\+/g, " ").includes("1042400");
+
+function fetchEmprise() {
+  const appels = [];
+  let rga = 0, sismique = 0;
+  const f = async (adresse, options) => {
+    appels.push(adresse);
+    if (adresse.includes("/PLUm/MapServer/identify")) {
+      return json({ results: [{ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "Zone urbaine", URLFIC: "" } }] });
+    }
+    if (adresse.includes("/Cadastre/MapServer/8/query")) {
+      return json({ features: [{ attributes: { CODEIDENT: "060088 KX0135", CCODEP: "06", CCOCOM: "088", SECT_CAD: " KX", PARCELLE: 135, SURFACE: 366 } }] });
+    }
+    if (adresse.includes("/api/v1/rga")) return json({ codeExposition: ++rga === 3 ? "3" : "1" });
+    if (adresse.includes("/api/v1/zonage_sismique")) return json({ data: [{ code_zone: ++sismique === 2 ? "4" : "3" }] });
+    if (adresse.includes("/api/v1/cavites")) return json({ data: [{ nom: "Puits du Ray", type: "Puits" }] });
+    if (adresse.includes("/api/v1/mvt")) return json({ data: [] });
+    if (adresse.includes("data.geopf.fr")) {
+      const type = new URL(adresse).searchParams.get("typeNames");
+      if (type === "wfs_sup:assiette_sup_s" && adresse.includes("ac1")) return json({}, 500);
+      if (type === "patrinat_znieff1:znieff1") {
+        const a = { type: "Feature", properties: { id_mnhn: "930020001", nom_site: "Vallon A" } };
+        const b = { type: "Feature", properties: { id_mnhn: "930020002", nom_site: "Vallon B" } };
+        return json({ features: parElargie(adresse) ? [a, b] : [a] });
+      }
+      return json({ features: [] });
+    }
+    if (adresse.includes("Continuite_Ecologique")) return json({ results: parElargie(adresse, options) ? [{ layerId: 2, attributes: {} }] : [] });
+    if (adresse.includes("/identify")) return json({ results: [] });
+    throw new Error("adresse inattendue : " + adresse);
+  };
+  f.appels = appels;
+  return f;
+}
+
+test("lire_emprise", async () => {
+  const f = fetchEmprise();
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000 });
+  const classees = CALQUES.filter((c) => c.classer).map((c) => c.id);
+  assert.deepEqual(Object.keys(r).sort(), ["cadastre", "plum", ...classees].sort());
+  assert.deepEqual(r.plum.zones.map((z) => z.code), ["UEl"]);
+  assert.deepEqual(r.cadastre.parcelles.map((p) => p.ident), ["060088KX0135"]);
+  assert.deepEqual(r.monuments, { erreur: true }, "une couche en échec");
+  assert.deepEqual(r.sites, { elements: [] });
+  assert.deepEqual(r.argiles.elements.map((e) => e.type), ["argiles-forte"]);
+  assert.deepEqual(r.sismicite.elements.map((e) => e.type), ["sismicite-4"]);
+  assert.equal(f.appels.filter((a) => a.includes("/rga")).length, 5, "centre et 4 sommets");
+  const cavites = f.appels.find((a) => a.includes("/cavites"));
+  assert.match(cavites, /rayon=571&/);
+  assert.deepEqual(r.cavites.elements.map((e) => e.nom), ["Puits du Ray"]);
+  assert.deepEqual(r.znieff.elements.map((e) => [e.nom, e.proche ?? false]), [["Vallon A", false], ["Vallon B", true]]);
+  assert.deepEqual(r.continuite.elements.map((e) => [e.type, e.proche]), [["reservoir-elargi", true]]);
+  assert.deepEqual(r.ppri, { elements: [] });
+});
+
+test("lire_emprise_sans_rejet", async () => {
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: () => { throw new Error("réseau"); }, delai: 1000 });
+  assert.deepEqual(r.plum, { erreur: true });
+  assert.ok(CALQUES.filter((c) => c.classer).every((c) => r[c.id].erreur === true));
 });

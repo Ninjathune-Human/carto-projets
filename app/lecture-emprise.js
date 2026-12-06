@@ -3,8 +3,12 @@
 // échantillon de points), requêtes et lecture de toutes les cartes. Module pur, sans ArcGIS ; pendant
 // de lirePoint (app/lecture.js), dont il reprend les classements.
 
-import { CALQUES, URL_GPU, typeWfs } from "./calques.js";
-import { CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU } from "./lecture.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
+import {
+  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques,
+} from "./lecture.js";
+import { DELAI_FOND_MS } from "./fonds.js";
+import { CONTRAINTES_RISQUES } from "./risques.js";
 
 const aireSignee = (anneau) => {
   let s = 0;
@@ -182,4 +186,82 @@ export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, an
   }
   const [x1, y1, x2, y2] = etendue(anneaux);
   return adresse(versWkt([[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]]]));
+}
+
+// ------------------------------------------------------------------ lecture de toutes les cartes
+
+const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
+/** Cartes lues aussi sur l'emprise élargie : leurs éléments proches portent `proche: true`. */
+export const CARTES_PROCHES = new Set(["natura2000", "znieff", "continuite"]);
+const ORDRE_RISQUES = Object.keys(CONTRAINTES_RISQUES);
+
+const lireResults = (j) => {
+  if (!j || j.error) throw new Error("réponse en erreur");
+  if (!Array.isArray(j.results)) throw new Error("réponse sans results");
+  return j.results;
+};
+const cle = (e) => [e.type, e.numero, e.nom, e.detail].join("\u0000");
+
+// Éléments lus sur l'emprise, puis ceux du seul élargissement, marqués proches.
+function marquerProches(surEmprise, surElargie) {
+  const vus = new Set(surEmprise.map(cle));
+  return [...surEmprise, ...surElargie.filter((e) => !vus.has(cle(e))).map((e) => ({ ...e, proche: true }))];
+}
+
+// Élément de risque le plus fort (premier dans l'ordre des contraintes) parmi plusieurs lectures.
+function plusForte(listes) {
+  const rang = (e) => { const i = ORDRE_RISQUES.indexOf(e.type); return i < 0 ? ORDRE_RISQUES.length : i; };
+  const elements = listes.flat();
+  return elements.length ? [elements.reduce((a, b) => (rang(b) < rang(a) ? b : a))] : [];
+}
+
+/**
+ * Lit toutes les cartes sur l'emprise (anneaux Lambert 93, déjà simplifiés) et, pour CARTES_PROCHES, sur
+ * l'emprise élargie `elargie`. Ne rejette jamais. Rend plum { zones, prescriptions }, cadastre { parcelles }
+ * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
+ * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
+ * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte.
+ */
+export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, delai = DELAI_FOND_MS }) {
+  const lire = (requete, analyser, lireCorps) => lireService(fetchFn, requete, analyser, delai, signal, lireCorps);
+  const elementsOuErreur = (lus, classer) => (lus.some((l) => l?.erreur) ? { erreur: true } : { elements: classer(lus) });
+  const centre = centreAnneaux(emprise);
+
+  // Éléments d'une carte sur des anneaux : { elements } ou { erreur: true }.
+  function lireCarte(c, anneaux) {
+    const s = c.services[0];
+    if (s.api && s.rayon) {
+      const rayon = Math.ceil(rayonEmprise(anneaux, centre) + s.rayon);
+      return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: c.classer(j) }), corpsGeorisques);
+    }
+    if (s.api) {
+      return Promise.all(pointsEchantillon(anneaux).map((p) => lire(requeteGeorisques({ api: s.api }, p), (j) => c.classer(j), corpsGeorisques)))
+        .then((lus) => elementsOuErreur(lus, plusForte));
+    }
+    if (c.services.every((x) => x.gpu)) {
+      return Promise.all(c.services.map((x) => lire(requeteGpuEmprise(x, anneaux), (j) => lireGpu(j, x.gpu))))
+        .then((lus) => elementsOuErreur(lus, (l) => c.classer(l.flat())));
+    }
+    return lire(requeteIdentifyEmprise(s.url, anneaux, s.couches), (j) => ({ elements: c.classer(lireResults(j)) }));
+  }
+
+  async function lireAvecProches(c) {
+    if (!CARTES_PROCHES.has(c.id) || !elargie) return lireCarte(c, emprise);
+    const [ici, autour] = await Promise.all([lireCarte(c, emprise), lireCarte(c, elargie)]);
+    if (ici.erreur || autour.erreur) return { erreur: true };
+    return { elements: marquerProches(ici.elements, autour.elements) };
+  }
+
+  const resultat = {};
+  const taches = [
+    lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM), lirePlum).then((r) => { resultat.plum = r; }),
+    lire(requeteParcellesEmprise(emprise), (j) => ({ parcelles: lireParcellesCoupees(j) })).then((r) => { resultat.cadastre = r; }),
+  ];
+  for (const c of CALQUES) {
+    if (!c.classer) continue;
+    // Une exception (classement, requête mal formée) donne une erreur de la carte, jamais un rejet.
+    taches.push(Promise.resolve().then(() => lireAvecProches(c)).catch(() => ({ erreur: true })).then((r) => { resultat[c.id] = r; }));
+  }
+  await Promise.all(taches);
+  return resultat;
 }

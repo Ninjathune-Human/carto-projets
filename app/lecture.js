@@ -91,7 +91,7 @@ export function requeteGeorisques({ api, rayon }, [x, y]) {
 
 // Corps d'une réponse de Géorisques : null si elle est vide (204, ou corps vide : l'API des argiles hors
 // zone exposée), sinon le JSON (lève s'il est illisible).
-async function corpsGeorisques(reponse) {
+export async function corpsGeorisques(reponse) {
   const corps = reponse.status === 204 ? "" : await reponse.text();
   return corps.trim() ? JSON.parse(corps) : null;
 }
