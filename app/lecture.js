@@ -1,7 +1,8 @@
 // Lecture d'un point de la carte, en Lambert 93 : PLUm (identify), parcelle cadastrale (query) et cartes
-// thématiques classées (patrimoine, servitudes, risques et bruit), de la Métropole (identify sur leurs
-// sous-couches), du Géoportail de l'urbanisme (GPU : une requête WFS GetFeature par couche de la carte)
-// ou de Géorisques (API v1 au point converti en WGS84), résultats classés par la carte. Module pur, sans
+// thématiques classées (patrimoine, servitudes, risques et bruit, milieux naturels), de la Métropole
+// (identify sur leurs sous-couches ; points de la continuité écologique dans un carré de 100 m), du flux
+// WFS de la Géoplateforme (GPU et PatriNat : une requête GetFeature par couche de la carte) ou de
+// Géorisques (API v1 au point converti en WGS84), résultats classés par la carte. Module pur, sans
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
@@ -221,7 +222,7 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
         // Une exception du classement donne une erreur de la carte, jamais un rejet de lirePoint.
         .catch(() => ({ erreur: true }));
     } else if (c.services[0].proches) {
-      // Points (proches.couches) lus dans un rayon de proches.rayon m, autres sous-couches au point : deux
+      // Points (proches.couches) lus jusqu'à proches.rayon m (carré), autres sous-couches au point : deux
       // identify, l'un en échec rend la carte injoignable.
       const { url, couches, proches } = c.services[0];
       const surfaces = couches.filter((id) => !proches.couches.includes(id));

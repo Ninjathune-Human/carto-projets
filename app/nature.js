@@ -18,8 +18,8 @@ export const CONTRAINTES_NATURE = {
   "znieff2": { libelle: "ZNIEFF de type 2", contrainte: INVENTAIRE, lien: FICHE_INPN },
   "reservoir-coeur": { libelle: "Réservoir de biodiversité, zone cœur", contrainte: TRAME },
   "reservoir-elargi": { libelle: "Réservoir de biodiversité, zone élargie", contrainte: TRAME },
-  "corridor-conserver": { libelle: "Corridor écologique à conserver, à moins de 50 m", contrainte: TRAME },
-  "corridor-restaurer": { libelle: "Corridor écologique à restaurer, à moins de 50 m", contrainte: TRAME },
+  "corridor-conserver": { libelle: "Corridor écologique à conserver, à proximité", contrainte: TRAME },
+  "corridor-restaurer": { libelle: "Corridor écologique à restaurer, à proximité", contrainte: TRAME },
 };
 const ORDRE = Object.keys(CONTRAINTES_NATURE);
 

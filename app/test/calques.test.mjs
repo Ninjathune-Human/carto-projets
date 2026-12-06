@@ -132,6 +132,10 @@ test("cartes_milieux_naturels", () => {
   assert.deepEqual(continuite.proches, { couches: [0], rayon: 50 });
   assert.deepEqual(continuite.styles[0].rendu.uniqueValueInfos.map((u) => u.value), ["corridor à conserver", "corridor à restaurer"]);
   for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Milieux naturels", id);
+  // Hors site, l'évaluation des incidences peut s'imposer aux projets listés (C. env., R. 414-19 II).
+  assert.match(par.natura2000.mention, /hors site.*R\. 414-19/);
+  // Corridors cherchés dans un carré de 100 m de côté : « à proximité », jamais une distance promise.
+  assert.equal(par.continuite.vide, "Ni réservoir au point, ni corridor à proximité");
 });
 
 test("groupes_calques", () => {

@@ -38,4 +38,6 @@ test("classer_continuite", () => {
   ]);
   for (const t of Object.keys(CONTRAINTES_NATURE)) assert.ok(CONTRAINTES_NATURE[t].libelle && CONTRAINTES_NATURE[t].contrainte, t);
   assert.equal(CONTRAINTES_NATURE.zsc.lien, "Fiche INPN");
+  assert.equal(CONTRAINTES_NATURE["corridor-conserver"].libelle, "Corridor écologique à conserver, à proximité");
+  assert.equal(CONTRAINTES_NATURE["corridor-restaurer"].libelle, "Corridor écologique à restaurer, à proximité");
 });

@@ -146,7 +146,7 @@ const RAYON_RECENSEMENT_M = 500;
  *   sous-couche de couches, la première listée en haut ; etiquettes = { sous-couche: { champ, couleur,
  *   echelleMax? } } ; styles = { sous-couche: { rendu } (rendu remplacé) ou { paliers, surfacique }
  *   (épaisseur des traits selon l'échelle, voir styles.js) } ; proches = { couches, rayon } : sous-couches
- *   de points lues au toucher dans un rayon de `rayon` m (les autres au point) ;
+ *   de points lues au toucher dans le carré de demi-côté `rayon` m centré au point (les autres au point) ;
  *   traits = { couches, facteur } : traits de ces sous-couches redessinés par-dessus l'image du
  *   service, épaissis de `facteur` (cadastre, servi en images figées) ;
  * - services du GPU, listés de bas en haut (abords sous monuments, zones sous lignes) : { gpu, geom?,
@@ -162,7 +162,7 @@ const RAYON_RECENSEMENT_M = 500;
  *   rga, cavites, mvt, zonage_sismique), rayon en m ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
- * - classer(results) : éléments { type, numero, nom, detail } d'un identify sur services[0], ou des
+ * - classer(results) : éléments { type, numero, nom, detail, url? } d'un identify sur services[0], ou des
  *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; pour Géorisques,
  *   classer(json) reçoit la réponse de l'API (null si elle est vide) ; absent pour les cartes lues
  *   autrement (PLUm, cadastre) ;
@@ -218,13 +218,15 @@ export const CALQUES = [
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
   carteNature("natura2000", "Natura 2000", [patrinat("patrinat_sic:sic", RENDU_ZSC), patrinat("patrinat_zps:zps", RENDU_ZPS)],
-    classerNatura2000, "Hors site Natura 2000", "Indicatif : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes"),
+    classerNatura2000, "Hors site Natura 2000", "Indicatif : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes ; "
+      + "hors site, l'évaluation des incidences s'impose aussi aux projets listés (C. env., art. R. 414-19)"),
   carteNature("znieff", "ZNIEFF", [patrinat("patrinat_znieff2:znieff2", RENDU_ZNIEFF2), patrinat("patrinat_znieff1:znieff1", RENDU_ZNIEFF1)],
     classerZnieff, "Hors ZNIEFF", "Indicatif : inventaire du MNHN, à confirmer auprès de la DREAL PACA"),
   // Continuité : service sans couches dynamiques (couleurs de l'image figées), d'où le dessin par entités.
-  // Corridors (points) lus dans un rayon de 50 m : au point, ils ne seraient jamais touchés.
+  // Corridors (points) cherchés jusqu'à 50 m du point (carré de 100 m de côté de l'identify, d'où
+  // « à proximité ») : au point, ils ne seraient jamais touchés.
   carteLue("continuite", "Continuité écologique", NATURE, CONTINUITE, [0, 1, 2], classerContinuite,
-    "Aucun réservoir, ni corridor à moins de 50 m", "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
+    "Ni réservoir au point, ni corridor à proximité", "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
       entites: true, proches: { couches: [0], rayon: 50 },
       styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
     }),

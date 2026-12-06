@@ -6,7 +6,7 @@
 
 ## Français
 
-Déposez vos projets AutoCAD sur la carte de la Métropole Nice Côte d'Azur, touchez un point, et voyez ce qui s'y applique : PLUm, cadastre, patrimoine, servitudes, risques et bruit.
+Déposez vos projets AutoCAD sur la carte de la Métropole Nice Côte d'Azur, touchez un point, et voyez ce qui s'y applique : PLUm, cadastre, patrimoine, servitudes, risques et bruit, milieux naturels.
 
 **Principes**
 
@@ -21,11 +21,11 @@ Détails, outils et tests : [docs/guide.md](docs/guide.md).
 
 - Code : aucune licence publiée à ce jour (tous droits réservés).
 - Dépendances : acadrust (MPL-2.0) ; lyon, i_overlay, proj4rs, serde, wasm-bindgen (MIT ou Apache-2.0) ; zip (MIT) ; ArcGIS Maps SDK for JavaScript, sous les conditions d'Esri. libredwg-web (GPL-3.0) ne sert qu'au banc d'essais et n'est jamais livré.
-- Données : chaque carte garde la licence de son producteur (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques), cité sur la carte. Grille NTF vers RGF93 de l'IGN : Licence Ouverte Etalab 2.0.
+- Données : chaque carte garde la licence de son producteur (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques, PatriNat : OFB et MNHN), cité sur la carte. Grille NTF vers RGF93 de l'IGN : Licence Ouverte Etalab 2.0.
 
 ## English
 
-Drop your AutoCAD projects onto the map of the Métropole Nice Côte d'Azur, tap a point, and see what applies there: local plan (PLUm), land registry, heritage, easements, risks and noise.
+Drop your AutoCAD projects onto the map of the Métropole Nice Côte d'Azur, tap a point, and see what applies there: local plan (PLUm), land registry, heritage, easements, risks and noise, natural areas.
 
 **How it works**
 
@@ -40,4 +40,4 @@ Details, tools and tests (in French): [docs/guide.md](docs/guide.md).
 
 - Code: no licence published yet (all rights reserved).
 - Dependencies: acadrust (MPL-2.0); lyon, i_overlay, proj4rs, serde, wasm-bindgen (MIT or Apache-2.0); zip (MIT); ArcGIS Maps SDK for JavaScript, under Esri's terms. libredwg-web (GPL-3.0) is used only by the test bench and never shipped.
-- Data: each map keeps its producer's licence (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques), credited on the map. IGN's NTF to RGF93 grid: Licence Ouverte Etalab 2.0.
+- Data: each map keeps its producer's licence (IGN, Métropole Nice Côte d'Azur, Géoportail de l'urbanisme, Géorisques, PatriNat: OFB and MNHN), credited on the map. IGN's NTF to RGF93 grid: Licence Ouverte Etalab 2.0.
