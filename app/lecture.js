@@ -22,7 +22,7 @@ const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
 // Côté d'un pixel de cet affichage, en m : la tolérance d'identify (en pixels) convertie pour le GPU.
 const PIXEL_M = DEMI_COTE_M / 200;
 // Entités lues au plus par couche du GPU (large : une liste tronquée passerait pour complète).
-const MAX_ENTITES_GPU = 200;
+export const MAX_ENTITES_GPU = 200;
 // Objets recensés lus au plus par carte de Géorisques, dans leur rayon (même raison).
 const MAX_RECENSES_GEORISQUES = 100;
 
@@ -143,7 +143,7 @@ export function lireParcelle(json) {
   };
 }
 
-const CHAMPS_PARCELLE_GEO = "CODEIDENT,CCODEP,CCOCOM,SECT_CAD,PARCELLE,SURFACE";
+export const CHAMPS_PARCELLE_GEO = "CODEIDENT,CCODEP,CCOCOM,SECT_CAD,PARCELLE,SURFACE";
 
 function requeteParcelles(geometry, geometryType, avecGeometrie) {
   const p = new URLSearchParams({
@@ -222,10 +222,15 @@ export function lireGpu(json, couche) {
   return json.features.map((f) => ({ layerId: couche, attributes: (f && f.properties) || {} }));
 }
 
-// Lit une adresse sous délai ; tout échec (réseau, HTTP, JSON, erreur ArcGIS, délai, abandon) vaut
-// { erreur: true }. L'abandon du signal externe interrompt aussi le signal donné à fetch. `lireCorps`
-// tire de la réponse ce que reçoit `analyser` (son JSON par défaut).
-async function lireService(fetchFn, adresse, analyser, delai, externe, lireCorps = (reponse) => reponse.json()) {
+/**
+ * Lit une requête sous délai : une adresse (GET), ou { adresse, corps } (POST du formulaire `corps` si
+ * corps n'est pas null). Tout échec (réseau, HTTP, JSON, erreur ArcGIS, délai, abandon) vaut
+ * { erreur: true }. L'abandon du signal externe interrompt aussi le signal donné à fetch. `lireCorps`
+ * tire de la réponse ce que reçoit `analyser` (son JSON par défaut).
+ */
+export async function lireService(fetchFn, requete, analyser, delai, externe, lireCorps = (reponse) => reponse.json()) {
+  const { adresse, corps } = typeof requete === "string" ? { adresse: requete, corps: null } : requete;
+  const options = corps == null ? {} : { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: corps };
   try {
     return await sousDelai((signal) => {
       let ecouteur;
@@ -242,7 +247,7 @@ async function lireService(fetchFn, adresse, analyser, delai, externe, lireCorps
       signal.addEventListener("abort", relais, { once: true });
       abandon.catch(relais);
       const lecture = (async () => {
-        const reponse = await fetchFn(adresse, { signal: controle.signal });
+        const reponse = await fetchFn(adresse, { ...options, signal: controle.signal });
         if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
         return analyser(await lireCorps(reponse));
       })();

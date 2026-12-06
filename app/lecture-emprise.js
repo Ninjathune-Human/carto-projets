@@ -3,6 +3,9 @@
 // échantillon de points), requêtes et lecture de toutes les cartes. Module pur, sans ArcGIS ; pendant
 // de lirePoint (app/lecture.js), dont il reprend les classements.
 
+import { CALQUES, URL_GPU, typeWfs } from "./calques.js";
+import { CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU } from "./lecture.js";
+
 const aireSignee = (anneau) => {
   let s = 0;
   for (let i = 0; i < anneau.length; i++) {
@@ -106,4 +109,77 @@ export function pointsEchantillon(anneaux, max = 9) {
 /** Plus grande distance (m) du centre à un sommet. */
 export function rayonEmprise(anneaux, [cx, cy]) {
   return Math.max(...anneaux.flat().map(([x, y]) => Math.hypot(x - cx, y - cy)));
+}
+
+// ------------------------------------------------------------------ requêtes
+
+
+const WKID = 2154;
+const COUCHE_PARCELLES = 8;
+/** Longueur au-delà de laquelle une adresse passe en POST (Métropole) ou l'emprise est simplifiée (GPU). */
+export const MAX_ADRESSE = 6000;
+const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
+
+const etendue = (anneaux) => {
+  const xs = anneaux.flat().map((p) => p[0]), ys = anneaux.flat().map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+const geometrieEsri = (anneaux) => JSON.stringify({ rings: anneaux, spatialReference: { wkid: WKID } });
+
+/** { adresse, corps } : GET si l'adresse complète tient en MAX_ADRESSE caractères, sinon POST du formulaire. */
+export function requeteFormulaire(base, params) {
+  const corps = new URLSearchParams(params).toString();
+  const adresse = `${base}?${corps}`;
+  return adresse.length <= MAX_ADRESSE ? { adresse, corps: null } : { adresse: base, corps };
+}
+
+/** Identify sur les sous-couches `couches` du service `url`, avec l'emprise pour géométrie. */
+export function requeteIdentifyEmprise(url, anneaux, couches) {
+  return requeteFormulaire(`${url}/identify`, {
+    geometry: geometrieEsri(anneaux),
+    geometryType: "esriGeometryPolygon",
+    sr: String(WKID),
+    layers: "all:" + couches.join(","),
+    tolerance: "0",
+    mapExtent: etendue(anneaux).join(","),
+    imageDisplay: "400,400,96",
+    returnGeometry: "false",
+    f: "json",
+  });
+}
+
+/** Parcelles du cadastre (sous-couche 8) qui coupent l'emprise, sans géométrie. */
+export function requeteParcellesEmprise(anneaux) {
+  return requeteFormulaire(`${URL_CADASTRE}/${COUCHE_PARCELLES}/query`, {
+    geometry: geometrieEsri(anneaux),
+    geometryType: "esriGeometryPolygon",
+    inSR: String(WKID),
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: CHAMPS_PARCELLE_GEO,
+    returnGeometry: "false",
+    f: "json",
+  });
+}
+
+/**
+ * Adresse (GET) des entités d'une couche du GPU { gpu, geom?, filtre?, champs } qui coupent l'emprise.
+ * Le flux refuse les adresses trop longues et le POST de formulaire (constaté le 6 décembre 2026) :
+ * l'emprise est simplifiée à 0,5 m, puis à une tolérance doublée jusqu'à tenir en MAX_ADRESSE
+ * caractères, à défaut remplacée par son rectangle englobant.
+ */
+export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, anneaux) {
+  const adresse = (wkt) => {
+    const coupe = `INTERSECTS(${geom},SRID=${WKID};${wkt})`;
+    return `${URL_GPU}?${new URLSearchParams({
+      service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
+      outputFormat: "application/json", propertyName: champs.join(","), count: String(MAX_ENTITES_GPU),
+      cql_filter: filtre ? `(${filtre}) AND ${coupe}` : coupe,
+    })}`;
+  };
+  for (let tolerance = 0.5; tolerance < 1000; tolerance *= 2) {
+    const a = adresse(versWkt(simplifierAnneaux(anneaux, tolerance)));
+    if (a.length <= MAX_ADRESSE) return a;
+  }
+  const [x1, y1, x2, y2] = etendue(anneaux);
+  return adresse(versWkt([[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]]]));
 }

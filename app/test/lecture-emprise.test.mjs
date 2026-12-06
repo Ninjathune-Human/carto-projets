@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise } from "../lecture-emprise.js";
+import {
+  simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
+  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise,
+} from "../lecture-emprise.js";
+import { lireService } from "../lecture.js";
+import { CALQUES, URL_GPU } from "../calques.js";
+
+const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
+const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 
 const CARRE = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]; // sens horaire : contour selon ArcGIS
 const TROU = [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]];
@@ -25,4 +33,69 @@ test("echantillon", () => {
   const cercle = Array.from({ length: 40 }, (_, i) => [Math.cos(-i * Math.PI / 20) * 100, Math.sin(-i * Math.PI / 20) * 100]);
   assert.equal(pointsEchantillon([[...cercle, cercle[0]]]).length, 9);
   assert.equal(rayonEmprise([CARRE], [5, 5]), Math.sqrt(50));
+});
+
+const EMPRISE = [[[1043400, 6298600], [1043400, 6298700], [1043500, 6298700], [1043500, 6298600], [1043400, 6298600]]];
+
+test("requete_formulaire", () => {
+  assert.deepEqual(requeteFormulaire("https://x.fr/identify", { a: "1", b: "deux mots" }), { adresse: "https://x.fr/identify?a=1&b=deux+mots", corps: null });
+  const long = "x".repeat(6000);
+  assert.deepEqual(requeteFormulaire("https://x.fr/identify", { a: long }), { adresse: "https://x.fr/identify", corps: `a=${long}` });
+});
+
+test("identify_emprise", () => {
+  const { adresse, corps } = requeteIdentifyEmprise(URL_PLUM, EMPRISE, [25, 26]);
+  assert.equal(corps, null);
+  const u = new URL(adresse);
+  assert.equal(u.origin + u.pathname, `${URL_PLUM}/identify`);
+  const p = u.searchParams;
+  assert.deepEqual(JSON.parse(p.get("geometry")), { rings: EMPRISE, spatialReference: { wkid: 2154 } });
+  assert.equal(p.get("geometryType"), "esriGeometryPolygon");
+  assert.equal(p.get("sr"), "2154");
+  assert.equal(p.get("layers"), "all:25,26");
+  assert.equal(p.get("tolerance"), "0");
+  assert.equal(p.get("mapExtent"), "1043400,6298600,1043500,6298700");
+  assert.equal(p.get("imageDisplay"), "400,400,96");
+  assert.equal(p.get("returnGeometry"), "false");
+  assert.equal(p.get("f"), "json");
+  const parcelles = new URL(requeteParcellesEmprise(EMPRISE).adresse);
+  assert.equal(parcelles.origin + parcelles.pathname, `${URL_CADASTRE}/8/query`);
+  assert.equal(parcelles.searchParams.get("geometryType"), "esriGeometryPolygon");
+  assert.equal(parcelles.searchParams.get("outFields"), "CODEIDENT,CCODEP,CCOCOM,SECT_CAD,PARCELLE,SURFACE");
+  assert.equal(parcelles.searchParams.get("returnGeometry"), "false");
+});
+
+test("gpu_emprise", () => {
+  const service = { gpu: "assiette_sup_s", filtre: "suptype='ac1'", champs: ["typeass", "nomsuplitt"] };
+  const u = new URL(requeteGpuEmprise(service, EMPRISE));
+  assert.equal(u.origin + u.pathname, URL_GPU);
+  const p = u.searchParams;
+  assert.equal(p.get("typeNames"), "wfs_sup:assiette_sup_s");
+  assert.equal(p.get("propertyName"), "typeass,nomsuplitt");
+  assert.equal(p.get("count"), "200");
+  assert.equal(p.get("cql_filter"),
+    "(suptype='ac1') AND INTERSECTS(the_geom,SRID=2154;POLYGON((1043400 6298600,1043400 6298700,1043500 6298700,1043500 6298600,1043400 6298600)))");
+  assert.equal(new URL(requeteGpuEmprise({ gpu: "patrinat_sic:sic", geom: "geom", champs: ["nom_site"] }, EMPRISE)).searchParams.get("cql_filter"),
+    "INTERSECTS(geom,SRID=2154;POLYGON((1043400 6298600,1043400 6298700,1043500 6298700,1043500 6298600,1043400 6298600)))");
+  // 2 000 sommets en dents de scie de 3 m : simplifiée davantage jusqu'à tenir en 6 000 caractères.
+  const scie = Array.from({ length: 2000 }, (_, i) => {
+    const a = (-2 * Math.PI * i) / 2000, r = 500 + (i % 2 ? 3 : -3);
+    return [1043450 + r * Math.cos(a), 6298650 + r * Math.sin(a)];
+  });
+  const longue = requeteGpuEmprise(service, [[...scie, scie[0]]]);
+  assert.ok(longue.length <= 6000, String(longue.length));
+  assert.match(new URL(longue).searchParams.get("cql_filter"), /^\(suptype='ac1'\) AND INTERSECTS\(the_geom,SRID=2154;POLYGON\(\(/);
+});
+
+test("lire_service_post", async () => {
+  const appels = [];
+  const f = async (adresse, options) => { appels.push({ adresse, options }); return { ok: true, json: async () => ({ results: [] }) }; };
+  const r = await lireService(f, { adresse: "https://x.fr/identify", corps: "a=1" }, (j) => j.results, 1000);
+  assert.deepEqual(r, []);
+  assert.equal(appels[0].adresse, "https://x.fr/identify");
+  assert.equal(appels[0].options.method, "POST");
+  assert.equal(appels[0].options.headers["Content-Type"], "application/x-www-form-urlencoded");
+  assert.equal(appels[0].options.body, "a=1");
+  await lireService(f, "https://x.fr/q?a=1", (j) => j, 1000);
+  assert.equal(appels[1].options.method, undefined);
 });
