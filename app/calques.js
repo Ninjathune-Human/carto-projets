@@ -1,5 +1,6 @@
-// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes, risques et bruit) en Lambert 93, de la
-// Métropole, du Géoportail de l'urbanisme (GPU) ou de Géorisques (BRGM) : description, ordre de pose,
+// Cartes thématiques (PLUm, cadastre, patrimoine, servitudes, risques et bruit, milieux naturels) en
+// Lambert 93, de la Métropole, du Géoportail de l'urbanisme (GPU), de Géorisques (BRGM) ou de l'inventaire
+// national du patrimoine naturel (PatriNat, sur le flux du GPU) : description, ordre de pose,
 // mémoire de celles qui sont allumées.
 // Module pur, sans ArcGIS : app/carte.js construit les couches, app/lecture.js interroge les cartes qui
 // ont un classement. Ajouter une carte = une entrée de CALQUES (et son id dans ORDRE_CARTE).
@@ -9,6 +10,7 @@ import {
   classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
+import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
@@ -16,6 +18,7 @@ const PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer";
 const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
+const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
@@ -67,10 +70,28 @@ const RENDU_PEB = {
     .map(([value, rgb]) => ({ value, symbol: zonePeb(rgb) })),
 };
 
+// Milieux naturels : Natura 2000 (Habitats en aplat vert, Oiseaux en hachures bleues par-dessus), ZNIEFF
+// (type 2 en contour pointillé, type 1 en aplat olive), continuité écologique (réservoirs en aplats verts,
+// corridors en points verts à conserver ou orange à restaurer).
+const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5);
+const RENDU_ZPS = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
+const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25);
+const RENDU_ZNIEFF2 = { type: "simple", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
+const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1);
+const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75);
+const rond = (rgb) => ({ type: "simple-marker", style: "circle", size: 8, color: [...rgb, 0.95], outline: { color: [255, 255, 255, 1], width: 1 } });
+const RENDU_CORRIDORS = {
+  type: "unique-value", field: "enjeu_lib", defaultSymbol: rond([120, 120, 120]),
+  uniqueValueInfos: [{ value: "corridor à conserver", symbol: rond([30, 130, 70]) }, { value: "corridor à restaurer", symbol: rond([230, 120, 20]) }],
+};
+const CHAMPS_PATRINAT = ["id_mnhn", "nom_site", "url_fiche"];
+const patrinat = (gpu, rendu) => ({ gpu, geom: "geom", champs: CHAMPS_PATRINAT, rendu });
+
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
 export const MENTION_GEORISQUES = "Indicatif, d'après Géorisques (BRGM)";
 const RISQUES = "Risques et bruit";
+const NATURE = "Milieux naturels";
 
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
@@ -85,6 +106,11 @@ const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
 const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
   id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
+});
+
+// Carte de l'inventaire du patrimoine naturel (PatriNat, flux WFS du GPU) : comme une carte du GPU.
+const carteNature = (id, nom, services, classer, vide, mention) => ({
+  id, nom, groupe: NATURE, services, opacite: 0.8, attribution: "PatriNat (OFB, MNHN)", classer, vide, mention,
 });
 
 // Carte de Géorisques, dessinée par l'appli (`dessin` : image ou points de la couche `couche`), lue au
@@ -188,6 +214,16 @@ export const CALQUES = [
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
+  carteNature("natura2000", "Natura 2000", [patrinat("patrinat_sic:sic", RENDU_ZSC), patrinat("patrinat_zps:zps", RENDU_ZPS)],
+    classerNatura2000, "Hors site Natura 2000", "Indicatif : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes"),
+  carteNature("znieff", "ZNIEFF", [patrinat("patrinat_znieff2:znieff2", RENDU_ZNIEFF2), patrinat("patrinat_znieff1:znieff1", RENDU_ZNIEFF1)],
+    classerZnieff, "Hors ZNIEFF", "Indicatif : inventaire du MNHN, à confirmer auprès de la DREAL PACA"),
+  // Continuité : service sans couches dynamiques (couleurs de l'image figées), d'où le dessin par entités.
+  carteLue("continuite", "Continuité écologique", NATURE, CONTINUITE, [0, 1, 2], classerContinuite, "Aucun réservoir ni corridor écologique",
+    "Indicatif : étude de la Métropole Nice Côte d'Azur (2025)", {
+      entites: true,
+      styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
+    }),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */
@@ -240,7 +276,7 @@ export function typeWfs(gpu) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
 
 /**

@@ -273,3 +273,17 @@ test("fiche_risques", () => {
   assert.deepEqual(lignesClasse(c, "fiche-mention").map((e) => e.textContent),
     ["Indicatif, d'après Géorisques (BRGM)", "Indicatif, d'après Géorisques (BRGM)"]);
 });
+
+test("fiche_lien_element", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ natura2000: { elements: [
+    { type: "zsc", numero: "FR9301569", nom: "Vallons obscurs", detail: "", url: "https://inpn.mnhn.fr/site/natura2000/FR9301569" },
+    { type: "zps", numero: "FR9312025", nom: "Basse Vallée du Var", detail: "", url: "" },
+  ] } });
+  const liens = []; (function p(e) { if (e.tagName === "A") liens.push(e); for (const f of e.enfants ?? []) p(f); })(c);
+  assert.equal(liens.length, 1);
+  assert.equal(liens[0].textContent, "Fiche INPN");
+  assert.equal(liens[0].href, "https://inpn.mnhn.fr/site/natura2000/FR9301569");
+  assert.equal(liens[0].target, "_blank");
+  assert.equal(liens[0].rel, "noopener");
+});
