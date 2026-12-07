@@ -88,3 +88,74 @@ test("aerien_a_verifier", () => {
   resultat.aerien = { erreur: true };
   assert.equal(syntheseEnjeux(resultat).find((e) => e.id === "servitudes").cartes.find((c) => c.id === "aerien").etat, "injoignable");
 });
+
+test("synthese_prescriptions_reparties", () => {
+  const p = (couche, nom, code = "") => ({ couche, nom, code, details: [], date: null });
+  const er = p(5, "Emplacement réservé", "V090");
+  const ebc = p(74, "Espaces Boisés Classés");
+  const nappes = p(46, "Zone de protection des nappes alluviales");
+  const ppri = p(96, "Risques modérés liés aux PPR", "PPRI-B");
+  const avalanche = p(95, "Risques majeurs liés aux PPR", "PPRA-R");
+  const peb = p(3, "Zones du Plan d'Exposition au Bruit", "Zone C");
+  const base = () => {
+    const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+    resultat.plum = { zones: [{ code: "UEl", libelle: "", url: null, date: null }], prescriptions: [er, ebc, nappes, ppri, avalanche, peb] };
+    return resultat;
+  };
+  const enjeu = (s, id) => s.find((e) => e.id === id);
+  const cartePlum = (s, id) => enjeu(s, id).cartes.find((c) => c.id === "plum");
+
+  let s = syntheseEnjeux(base());
+  assert.deepEqual(cartePlum(s, "urbanisme").resultat.prescriptions, [er], "l'urbanisme ne garde que ses prescriptions");
+  assert.equal(cartePlum(s, "urbanisme").sansVue, undefined);
+  assert.equal(enjeu(s, "biodiversite").etat, "releve", "relevé par la seule prescription du PLUm");
+  assert.deepEqual(enjeu(s, "biodiversite").cartes.map((c) => c.id), ["natura2000", "znieff", "continuite", "plum"], "carte PLUm en dernier");
+  assert.deepEqual(cartePlum(s, "biodiversite"), {
+    id: "plum", nom: "PLUm", etat: "releve", couverture: null, resultat: { zones: [], prescriptions: [ebc] }, sansVue: true, report: false,
+  });
+  assert.deepEqual(cartePlum(s, "eau").resultat.prescriptions, [nappes]);
+  assert.equal(enjeu(s, "eau").etat, "releve");
+  // Reports : cités quand la carte dédiée ne relève rien, ou sans carte dédiée (avalanches).
+  assert.deepEqual(cartePlum(s, "inondation").resultat.prescriptions, [ppri]);
+  assert.equal(cartePlum(s, "inondation").report, true);
+  assert.deepEqual(cartePlum(s, "sols").resultat.prescriptions, [avalanche]);
+  assert.deepEqual(cartePlum(s, "nuisances").resultat.prescriptions, [peb]);
+  assert.equal(cartePlum(s, "patrimoine"), undefined, "rien à ranger : pas de carte PLUm");
+
+  // Carte dédiée relevée : report omis partout, urbanisme compris.
+  const releve = base();
+  releve.ppri = { elements: [{ type: "ppri-bleue", numero: "", nom: "B6", detail: "" }] };
+  releve.peb = { elements: [{ type: "peb-c", numero: "", nom: "", detail: "" }] };
+  s = syntheseEnjeux(releve);
+  assert.equal(cartePlum(s, "inondation"), undefined);
+  assert.equal(cartePlum(s, "nuisances"), undefined);
+  assert.deepEqual(cartePlum(s, "urbanisme").resultat.prescriptions, [er]);
+  assert.deepEqual(cartePlum(s, "sols").resultat.prescriptions, [avalanche], "pas de carte dédiée : toujours cité");
+
+  // Carte dédiée injoignable ou absente : report cité.
+  const erreur = base();
+  erreur.ppri = { erreur: true };
+  delete erreur.peb;
+  s = syntheseEnjeux(erreur);
+  assert.deepEqual(cartePlum(s, "inondation").resultat.prescriptions, [ppri]);
+  assert.equal(enjeu(s, "inondation").etat, "releve");
+  assert.deepEqual(cartePlum(s, "nuisances").resultat.prescriptions, [peb]);
+
+  // Aérien à vérifier : le PEB reporté au PLUm ne vaut pas la carte du PEB.
+  assert.equal(enjeu(syntheseEnjeux(base()), "servitudes").cartes.find((c) => c.id === "aerien").etat, "rien");
+
+  // PLUm injoignable : aucun enjeu ne gagne de carte.
+  const sansPlum = base();
+  sansPlum.plum = { erreur: true };
+  s = syntheseEnjeux(sansPlum);
+  assert.equal(enjeu(s, "urbanisme").etat, "injoignable");
+  assert.deepEqual(s.flatMap((e) => e.cartes.filter((c) => c.sansVue)), []);
+  assert.equal(enjeu(s, "biodiversite").etat, "rien");
+
+  // PLUm sans prescriptions (ou ancienne forme absente) : inchangé.
+  assert.equal(syntheseEnjeux({ plum: { zones: [] } })[0].etat, "rien");
+  // Urbanisme sans zone ni prescription propre, mais une prescription rangée ailleurs : rien en urbanisme.
+  s = syntheseEnjeux({ plum: { zones: [], prescriptions: [ebc] } });
+  assert.equal(enjeu(s, "urbanisme").cartes[0].etat, "rien");
+  assert.equal(enjeu(s, "biodiversite").etat, "releve");
+});

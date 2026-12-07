@@ -7,6 +7,7 @@
 // app/fiche.js affiche le résultat.
 
 import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
+import { lirePrescription, clePrescription } from "./plum.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
@@ -97,8 +98,10 @@ export async function corpsGeorisques(reponse) {
 }
 
 /**
- * Fiche du PLUm : { zones: [{ code, libelle, url }], prescriptions: string[] }.
- * Zones = couche 25, sans doublon ; prescriptions = noms des autres couches, sans doublon, par layerId.
+ * Fiche du PLUm : { zones: [{ code, libelle, url, date }], prescriptions: [{ couche, nom, code, details, date }] }.
+ * Zones = couche 25, sans doublon ; prescriptions = objets des autres couches (app/plum.js), une par couche,
+ * nom, repère et détails, dans l'ordre des couches. date : validation la plus récente (« AAAAMMJJ ») ou null.
+ * Avec `mesurer`, zones et prescriptions surfaciques portent `aire`, commune avec l'emprise.
  * Lève si la réponse porte une erreur ArcGIS ou n'a pas de liste results.
  */
 export function lirePlum(json, mesurer = null) {
@@ -106,32 +109,50 @@ export function lirePlum(json, mesurer = null) {
   if (!Array.isArray(json.results)) throw new Error("réponse PLUm sans results");
   const zones = [];
   const vus = new Map();      // code et libellé -> zone
-  const autres = new Map();   // nom -> plus petit layerId
+  const autres = new Map();   // clé de prescription -> prescription
+  const recente = (a, b) => (a && b ? (a > b ? a : b) : a ?? b);
+  // Objet en plusieurs polygones : aires communes avec l'emprise sommées ; un polygone non mesuré rend l'aire
+  // inconnue (une somme partielle dirait « en limite » à tort).
+  const aireDe = (r) => {
+    const mesure = r.geometry ? mesureSure(mesurer, r.geometry).aire : undefined;
+    return Number.isFinite(mesure) ? mesure : undefined;
+  };
+  const somme = (a, b) => (typeof a === "number" && typeof b === "number" ? a + b : undefined);
   for (const r of json.results) {
     if (r.layerId === COUCHE_ZONAGE) {
       const a = r.attributes || {};
       const code = texte(a.LIBELLE);
       const libelle = texte(a.LIBELONG);
       const cle = `${code}\u0000${libelle}`;
-      // Zone en plusieurs polygones : une seule zone, ses aires communes avec l'emprise sommées ; un polygone
-      // non mesuré rend l'aire de la zone inconnue (une somme partielle la dirait « en limite » à tort).
-      const mesure = mesurer && r.geometry ? mesureSure(mesurer, r.geometry).aire : undefined;
-      const aire = Number.isFinite(mesure) ? mesure : undefined;
+      const date = lirePrescription(r.layerId, "", a).date;
+      const aire = mesurer ? aireDe(r) : undefined;
       if (vus.has(cle)) {
         const zone = vus.get(cle);
-        if (mesurer) zone.aire = typeof zone.aire === "number" && typeof aire === "number" ? zone.aire + aire : undefined;
+        zone.date = recente(zone.date, date);
+        if (mesurer) zone.aire = somme(zone.aire, aire);
         continue;
       }
       const fichier = texte(a.URLFIC);
-      const zone = { code, libelle, url: /^https?:\/\//.test(fichier) ? fichier : null, ...(mesurer ? { aire } : {}) };
+      const zone = { code, libelle, url: /^https?:\/\//.test(fichier) ? fichier : null, date, ...(mesurer ? { aire } : {}) };
       vus.set(cle, zone);
       zones.push(zone);
     } else {
-      const nom = texte(r.layerName);
-      if (nom && !(autres.has(nom) && autres.get(nom) <= r.layerId)) autres.set(nom, r.layerId);
+      const p = lirePrescription(r.layerId, r.layerName, r.attributes);
+      if (!p.nom) continue;
+      // Aire des seuls objets surfaciques : une ligne ou un point n'a pas de part de l'emprise.
+      const surfacique = Boolean(mesurer) && (r.geometryType === "esriGeometryPolygon" || (r.geometry != null && "rings" in r.geometry));
+      const aire = surfacique ? aireDe(r) : undefined;
+      const cle = clePrescription(p);
+      const connue = autres.get(cle);
+      if (connue) {
+        connue.date = recente(connue.date, p.date);
+        if (surfacique) connue.aire = "aire" in connue ? somme(connue.aire, aire) : aire;
+        continue;
+      }
+      autres.set(cle, surfacique ? { ...p, aire } : p);
     }
   }
-  const prescriptions = [...autres].sort((a, b) => a[1] - b[1]).map(([nom]) => nom);
+  const prescriptions = [...autres.values()].sort((a, b) => a.couche - b.couche);
   return { zones, prescriptions };
 }
 

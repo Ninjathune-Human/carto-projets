@@ -4,6 +4,7 @@
 // avec un DOM factice.
 
 import { CALQUES } from "./calques.js";
+import { textePrescription } from "./plum.js";
 import { CONTRAINTES } from "./patrimoine.js";
 import { CONTRAINTES_SERVITUDES } from "./servitudes.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
@@ -91,7 +92,7 @@ export function creerFiche(conteneur, { fermer }) {
   function rubriquesPlum(plum) {
     if (plum.erreur) return [erreurSeule("PLUm injoignable")];
     const zones = plum.zones.length ? plum.zones.map(ligneZone) : [vide("Aucune zone")];
-    const prescriptions = plum.prescriptions.length ? plum.prescriptions.map(ligne) : [vide("Aucune prescription")];
+    const prescriptions = plum.prescriptions.length ? plum.prescriptions.map((p) => ligne(textePrescription(p))) : [vide("Aucune prescription")];
     return [rubrique("Zone", ...zones), rubrique("Prescriptions", ...prescriptions)];
   }
 

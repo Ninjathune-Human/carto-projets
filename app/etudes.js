@@ -5,6 +5,7 @@
 import { chevron } from "./panneau.js";
 import { texteCommunes, detailEtude } from "./etude.js";
 import { texteType } from "./fiche.js";
+import { textePrescription } from "./plum.js";
 
 const CHAMPS = [["nom", "Nom"], ["client", "Client"], ["adresse", "Adresse"], ["communes", "Commune(s)"], ["programme", "Programme"]];
 const CHAMPS_ARCHITECTE = [["nom", "Nom", "text"], ["agence", "Agence", "text"], ["adresse", "Adresse", "text"], ["telephone", "Téléphone", "tel"], ["courriel", "Courriel", "email"]];
@@ -215,7 +216,7 @@ export function creerPanneauEtudes(conteneur, actions) {
     const lignes = [el("p", "enjeu-carte", nom)];
     if (resultat.zones) {
       for (const z of resultat.zones) lignes.push(el("p", "enjeu-element", [z.code, z.libelle].filter(Boolean).join(" ")));
-      for (const pr of resultat.prescriptions) lignes.push(el("p", "enjeu-element", pr));
+      for (const pr of resultat.prescriptions) lignes.push(el("p", "enjeu-element", textePrescription(pr)));
       return lignes;
     }
     for (const e of resultat.elements) {

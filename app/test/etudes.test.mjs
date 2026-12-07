@@ -143,7 +143,7 @@ test("panneau_lecture", async () => {
   assert.deepEqual(appels.at(-1), ["lire", "e1"]);
 
   const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
-  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: null }], prescriptions: ["Mixité sociale"] };
+  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: null }], prescriptions: [{ couche: 53, nom: "Périmètre de mixité sociale", code: "", details: ["30 % de logements sociaux"], date: null }] };
   resultat.znieff = { elements: [{ type: "znieff1", numero: "930020001", nom: "Vallon A", detail: "", proche: true }] };
   resultat.ppri = { erreur: true };
   p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
@@ -161,7 +161,7 @@ test("panneau_lecture", async () => {
   assert.equal(corps(lignes[1]).hidden, false);
   assert.match(texteDe(corps(lignes[1])), /ZNIEFF de type 1 n°\s930020001, Vallon A \(à moins de 1 km\)/);
   assert.match(texteDe(corps(lignes[0])), /UEl Zone urbaine/);
-  assert.match(texteDe(corps(lignes[0])), /Mixité sociale/);
+  assert.match(texteDe(corps(lignes[0])), /Périmètre de mixité sociale : «\u00a030 % de logements sociaux\u00a0»/);
   assert.match(texteDe(corps(lignes[3])), /PPR inondation : injoignable/);
   // Lire l'emprise, Exporter et Supprimer sur une même ligne, la synthèse dessous : ils ne bougent pas.
   const corpsEtude = parClasse(li(), "etude-corps");

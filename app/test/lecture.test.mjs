@@ -78,15 +78,48 @@ test("lire_plum", () => {
     { layerId: 19, layerName: "Marge de recul en bordure de voie", attributes: {} },
   ] };
   assert.deepEqual(lirePlum(json), {
-    zones: [{ code: "UBa", libelle: "Zone urbaine", url: "https://exemple.fr/UBa.pdf" }],
-    prescriptions: ["Marge de recul en bordure de voie", "Espaces Boisés Classés"],
+    zones: [{ code: "UBa", libelle: "Zone urbaine", url: "https://exemple.fr/UBa.pdf", date: null }],
+    prescriptions: [
+      { couche: 19, nom: "Marge de recul en bordure de voie", code: "", details: [], date: null },
+      { couche: 74, nom: "Espaces Boisés Classés", code: "", details: [], date: null },
+    ],
   });
+});
+
+test("lire_plum_prescriptions", () => {
+  const p = (layerId, layerName, attributes, geometry) => ({ layerId, layerName, attributes, ...(geometry ? { geometry } : {}) });
+  const er = (txt, date) => p(5, "ER (surfacique)", { LIBELLE: "Emplacement réservé", TXT: txt, LIB_VAL1: "Voie nouvelle", DATVALID: date }, { rings: [[[0, 0]]] });
+  const mesurer = (g) => (g.rings ? { aire: 100, distance: 0 } : { distance: 0 });
+  const r = lirePlum({ results: [er("V1", "20191025"), er("V1", "20260727"), er("V2", "20191025"),
+    p(19, "Marge de recul", {}, { paths: [[[0, 0], [1, 1]]] }), p(19, "Marge de recul", {})] }, mesurer);
+  assert.deepEqual(r.prescriptions, [
+    { couche: 5, nom: "Emplacement réservé", code: "V1", details: ["Voie nouvelle"], date: "20260727", aire: 200 },
+    { couche: 5, nom: "Emplacement réservé", code: "V2", details: ["Voie nouvelle"], date: "20191025", aire: 100 },
+    { couche: 19, nom: "Marge de recul", code: "", details: [], date: null },
+  ]);
+  // Un polygone non mesuré rend l'aire du groupe inconnue, dans un sens comme dans l'autre.
+  const partiel = (g) => (g.rings ? { aire: 100 } : {});
+  const casse = lirePlum({ results: [er("V1", ""), { ...er("V1", ""), geometry: { rings: null } }] }, partiel);
+  assert.ok("aire" in casse.prescriptions[0] && casse.prescriptions[0].aire === undefined);
+  const casse2 = lirePlum({ results: [{ ...er("V1", ""), geometry: { rings: null } }, er("V1", "")] }, partiel);
+  assert.ok("aire" in casse2.prescriptions[0] && casse2.prescriptions[0].aire === undefined);
+  // Polygone sans géométrie dans une lecture mesurée : aire inconnue, pas absente.
+  const sans = lirePlum({ results: [er("V1", ""), { ...p(5, "ER (surfacique)", { LIBELLE: "Emplacement réservé", TXT: "V1", LIB_VAL1: "Voie nouvelle" }), geometryType: "esriGeometryPolygon" }] }, mesurer);
+  assert.ok("aire" in sans.prescriptions[0] && sans.prescriptions[0].aire === undefined);
+  // Sans mesure : pas de champ aire.
+  assert.ok(!("aire" in lirePlum({ results: [er("V1", "")] }).prescriptions[0]));
+  // Zone : date portée, la plus récente de ses polygones.
+  const zone = (date) => ({ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "", URLFIC: "", DATVALID: date } });
+  assert.equal(lirePlum({ results: [zone("20221006")] }).zones[0].date, "20221006");
+  assert.equal(lirePlum({ results: [zone("20191025"), zone("20221006"), zone("Null")] }).zones[0].date, "20221006");
+  // Objet sans attributs ni nom de sous-couche : ignoré.
+  assert.deepEqual(lirePlum({ results: [{ layerId: 40 }] }).prescriptions, []);
 });
 
 test("lire_plum_null", () => {
   const zone = (attributes) => ({ layerId: 25, layerName: "Zonage réglementaire", attributes });
   const a = lirePlum({ results: [zone({ LIBELLE: "N", LIBELONG: "Null", URLFIC: "Null" })] });
-  assert.deepEqual(a.zones, [{ code: "N", libelle: "", url: null }]);
+  assert.deepEqual(a.zones, [{ code: "N", libelle: "", url: null, date: null }]);
   const b = lirePlum({ results: [zone({ LIBELLE: "N", LIBELONG: "Null", URLFIC: "fichier.pdf" })] });
   assert.equal(b.zones[0].url, null);
 });
