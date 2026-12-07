@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
-  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise, lireAltitude, elementsMesures,
+  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise, lireAltitude, elementsMesures, mesurerRecenses,
 } from "../lecture-emprise.js";
 import { lireService, lireGpu, lirePlum } from "../lecture.js";
 import { CALQUES, URL_GPU } from "../calques.js";
@@ -321,4 +321,27 @@ test("lecture_mesuree_en_echec", async () => {
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000, mesurer: mesurerEssai });
   assert.deepEqual(r.ppri.elements.map((e) => [e.nom, e.aire]), [["B", undefined]]);
   assert.equal(f.appels.filter((a) => a.includes("/PPR/MapServer/identify") && decodeURIComponent(a).includes("all:2,3")).length, 2);
+});
+
+// Objets recensés autour de l'emprise (installations classées, sols pollués) : géométrie changée en mesure.
+test("mesurer_recenses", () => {
+  const e = (type, nom, geometrie) => ({ type, numero: "", nom, detail: "", ...(geometrie ? { geometrie } : {}) });
+  const mesurer = (g) => (g.rings ? { aire: g.aire, distance: g.d, vers: [1, 0] } : { distance: g.d, ...(g.d > 0 ? { vers: [0, -1] } : {}) });
+  const lus = [e("sis", "S", { rings: [], aire: 120, d: 0 }), e("casias", "loin", { x: 0, y: 0, d: 150 }), e("casias", "sans géométrie"), e("casias", "près", { x: 0, y: 0, d: 40 }),
+    e("casias", "dedans", { x: 0, y: 0, d: 0 }), e("casias", "hors rayon", { x: 0, y: 0, d: 260 }), e("site-pollue", "voisin", { rings: [], aire: 0, d: 12 })];
+  // Mesuré : distance, direction, part ; « proche » hors de l'emprise ; au-delà du rayon, écarté ; par type puis du plus près au plus loin.
+  assert.deepEqual(mesurerRecenses(lus, mesurer, 200), [
+    { type: "sis", numero: "", nom: "S", detail: "", distance: 0, vers: [1, 0], aire: 120 },
+    { type: "casias", numero: "", nom: "dedans", detail: "", distance: 0 },
+    { type: "casias", numero: "", nom: "près", detail: "", distance: 40, vers: [0, -1], proche: true },
+    { type: "casias", numero: "", nom: "loin", detail: "", distance: 150, vers: [0, -1], proche: true },
+    { type: "casias", numero: "", nom: "sans géométrie", detail: "" },
+    { type: "site-pollue", numero: "", nom: "voisin", detail: "", distance: 12, vers: [1, 0], aire: 0, proche: true },
+  ]);
+  // Sans mesure : la géométrie est retirée, rien n'est écarté ni affirmé.
+  assert.deepEqual(mesurerRecenses(lus, null, 200).map((x) => [x.nom, Object.keys(x).length]), lus.map((x) => [x.nom, 4]));
+  // Mesure qui lève ou sans distance : élément gardé sans mesure.
+  assert.deepEqual(mesurerRecenses([lus[1]], () => { throw new Error("géométrie invalide"); }, 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
+  assert.deepEqual(mesurerRecenses([lus[1]], () => ({ distance: NaN }), 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
+  assert.deepEqual(mesurerRecenses([], mesurer, 200), []);
 });

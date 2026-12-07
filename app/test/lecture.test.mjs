@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   requeteIdentify, requeteIdentifyPlum, requeteParcelle, requeteGpu, requeteGeorisques, lirePlum, lireParcelle, lireGpu, lirePoint,
   requeteParcelleGeo, lireParcelleGeo, requeteParcellesCoupees, lireParcellesCoupees, nomCommune,
+  requeteCommune, requeteCommunes, lireParCommunes,
 } from "../lecture.js";
 import { versL93 } from "../l93.js";
 import { CALQUES, COUCHES_PLUM } from "../calques.js";
@@ -462,4 +463,45 @@ test("nom_commune", async () => {
   assert.equal(appels[0], "https://geo.api.gouv.fr/communes/06088?fields=nom");
   assert.equal(await nomCommune(async () => ({ ok: false, status: 404, json: async () => ({}) }), "06088"), "06088");
   assert.equal(await nomCommune(async () => { throw new TypeError("réseau"); }, "06088"), "06088");
+});
+
+// --- Cartes connues à la commune (radon) : commune du point par geo.api.gouv.fr, puis API par codes INSEE ---
+
+test("lecture_par_communes", async () => {
+  const point = versL93(7.262, 43.7031);
+  assert.equal(requeteCommune(point), "https://geo.api.gouv.fr/communes?lat=43.703100&lon=7.262000&fields=code");
+  assert.equal(requeteCommunes("radon", ["06088", "06123"]), `${API}/radon?code_insee=06088,06123`);
+  // fetch factice : commune selon la longitude du point, puis réponse de l'API.
+  const fabrique = (communes, radon) => {
+    const appels = [];
+    const f = async (adresse) => {
+      appels.push(adresse);
+      const u = new URL(adresse);
+      if (u.hostname === "geo.api.gouv.fr") { const r = communes(Number(u.searchParams.get("lon"))); return typeof r === "function" ? r() : { ok: true, json: async () => r }; }
+      return typeof radon === "function" ? radon() : radon;
+    };
+    f.appels = appels;
+    return f;
+  };
+  const classer = (j) => j.data.map((d) => ({ type: `radon-${d.classe_potentiel}` }));
+  const ouest = versL93(7.19, 43.68);
+  // Deux points dans deux communes, un troisième dans la première : une seule demande, sans doublon de code.
+  let f = fabrique((lon) => [{ code: lon < 7.2 ? "06123" : "06088" }], api({ data: [{ classe_potentiel: "1" }, { classe_potentiel: "3" }] }));
+  let r = await lireParCommunes(f, "radon", [point, ouest, point], classer, 1000);
+  assert.deepEqual(r, { elements: [{ type: "radon-1" }, { type: "radon-3" }] });
+  assert.deepEqual(f.appels.filter((a) => a.startsWith(API)), [`${API}/radon?code_insee=06088,06123`]);
+  // Point hors de toute commune (mer) : ignoré tant qu'un autre point en a une.
+  f = fabrique((lon) => (lon < 7.2 ? [] : [{ code: "06088" }]), api({ data: [{ classe_potentiel: "2" }] }));
+  assert.deepEqual(await lireParCommunes(f, "radon", [ouest, point], classer, 1000), { elements: [{ type: "radon-2" }] });
+  // Aucune commune, commune en échec, code illisible, API en échec, classement qui lève : carte injoignable.
+  const erreur = { erreur: true };
+  assert.deepEqual(await lireParCommunes(fabrique(() => [], api({ data: [] })), "radon", [point], classer, 1000), erreur);
+  assert.deepEqual(await lireParCommunes(fabrique(() => () => ({ ok: false, status: 503, json: async () => ({}) }), api({ data: [] })), "radon", [point, ouest], classer, 1000), erreur);
+  assert.deepEqual(await lireParCommunes(fabrique(() => [{ code: "Nice" }], api({ data: [] })), "radon", [point], classer, 1000), erreur);
+  assert.deepEqual(await lireParCommunes(fabrique(() => ({ message: "x" }), api({ data: [] })), "radon", [point], classer, 1000), erreur);
+  assert.deepEqual(await lireParCommunes(fabrique(() => [{ code: "06088" }], api("", 500)), "radon", [point], classer, 1000), erreur);
+  assert.deepEqual(await lireParCommunes(fabrique(() => [{ code: "06088" }], api({ data: [] })), "radon", [point], () => { throw new Error("illisible"); }, 1000), erreur);
+  // Corse : codes 2A et 2B admis.
+  f = fabrique(() => [{ code: "2A004" }], api({ data: [{ classe_potentiel: "3" }] }));
+  assert.deepEqual((await lireParCommunes(f, "radon", [point], classer, 1000)).elements, [{ type: "radon-3" }]);
 });

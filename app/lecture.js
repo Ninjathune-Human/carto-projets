@@ -90,6 +90,17 @@ export function requeteGeorisques({ api, rayon }, [x, y]) {
   return `${URL_GEORISQUES_API}/${api}?latlon=${lon.toFixed(6)},${lat.toFixed(6)}${autour}`;
 }
 
+/** Adresse de la commune (code INSEE) au point [x, y] (Lambert 93), sur geo.api.gouv.fr. */
+export function requeteCommune([x, y]) {
+  const [lon, lat] = versWgs84(x, y);
+  return `https://geo.api.gouv.fr/communes?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&fields=code`;
+}
+
+/** Adresse de la lecture par communes (codes INSEE) d'une carte de Géorisques connue à la commune (`api` : radon). */
+export function requeteCommunes(api, codes) {
+  return `${URL_GEORISQUES_API}/${api}?code_insee=${codes.join(",")}`;
+}
+
 // Corps d'une réponse de Géorisques : null si elle est vide (204, ou corps vide : l'API des argiles hors
 // zone exposée), sinon le JSON (lève s'il est illisible).
 export async function corpsGeorisques(reponse) {
@@ -255,6 +266,25 @@ function geometrieEsri(g) {
   return null;
 }
 
+/**
+ * Lit une carte connue à la commune aux points [x, y] (Lambert 93) : communes des points, puis une demande
+ * à l'API pour leurs codes, classée par `classer`. { elements } ou { erreur: true } : une commune en échec,
+ * aucun point dans une commune ou l'API en échec suffisent. Un point hors de toute commune (mer) est ignoré.
+ */
+export async function lireParCommunes(fetchFn, api, points, classer, delai, signal) {
+  const code = (j) => {
+    if (!Array.isArray(j)) throw new Error("réponse de communes illisible");
+    if (j.length === 0) return "";
+    const c = String(j[0]?.code ?? "");
+    if (!/^\d[\dAB]\d{3}$/.test(c)) throw new Error("code de commune illisible");
+    return c;
+  };
+  const lus = await Promise.all(points.map((p) => lireService(fetchFn, requeteCommune(p), code, delai, signal)));
+  const codes = [...new Set(lus.filter((c) => typeof c === "string" && c))];
+  if (lus.some((c) => typeof c !== "string") || codes.length === 0) return { erreur: true };
+  return lireService(fetchFn, requeteCommunes(api, codes), (j) => ({ elements: classer(j) }), delai, signal, corpsGeorisques);
+}
+
 /** Nom de la commune au code INSEE (geo.api.gouv.fr) ; le code en cas d'échec. */
 export async function nomCommune(fetchFn, code) {
   try {
@@ -344,8 +374,11 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
   for (const c of CALQUES) {
     if (!c.classer || !calques.includes(c.id)) continue;
     let lecture;
-    if (c.services[0].api) {
-      lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point), (j) => ({ elements: c.classer(j) }), delai, signal,
+    if (c.services[0].commune) {
+      lecture = lireParCommunes(fetchFn, c.services[0].api, [point], c.classer, delai, signal);
+    } else if (c.services[0].api) {
+      // La géométrie d'un objet recensé ne sert qu'à la lecture d'une emprise.
+      lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point), (j) => ({ elements: c.classer(j).map(({ geometrie, ...e }) => e) }), delai, signal,
         corpsGeorisques);
     } else if (c.services.every((s) => s.gpu)) {
       lecture = Promise.all(c.services.map((s) =>
