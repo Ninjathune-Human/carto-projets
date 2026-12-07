@@ -351,8 +351,8 @@ test("styles_cartes", () => {
   assert.deepEqual(surface(gpu("monuments", "assiette_sup_s")), ["simple", "solid", [232, 190, 255, 0.5], "solid", [255, 0, 197, 0.5], 2]);
   assert.deepEqual(surface(gpu("monuments", "generateur_sup_s")), ["simple", "solid", [255, 190, 232, 0.5], "solid", [169, 0, 230, 0.5], 2]);
   assert.deepEqual(surface(gpu("electricite", "assiette_sup_s")), ["simple", "solid", [190, 232, 255, 0.4], "solid", [110, 110, 110, 0.4], 0.4]);
-  // seules les lignes ont une épaisseur selon l'échelle parmi les couches du GPU
-  for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.gpu && s !== lignes)) assert.equal(s.paliers, undefined, s.gpu);
+  // parmi les couches du GPU, seuls les lignes électriques et le contour de la zone des voies ferrées ont une épaisseur selon l'échelle
+  for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.gpu && s !== lignes && s !== par.voiesferrees.services[0])) assert.equal(s.paliers, undefined, s.gpu);
   // radio : épaisseur des contours des zones PT1 et PT2 selon l'échelle
   for (const n of [30, 31]) {
     assert.deepEqual(par.radio.services[0].styles[n], { paliers: [[2000, 3], [10000, 2], [50000, 1.25], [250000, 0.75]], surfacique: true }, n);
@@ -384,7 +384,10 @@ test("carte_voies_ferrees", () => {
   assert.equal(c.reserve, "hors ligne des Chemins de fer de Provence");
   assert.deepEqual(CALQUES.filter((x) => x.reserve).map((x) => x.id), ["voiesferrees"]);
   const [s] = c.services;
-  assert.deepEqual([s.rendu.type, s.rendu.symbol.type, s.rendu.symbol.style], ["simple", "simple-fill", "backward-diagonal"]);
+  // Trame croisée noire, contour épais selon l'échelle (la trame la distingue du contour noir de l'emprise d'une étude).
+  assert.deepEqual([s.rendu.type, s.rendu.symbol.type, s.rendu.symbol.style, s.rendu.symbol.color, s.rendu.symbol.outline.style, s.rendu.symbol.outline.color],
+    ["simple", "simple-fill", "diagonal-cross", [0, 0, 0, 1], "solid", [0, 0, 0, 1]]);
+  assert.deepEqual([s.paliers, s.surfacique], [[[2000, 4], [10000, 3], [50000, 2], [250000, 1]], true]);
 });
 
 // Lot G3 : potentiel solaire des toitures, calque seul. La Métropole ne documente ni l'unité ni la méthode :
