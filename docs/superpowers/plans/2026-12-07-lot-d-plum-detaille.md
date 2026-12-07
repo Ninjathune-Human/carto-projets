@@ -25,7 +25,7 @@ Prises à l'exécution (à signaler à l'utilisateur) :
   - patrimoine : 2, 20, 67 ;
   - reports : 3 → carte `peb` ; 83 → carte `submersion` ; 95 et 96 selon le préfixe du champ TXT : PPRI → `ppri`, PPRIF → `pprif`, PPRMVT → `pprmvt`, PPRS → `pprsismique`, PPRA → enjeu `sols`, sans carte dédiée (toujours cité) ;
   - le reste en urbanisme, sous-couches inconnues comprises.
-- Nom d'une prescription : champ LIBELLE jusqu'au premier « - » (les sous-couches 95 et 96 y ajoutent « Indiqué à titre informatif… »), à défaut le nom de la sous-couche ; sous-couche 0 : « Hauteur NGF portée au plan ».
+- Nom d'une prescription : champ LIBELLE sans sa fin « - Indiqué à titre informatif… » (sous-couches 95 et 96), à défaut le nom de la sous-couche ; sous-couche 0 : « Hauteur NGF portée au plan » ; une paire de guillemets droits devient une paire de guillemets anglais.
 - Repère : champ TXT, sauf sigle en capitales (`/^[A-Z_]+$/` : EBC, LIC, MRBV…) ; un repère tout en chiffres s'écrit « n° 61 ».
 - Détails : champs LIB_VAL1 et LIB_VAL2 des seules sous-couches où ils varient d'un objet à l'autre (table `DETAILS`), cités tels quels entre guillemets ; une valeur de 80 caractères, limite du champ, est suivie de « … ». Sous-couches 43 et 60 : seulement les valeurs chiffrées.
 - Bénéficiaire des emplacements réservés : la donnée ne porte qu'un code (« 04 », « 55 »), non repris.
@@ -180,7 +180,8 @@ Fiche et panneau : la ligne d'une prescription est `textePrescription(p)` (tests
 Textes :
 - fait d'une prescription : `textePrescription(p)`, suivi de « , 12 % de l'emprise » ou « , en limite de l'emprise » quand elle est mesurée ; plus de préfixe « Prescription : » ;
 - titre de la carte : « PLUm : » ; carte de reports : « PLUm, report à titre informatif : » ; aucune vue pour une carte `sansVue` ;
-- synthèse et constat : noms en minuscule suivis de « au PLUm » s'il y a au plus trois noms distincts, sinon « N prescriptions du PLUm » ; reports : « report du PLUm : … » avec les mêmes noms ;
+- synthèse et constat : noms entre guillemets, suivis de « au PLUm » hors urbanisme, s'il y a au plus trois noms distincts, sinon « N prescriptions (ou informations) du PLUm » ; reports : « report du PLUm, « nom » (repère) » ;
+- prescriptions de même nom qui n'ont qu'un repère (ni détail ni part) : une ligne, repères réunis (« n° 7, 61 et 68 ») ;
 - dispositions : inchangées pour les zones ; prescriptions (hors informations des sous-couches 1 et 2) : une → « Le projet devra prendre en compte la prescription « nom » du PLUm », plusieurs → « … les N prescriptions du PLUm relevées au n.1 » ; reports : « Le périmètre reporté au PLUm à titre informatif sera vérifié sur le document d'origine » (pluriel : « Les périmètres reportés … seront vérifiés sur les documents d'origine ») ;
 - référence : la phrase actuelle, suivie de « ; objets relevés validés le 25 octobre 2019 » ou « … validés entre le 25 octobre 2019 et le 27 juillet 2026 » ;
 - sources : quand un détail de prescription est cité, « Les intitulés des prescriptions du PLUm sont repris de la donnée, limitée à 80 caractères par champ : le règlement et les documents graphiques font foi. » ; la phrase sur les parts compte aussi les prescriptions mesurées.

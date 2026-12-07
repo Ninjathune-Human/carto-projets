@@ -22,7 +22,7 @@ test("echelles", () => {
 // Lecture d'essai : PLUm, ZNIEFF proche seule, PPR inondation et sismicité relevés ; captages injoignables.
 function resultatEssai() {
   const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
-  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: "https://exemple.fr/UEl.pdf" }], prescriptions: ["Périmètre de mixité sociale"] };
+  resultat.plum = { zones: [{ code: "UEl", libelle: "Zone urbaine", url: "https://exemple.fr/UEl.pdf" }], prescriptions: [prescription(53, "Périmètre de mixité sociale")] };
   resultat.cadastre = { parcelles: [{ ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: [] }] };
   resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true }] };
   resultat.ppri = { elements: [{ type: "ppri-bleue", numero: "", nom: "B6", detail: "" }, { type: "ppri-bleue", numero: "", nom: "B5", detail: "" }] };
@@ -50,6 +50,8 @@ test("vues_note", () => {
 });
 
 const texte = (b) => b.texte ?? (b.items ?? []).join(" | ");
+// Prescription du PLUm telle que lirePlum la rend.
+const prescription = (couche, nom, o = {}) => ({ couche, nom, code: "", details: [], date: null, ...o });
 
 test("plan_note", () => {
   const etude = {
@@ -78,7 +80,7 @@ test("plan_note", () => {
   // Synthèse : enjeux relevés en puces, cartes sans contrainte et injoignables à part.
   const synth = blocs.slice(blocs.findIndex((b) => b.texte === "Synthèse"), blocs.findIndex((b) => b.texte === "Contexte"));
   assert.deepEqual(synth.find((b) => b.type === "puces").items, [
-    "Urbanisme : zone UEl du PLUm ; 1 prescription.",
+    "Urbanisme : zone UEl du PLUm ; « Périmètre de mixité sociale ».",
     "Biodiversité et milieux naturels : ZNIEFF de type 2, Le Var (à moins de 1 km).",
     "Risque inondation : zone bleue du PPR inondation, B6 et B5.",
     "Risque sismique : zone de sismicité 4 (moyenne).",
@@ -302,7 +304,7 @@ test("plan_note_plum_regroupe", () => {
   const u = "https://exemple.fr/plu";
   resultat.plum = {
     zones: [{ code: "UEl", libelle: "Zone UE : équipements d'intérêt collectif et services publics", url: u }, { code: "UPa", libelle: "Zone UP : zones de projets", url: u }],
-    prescriptions: ["Périmètre de l'OIN", "Périmètre de mixité sociale"],
+    prescriptions: [prescription(19, "Marge de recul en bordure de voie"), prescription(53, "Périmètre de mixité sociale")],
   };
   let urba = section(planNote(entreesNote(resultat)), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
   let tout = urba.map(texte).join("\n");
@@ -315,11 +317,11 @@ test("plan_note_plum_regroupe", () => {
   ]);
   // Adresses distinctes : chacune auprès de sa zone ; une seule prescription : nommée.
   resultat.plum.zones[1].url = "https://exemple.fr/autre";
-  resultat.plum.prescriptions = ["Périmètre de l'OIN"];
+  resultat.plum.prescriptions = [prescription(19, "Marge de recul en bordure de voie")];
   urba = section(planNote(entreesNote(resultat)), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
   tout = urba.map(texte).join("\n");
   assert.match(tout, /Zone UPa \(zones de projets\) ; règlement : \[exemple\.fr\]\(https:\/\/exemple\.fr\/autre\)/);
-  assert.match(tout, /Le projet devra prendre en compte la prescription « Périmètre de l'OIN » du PLUm\./);
+  assert.match(tout, /Le projet devra prendre en compte la prescription « Marge de recul en bordure de voie » du PLUm\./);
 });
 
 test("plan_note_dispositions_au_futur", () => {
@@ -403,7 +405,7 @@ test("orientation_et_distance", () => {
 test("plan_note_parts_de_l_emprise", () => {
   const resultat = resultatEssai();
   resultat.plum = { zones: [{ code: "UEk", libelle: "Zone UE : équipements", url: null, aire: 2 }, { code: "UEl", libelle: "Zone UE : équipements", url: null, aire: 300 },
-    { code: "UPa", libelle: "Zone UP : zones de projets", url: null, aire: 100 }], prescriptions: ["Périmètre de l'OIN"] };
+    { code: "UPa", libelle: "Zone UP : zones de projets", url: null, aire: 100 }], prescriptions: [prescription(1, "Périmètre de l'OIN")] };
   resultat.ppri = { elements: [{ ...zonePpri("ppri-rouge", "R1", "ESSAI"), aire: 2, distance: 0 }, { ...zonePpri("ppri-bleue", "B6", "ESSAI"), aire: 396, distance: 0 }] };
   resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB", aire: 400, distance: 0 }] };
   resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true, aire: 0, distance: 123, vers: [-100, 3] }] };
@@ -416,7 +418,7 @@ test("plan_note_parts_de_l_emprise", () => {
   const tout = blocs.map(texte).join("\n");
   // Synthèse : zones classées par part, zones en limite à part, distance des éléments proches.
   const synth = blocs.find((b) => b.type === "puces").items;
-  assert.equal(synth[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; zone UEk en limite ; 1 prescription.");
+  assert.equal(synth[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; zone UEk en limite ; « Périmètre de l'OIN ».");
   assert.equal(synth[1], "Biodiversité et milieux naturels : ZNIEFF de type 2, Le Var (à 120 m).");
   assert.equal(synth[2], "Risque inondation : zone B6 (99 %) du PPRi d'essai ; zone R1 en limite.");
   // Faits : part de l'emprise, « en limite » sous 1 %, distance et direction d'un élément proche.
@@ -456,4 +458,109 @@ test("plan_note_altitude", () => {
   for (const altitude of [undefined, { erreur: true }]) {
     assert.doesNotMatch(planNote({ ...entreesNote(resultat), altitude }).map(texte).join("\n"), /Altitude du terrain/);
   }
+});
+
+test("plan_note_plum_detaille", () => {
+  const p = (couche, nom, o = {}) => prescription(couche, nom, { date: "20191025", ...o });
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  const u = "https://exemple.fr/plu";
+  resultat.plum = {
+    zones: [{ code: "UEl", libelle: "Zone UE : équipements", url: u, date: "20221006", aire: 300 }, { code: "UPa", libelle: "Zone UP : zones de projets", url: u, date: "20191025", aire: 100 }],
+    prescriptions: [
+      p(1, "Périmètre de l'Opération d'Intérêt National", { aire: 400 }),
+      p(5, "Emplacement réservé voirie et équipement public", { code: "V090", details: ["ELARGISSEMENT DU BOULEVARD DU MERCANTOUR A 45 METRES"], date: "20260727", aire: 48 }),
+      p(19, "Marge de recul en bordure de voie"),
+      p(46, "Zone de protection des nappes alluviales", { aire: 400 }),
+      p(74, "Espaces Boisés Classés", { aire: 2 }),
+      p(75, "Espace Vert Identifié", { details: ["BOULEVARD DE CIMIEZ"], aire: undefined }),
+      p(96, "Risques modérés liés aux PPR", { code: "PPRI-B", details: ["PPRI Basse Vallée du Var : M1 du 05/01/2014"], aire: 284 }),
+    ],
+  };
+  const blocs = planNote(entreesNote(resultat));
+  const tout = blocs.map(texte).join("\n");
+  // Synthèse : chaque prescription dans son enjeu, nommée ; report du PLUm faute de relevé de la carte dédiée.
+  assert.deepEqual(blocs.find((b) => b.type === "puces").items, [
+    "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; « Périmètre de l'Opération d'Intérêt National », « Emplacement réservé voirie et équipement public » et « Marge de recul en bordure de voie ».",
+    "Biodiversité et milieux naturels : « Espaces Boisés Classés » et « Espace Vert Identifié » au PLUm.",
+    "Ressource en eau : « Zone de protection des nappes alluviales » au PLUm.",
+    "Risque inondation : report du PLUm, « Risques modérés liés aux PPR » (PPRI-B).",
+  ]);
+  // Urbanisme : repère, objet cité, part de l'emprise ; la disposition ne compte pas le périmètre d'information.
+  const urba = section(blocs, "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
+  assert.deepEqual(urba.filter((b) => b.type === "puces")[0].items, [
+    "Zone UEl (équipements), 75 % de l'emprise", "Zone UPa (zones de projets), 25 % de l'emprise",
+    "Périmètre de l'Opération d'Intérêt National, 100 % de l'emprise",
+    "Emplacement réservé voirie et équipement public (V090) : «\u00a0ELARGISSEMENT DU BOULEVARD DU MERCANTOUR A 45 METRES\u00a0», 12 % de l'emprise",
+    "Marge de recul en bordure de voie",
+  ]);
+  assert.deepEqual(urba.filter((b) => b.type === "puces").at(-1).items, [
+    "Le projet devra respecter le règlement des zones UEl et UPa du PLUm ;",
+    "Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 1.1.",
+  ]);
+  assert.match(urba.map(texte).join("\n"), /^Référence : Plan local d'urbanisme métropolitain.*\(\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu\)\) ; objets relevés validés entre le 25 octobre 2019 et le 27 juillet 2026\.$/m);
+  assert.equal(urba.filter((b) => b.type === "vue").length, 1);
+  // Biodiversité : relevée par le seul PLUm, sans vue ; « en limite » sous 1 % ; aire inconnue : pas de part.
+  const bio = section(blocs, "2 – Biodiversité et milieux naturels", "3 – Ressource en eau");
+  assert.ok(bio.some((b) => b.texte === "PLUm :" && b.fort));
+  assert.equal(bio.filter((b) => b.type === "vue").length, 0);
+  assert.deepEqual(bio.filter((b) => b.type === "puces")[0].items, ["Espaces Boisés Classés, en limite de l'emprise", "Espace Vert Identifié : «\u00a0BOULEVARD DE CIMIEZ\u00a0»"]);
+  assert.match(bio.map(texte).join("\n"), /^Les cartes relèvent : « Espaces Boisés Classés » et « Espace Vert Identifié » au PLUm\.$/m);
+  assert.match(bio.map(texte).join("\n"), /documents graphiques ; objets relevés validés le 25 octobre 2019\.$/m, "une seule date ; pas de lien sans zone");
+  assert.deepEqual(bio.filter((b) => b.type === "puces").at(-1).items, ["Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 2.1."]);
+  assert.match(bio.map(texte).join("\n"), /Autres cartes de l'enjeu\. Natura 2000 : rien à signaler/);
+  // Eau : une seule prescription, nommée.
+  const eau = section(blocs, "3 – Ressource en eau", "4 – Risque inondation");
+  assert.deepEqual(eau.filter((b) => b.type === "puces").at(-1).items, ["Le projet devra prendre en compte la prescription « Zone de protection des nappes alluviales » du PLUm."]);
+  // Inondation : report cité, à vérifier sur le document d'origine.
+  const inond = section(blocs, "4 – Risque inondation", "5 – Nappe et perméabilité");
+  assert.ok(inond.some((b) => b.texte === "PLUm, report à titre informatif :" && b.fort));
+  assert.deepEqual(inond.filter((b) => b.type === "puces")[0].items, ["Risques modérés liés aux PPR (PPRI-B) : «\u00a0PPRI Basse Vallée du Var : M1 du 05/01/2014\u00a0», 71 % de l'emprise"]);
+  assert.deepEqual(inond.filter((b) => b.type === "puces").at(-1).items, ["Le périmètre reporté au PLUm à titre informatif sera vérifié sur le document d'origine."]);
+  assert.ok(!/Altitude du terrain/.test(inond.map(texte).join("\n")));
+  // Sources : parts mesurées, intitulés repris de la donnée.
+  assert.match(tout, /Les parts de l'emprise sont calculées/);
+  assert.match(tout, /^Les intitulés des prescriptions du PLUm sont repris de la donnée, limitée à 80 caractères par champ : le règlement et les documents graphiques font foi\.$/m);
+
+  // Repère dans la disposition d'une prescription seule ; plusieurs reports.
+  resultat.plum.prescriptions = [resultat.plum.prescriptions[1], p(96, "Risques modérés liés aux PPR", { code: "PPRI-B" }), p(83, "Enveloppe potentielle du PAC Submersion Marine")];
+  let autre = planNote(entreesNote(resultat));
+  assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte la prescription « Emplacement réservé voirie et équipement public » \(V090\) du PLUm\./);
+  assert.match(autre.map(texte).join("\n"), /Risque inondation : report du PLUm, « Risques modérés liés aux PPR » \(PPRI-B\) et « Enveloppe potentielle du PAC Submersion Marine »\./);
+  assert.match(autre.map(texte).join("\n"), /Les périmètres reportés au PLUm à titre informatif seront vérifiés sur les documents d'origine\./);
+  // Plus de trois noms : leur nombre ; un périmètre d'information parmi elles est dit.
+  resultat.plum.prescriptions = [p(1, "OIN"), p(5, "ER", { code: "V1" }), p(5, "ER", { code: "V2" }), p(15, "Limite d'implantation"), p(19, "Marge de recul"), p(53, "Mixité sociale")];
+  autre = planNote(entreesNote(resultat));
+  assert.equal(autre.find((b) => b.type === "puces").items[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; 6 prescriptions ou informations.");
+  assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte les 5 prescriptions du PLUm relevées au 1\.1\./);
+  assert.ok(!/Les intitulés des prescriptions du PLUm/.test(autre.map(texte).join("\n")), "aucun détail cité : pas de réserve sur les intitulés");
+  resultat.plum.prescriptions = [74, 75, 76, 77].map((c) => p(c, `Protection ${c}`));
+  assert.equal(planNote(entreesNote(resultat)).find((b) => b.type === "puces").items[1], "Biodiversité et milieux naturels : 4 prescriptions du PLUm.");
+
+  // PLUm sans zone, prescription rangée ailleurs : pas de vue du PLUm à poser, urbanisme sans contrainte.
+  resultat.plum = { zones: [], prescriptions: [prescription(74, "Espaces Boisés Classés")] };
+  autre = planNote(entreesNote(resultat));
+  assert.equal(autre.find((b) => b.type === "puces").items[0], "Biodiversité et milieux naturels : « Espaces Boisés Classés » au PLUm.");
+  assert.match(autre.map(texte).join("\n"), /^Sans contrainte relevée : PLUm, /m);
+  assert.match(autre.map(texte).join("\n"), /documents graphiques\.$/m, "aucune date : pas de mention");
+  assert.equal(autre.filter((b) => b.type === "vue").length, 2, "situation et emprise seulement");
+});
+
+test("plan_note_reperes_reunis", () => {
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  resultat.plum = { zones: [], prescriptions: [
+    prescription(5, "Emplacement réservé", { code: "V1", details: ["Voie nouvelle"] }), prescription(5, "Emplacement réservé", { code: "V2", aire: 40 }),
+    prescription(18, "Marge de recul par rapport à l'axe de la voie", { code: "7m" }), prescription(18, "Marge de recul par rapport à l'axe de la voie", { code: "4,5m" }),
+    prescription(19, "Marge de recul en bordure de voie"),
+    prescription(20, "Patrimoine bâti remarquable", { code: "61" }), prescription(20, "Patrimoine bâti remarquable", { code: "68" }), prescription(20, "Patrimoine bâti remarquable", { code: "7" }),
+  ] };
+  const blocs = planNote(entreesNote(resultat));
+  const urba = section(blocs, "1 – Urbanisme", "2 – Patrimoine");
+  // Mêmes prescriptions sans détail ni part : une ligne, leurs repères réunis ; les autres gardent la leur.
+  assert.deepEqual(urba.filter((b) => b.type === "puces")[0].items, [
+    "Emplacement réservé (V1) : «\u00a0Voie nouvelle\u00a0»", "Emplacement réservé (V2), 10 % de l'emprise",
+    "Marge de recul par rapport à l'axe de la voie (4,5m et 7m)", "Marge de recul en bordure de voie",
+  ]);
+  assert.match(urba.map(texte).join("\n"), /les 5 prescriptions du PLUm relevées au 1\.1/, "le compte reste celui des prescriptions");
+  const patrimoine = section(blocs, "2 – Patrimoine", "3 – Nappe et perméabilité");
+  assert.deepEqual(patrimoine.filter((b) => b.type === "puces")[0].items, ["Patrimoine bâti remarquable (n°\u00a07, 61 et 68)"]);
 });

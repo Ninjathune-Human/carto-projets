@@ -10,6 +10,7 @@ import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
 import { enumeration, ficheReglement, tableauxDocument } from "./reglements.js";
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
+import { textePrescription, estInformation } from "./plum.js";
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -274,6 +275,45 @@ function resumeElements(elements, surface) {
   });
 }
 
+// « AAAAMMJJ » d'une donnée en « 25 octobre 2019 ».
+const dateDonnee = (t) => FORMAT_DATE.format(new Date(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8)));
+
+// Suite de la référence du PLUm : validation des objets relevés (zones et prescriptions), en date ou en plage.
+function validation(objets) {
+  const dates = objets.map((o) => o.date).filter(Boolean).sort();
+  if (!dates.length) return "";
+  const [premiere, derniere] = [dates[0], dates.at(-1)];
+  return ` ; objets relevés validés ${premiere === derniere ? `le ${dateDonnee(premiere)}` : `entre le ${dateDonnee(premiere)} et le ${dateDonnee(derniere)}`}`;
+}
+
+// Faits des prescriptions : texte de chacune, suivi de sa part de l'emprise quand elle est mesurée. Les
+// prescriptions de même nom qui n'ont qu'un repère (ni détail ni part) tiennent en une ligne, repères réunis
+// dans l'ordre : « Patrimoine bâti remarquable (n° 7, 61 et 68) ».
+function faitsPrescriptions(prescriptions, surface) {
+  const part = (p) => partDe(p.aire, surface);
+  const nue = (p) => p.code && !p.details.length && part(p) == null;
+  const groupe = (p) => prescriptions.filter((q) => nue(q) && q.couche === p.couche && q.nom === p.nom);
+  const ordre = new Intl.Collator("fr", { numeric: true });
+  return prescriptions.flatMap((p) => {
+    const memes = nue(p) ? groupe(p) : [p];
+    if (memes.length < 2) return [textePrescription(p) + (part(p) != null ? `, ${textePart(part(p))}` : "")];
+    if (memes[0] !== p) return [];
+    const codes = memes.map((q) => q.code).sort(ordre.compare);
+    return [`${p.nom} (${codes.every((c) => /^\d+$/.test(c)) ? "n°\u00a0" : ""}${enumeration(codes)})`];
+  });
+}
+
+// Fait court des prescriptions d'une carte du PLUm : leurs noms entre guillemets jusqu'à trois, au-delà leur
+// nombre. `report` : reports d'information (repère à la suite du nom) ; `seules` : carte sans zone, le PLUm
+// n'est pas encore nommé.
+function resumePrescriptions(prescriptions, report, seules) {
+  if (!prescriptions.length) return [];
+  const noms = [...new Set(prescriptions.map((p) => `« ${p.nom} »${report && p.code ? ` (${p.code})` : ""}`))];
+  if (report) return [noms.length <= 3 ? `report du PLUm, ${enumeration(noms)}` : `${prescriptions.length} reports du PLUm`];
+  if (noms.length <= 3) return [enumeration(noms) + (seules ? " au PLUm" : "")];
+  return [`${prescriptions.length} prescriptions${prescriptions.some(estInformation) ? " ou informations" : ""}${seules ? " du PLUm" : ""}`];
+}
+
 // Faits (n.1), faits courts (resume, pour la synthèse et le constat), dispositions générales (n.2), document de
 // référence ou réserve d'une carte relevée, et documents des zones qui ont une fiche de règlement (en-tête,
 // sens, tableaux, obligations). `n` : numéro de la section ; `surface` : celle de l'emprise, en m².
@@ -285,21 +325,29 @@ function faitsEtDispositions(c, reglement, n, surface) {
     const commune = adresses.size === 1 ? [...adresses][0] : "";
     const libelle = (z) => minuscule(z.libelle.replace(/^Zone\s+\S+\s*:\s*/i, ""));
     const zones = parPart(r.zones.map((z) => ({ ...z, part: partDe(z.aire, surface) })));
+    // Prescriptions : repère et détails de la donnée, part de l'emprise des prescriptions surfaciques mesurées.
+    const prescriptions = r.prescriptions ?? [];
     const faits = [
       ...zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${z.part != null ? `, ${textePart(z.part)}` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
-      ...r.prescriptions.map((p) => `Prescription : ${p}`),
+      ...faitsPrescriptions(prescriptions, surface),
     ];
     const codes = zones.map((z) => z.code);
     const dispositions = [];
     if (codes.length) dispositions.push(`Le projet devra respecter le règlement ${codes.length > 1 ? "des zones" : "de la zone"} ${enumeration(codes)} du PLUm`);
-    if (r.prescriptions.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${r.prescriptions[0]} » du PLUm`);
-    if (r.prescriptions.length > 1) dispositions.push(`Le projet devra prendre en compte les ${r.prescriptions.length} prescriptions du PLUm relevées au ${n}.1`);
+    // Un périmètre d'information (opération d'intérêt national, PSMV) ne prescrit rien ; un report renvoie à son document.
+    const aPrendre = c.report ? [] : prescriptions.filter((p) => !estInformation(p));
+    if (aPrendre.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${aPrendre[0].nom} »${aPrendre[0].code ? ` (${aPrendre[0].code})` : ""} du PLUm`);
+    if (aPrendre.length > 1) dispositions.push(`Le projet devra prendre en compte les ${aPrendre.length} prescriptions du PLUm relevées au ${n}.1`);
+    if (c.report) {
+      dispositions.push(prescriptions.length > 1 ? "Les périmètres reportés au PLUm à titre informatif seront vérifiés sur les documents d'origine"
+        : "Le périmètre reporté au PLUm à titre informatif sera vérifié sur le document d'origine");
+    }
     const resume = [];
     if (codes.length) resume.push(...resumeZones(zones, "PLUm"));
-    if (r.prescriptions.length) resume.push(`${r.prescriptions.length} prescription${r.prescriptions.length > 1 ? "s" : ""}`);
+    resume.push(...resumePrescriptions(prescriptions, Boolean(c.report), !codes.length));
     return {
       faits, resume, dispositions, documents: [],
-      reference: `Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques${commune ? ` (${lien(commune)})` : ""}.`,
+      reference: `Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques${commune ? ` (${lien(commune)})` : ""}${validation([...r.zones, ...prescriptions])}.`,
     };
   }
   const { documents, restants } = documentsDesElements(r.elements, reglement, surface);
@@ -413,8 +461,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
     const parDocument = []; // obligations de chaque document de règlement : { titre, items }
     const dispositions = [];
     for (const { carte: c, faits, dispositions: d, documents, reference } of lues.get(enjeu.id)) {
-      blocs.push({ type: "paragraphe", texte: `${c.nom} :`, fort: true });
-      blocs.push(...vue(c.id));
+      // Prescriptions du PLUm rangées dans cet enjeu : pas de vue (celle du PLUm est en urbanisme).
+      blocs.push({ type: "paragraphe", texte: `${c.report ? `${c.nom}, report à titre informatif` : c.nom} :`, fort: true });
+      if (!c.sansVue) blocs.push(...vue(c.id));
       if (faits.length) blocs.push({ type: "puces", items: faits });
       for (const doc of documents) {
         blocs.push({ type: "paragraphe", texte: doc.entete });
@@ -463,8 +512,10 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
     .flatMap((a) => a.split(" ; ")))];
   blocs.push({ type: "titre1", texte: "Sources et réserves" });
   blocs.push({ type: "paragraphe", texte: `Note établie le ${dateTexte} à partir des données ouvertes consultées le ${dateTexte} : ${sources.join(", ")}.` });
-  const mesuree = synthese.some((e) => e.cartes.some((c) => [...(c.resultat?.zones ?? []), ...(c.resultat?.elements ?? [])].some((x) => typeof x.aire === "number")));
+  const lus = (champ) => synthese.flatMap((e) => e.cartes.flatMap((c) => c.resultat?.[champ] ?? []));
+  const mesuree = [...lus("zones"), ...lus("elements"), ...lus("prescriptions")].some((x) => typeof x.aire === "number");
   if (mesuree) blocs.push({ type: "paragraphe", texte: "Les parts de l'emprise sont calculées sur les géométries des données consultées ; est dit « en limite » ce qui en couvre moins de 1 %, à vérifier sur le plan du document." });
+  if (lus("prescriptions").some((p) => p.details?.length)) blocs.push({ type: "paragraphe", texte: "Les intitulés des prescriptions du PLUm sont repris de la donnée, limitée à 80 caractères par champ : le règlement et les documents graphiques font foi." });
   blocs.push({ type: "paragraphe", texte: "Ces données sont indicatives et ne sont pas opposables : seuls font foi les documents officiels (PLUm approuvé, règlements des PPR, arrêtés de servitude) et l'avis des services compétents." });
   return blocs;
 }

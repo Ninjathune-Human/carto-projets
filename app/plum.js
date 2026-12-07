@@ -33,10 +33,11 @@ const REPORTS_PPR = {
   PPRA: ["sols", null], // avalanches : pas de carte dédiée
 };
 
-// Valeur d'attribut remise au propre : espaces réduits ; « Null » (identify) et « <Nul> » (donnée) valent vide.
+// Valeur d'attribut remise au propre : espaces réduits ; « Null » (identify) et « <Nul> » (donnée) valent vide ;
+// une paire de guillemets droits devient une paire de guillemets anglais (" Eco Vallée " → “Eco Vallée”).
 function propre(valeur) {
   const t = valeur == null ? "" : String(valeur).replace(/\s+/g, " ").trim();
-  return /^(?:null|<nul>)$/i.test(t) ? "" : t;
+  return /^(?:null|<nul>)$/i.test(t) ? "" : t.replace(/"\s*([^"]*?)\s*"/g, "“$1”");
 }
 
 // « AAAAMMJJ » d'une date qui existe, sinon null.

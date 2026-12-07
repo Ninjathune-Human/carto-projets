@@ -35,6 +35,10 @@ test("prescription_lue", () => {
   // Détail égal au repère ou déjà cité : écarté.
   assert.deepEqual(lirePrescription(60, "x", a({ LIBELLE: "Polygone", TXT: "7m", LIB_VAL2: "7m" })).details, []);
   assert.deepEqual(lirePrescription(36, "x", a({ LIBELLE: "Périmètre", TXT: "SR3", LIB_VAL1: "Non-réglementé", LIB_VAL2: "non-réglementé" })).details, ["Non-réglementé"]);
+  // Guillemets droits de la donnée : guillemets anglais, qui tiennent dans une citation entre guillemets français.
+  assert.equal(lirePrescription(1, "x", a({ LIBELLE: 'Périmètre de l\'Opération d\'Intérêt National " Eco Vallée " (décret du 7 mars 2008)' })).nom, "Périmètre de l'Opération d'Intérêt National “Eco Vallée” (décret du 7 mars 2008)");
+  assert.deepEqual(lirePrescription(38, "x", a({ LIBELLE: "P", LIB_VAL2: 'Autorisation sous-destination "salles d\'art"' })).details, ["Autorisation sous-destination “salles d'art”"]);
+  assert.equal(lirePrescription(38, "x", a({ LIBELLE: 'Hauteur 3" max' })).nom, 'Hauteur 3" max', "guillemet isolé : laissé");
   // Repère en plusieurs morceaux : espaces réduits.
   assert.equal(lirePrescription(43, "x", a({ LIBELLE: "H", TXT: "R+1  _  7m" })).code, "R+1 _ 7m");
 });
