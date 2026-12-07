@@ -430,3 +430,16 @@ test("plan_note_parts_de_l_emprise", () => {
   const sans = planNote(entreesNote(resultatEssai())).map(texte).join("\n");
   assert.doesNotMatch(sans, /de l'emprise \||en limite|parts de l'emprise/);
 });
+
+test("plan_note_altitude", () => {
+  const resultat = resultatEssai();
+  const avec = planNote({ ...entreesNote(resultat), altitude: { min: 6.27, max: 7 } });
+  const tout = avec.map(texte).join("\n");
+  assert.match(tout, /^Altitude du terrain : 6,3 à 7,0 m NGF \(IGN, RGE ALTI ; centre et sommets de l'emprise\)\.$/m);
+  const inond = section(avec, "3 – Risque inondation", "4 – Risque sismique").map(texte).join("\n");
+  assert.match(inond, /^Altitude du terrain : 6,3 à 7,0 m NGF \(IGN, RGE ALTI\) ; la cote de référence se lit sur le plan de zonage du PPR\.$/m);
+  assert.match(planNote({ ...entreesNote(resultat), altitude: { min: 12.04, max: 12.04 } }).map(texte).join("\n"), /^Altitude du terrain : 12,0 m NGF \(/m);
+  for (const altitude of [undefined, { erreur: true }]) {
+    assert.doesNotMatch(planNote({ ...entreesNote(resultat), altitude }).map(texte).join("\n"), /Altitude du terrain/);
+  }
+});

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
-  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise,
+  requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise, lireAltitude,
 } from "../lecture-emprise.js";
 import { lireService, lireGpu } from "../lecture.js";
 import { CALQUES, URL_GPU } from "../calques.js";
@@ -129,6 +129,10 @@ function fetchEmprise() {
     if (adresse.includes("/api/v1/zonage_sismique")) return json({ data: [{ code_zone: ++sismique === 2 ? "4" : "3" }] });
     if (adresse.includes("/api/v1/cavites")) return json({ data: [{ nom: "Puits du Ray", type: "Puits" }] });
     if (adresse.includes("/api/v1/mvt")) return json({ data: [] });
+    if (adresse.includes("data.geopf.fr/altimetrie")) {
+      const n = new URL(adresse).searchParams.get("lon").split("|").length;
+      return json({ elevations: Array.from({ length: n }, (_, i) => ({ lon: 7, lat: 43, z: i === 1 ? -99999 : 6.27 + i, acc: "" })) });
+    }
     if (adresse.includes("data.geopf.fr")) {
       const type = new URL(adresse).searchParams.get("typeNames");
       if (type === "wfs_sup:assiette_sup_s" && adresse.includes("ac1")) return json({}, 500);
@@ -151,7 +155,15 @@ test("lire_emprise", async () => {
   const f = fetchEmprise();
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000 });
   const classees = CALQUES.filter((c) => c.classer).map((c) => c.id);
-  assert.deepEqual(Object.keys(r).sort(), ["cadastre", "plum", ...classees].sort());
+  assert.deepEqual(Object.keys(r).sort(), ["altitude", "cadastre", "plum", ...classees].sort());
+  // Altitude du terrain (IGN) au centre et aux sommets ; une valeur absente (-99999) est écartée.
+  const alti = new URL(f.appels.find((a) => a.includes("/altimetrie/")));
+  assert.equal(alti.origin + alti.pathname, "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json");
+  assert.equal(alti.searchParams.get("resource"), "ign_rge_alti_wld");
+  assert.equal(alti.searchParams.get("lon").split("|").length, 5, "centre et 4 sommets");
+  assert.match(alti.searchParams.get("lon").split("|")[0], /^7\.\d{6}$/);
+  assert.match(alti.searchParams.get("lat").split("|")[0], /^43\.\d{6}$/);
+  assert.deepEqual(r.altitude, { min: 6.27, max: 10.27 });
   assert.deepEqual(r.plum.zones.map((z) => z.code), ["UEl"]);
   assert.deepEqual(r.cadastre.parcelles.map((p) => p.ident), ["060088KX0135"]);
   assert.deepEqual(r.monuments, { erreur: true }, "une couche en échec");
@@ -176,6 +188,7 @@ test("lire_emprise_sans_elargie", async () => {
 test("lire_emprise_sans_rejet", async () => {
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: () => { throw new Error("réseau"); }, delai: 1000 });
   assert.deepEqual(r.plum, { erreur: true });
+  assert.deepEqual(r.altitude, { erreur: true });
   assert.ok(CALQUES.filter((c) => c.classer).every((c) => r[c.id].erreur === true));
 });
 
@@ -242,7 +255,7 @@ test("lire_emprise_mesuree", async () => {
   assert.deepEqual(r.znieff.elements.map((e) => [e.nom, e.proche ?? false, e.aire, e.distance, e.vers]),
     [["Vallon A", false, 50, 0, undefined], ["Vallon B", true, 0, 120, [-100, 0]]], "élément proche : distance et direction");
   assert.ok(f.appels.filter((a) => a.includes("/identify")).every((a) => a.includes("returnGeometry=true")), "toutes les lectures demandent la géométrie");
-  assert.ok(f.appels.filter((a) => a.includes("data.geopf.fr")).every((a) => a.includes("srsName=EPSG%3A2154")));
+  assert.ok(f.appels.filter((a) => a.includes("data.geopf.fr/wfs")).every((a) => a.includes("srsName=EPSG%3A2154")));
   // Sans mesureur : lecture d'aujourd'hui, sans géométrie ni mesure.
   const g = fetchEmprise();
   const sans = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: g, delai: 1000 });
@@ -265,4 +278,10 @@ test("lire_emprise_proche_mesure", async () => {
   };
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000, mesurer: mesurerEssai });
   assert.deepEqual(r.continuite.elements.map((e) => [e.type, e.proche, e.distance, e.vers]), [["reservoir-elargi", true, 340, [-100, 0]]]);
+});
+
+test("altitude_sans_valeur", () => {
+  assert.deepEqual(lireAltitude({ elevations: [{ z: 6.27 }, { z: 7 }, { z: -99999 }] }), { min: 6.27, max: 7 });
+  assert.throws(() => lireAltitude({ elevations: [{ z: -99999 }] }));
+  assert.throws(() => lireAltitude({}));
 });

@@ -9,6 +9,7 @@ import {
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
+import { versWgs84 } from "./l93.js";
 
 const aireSignee = (anneau) => {
   let s = 0;
@@ -199,6 +200,26 @@ export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, an
   return adresse(versWkt([[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]]]));
 }
 
+// Altitude du terrain : calcul altimétrique de la Géoplateforme (IGN), ressource RGE ALTI, altitudes en
+// m NGF. Service et forme de la réponse vérifiés le 7 décembre 2026 : { elevations: [{ lon, lat, z, acc }] },
+// z = -99999 hors couverture.
+export const URL_ALTITUDE = "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json";
+
+/** Adresse du calcul d'altitude aux `points` Lambert 93 (convertis en WGS84, au millionième de degré). */
+export function requeteAltitude(points) {
+  const wgs = points.map(([x, y]) => versWgs84(x, y));
+  return `${URL_ALTITUDE}?${new URLSearchParams({
+    lon: wgs.map(([lon]) => lon.toFixed(6)).join("|"), lat: wgs.map(([, lat]) => lat.toFixed(6)).join("|"), resource: "ign_rge_alti_wld", zonly: "false",
+  })}`;
+}
+
+/** { min, max } des altitudes d'une réponse (m NGF), valeurs absentes écartées ; lève s'il n'en reste aucune. */
+export function lireAltitude(json) {
+  const z = (json?.elevations ?? []).map((e) => e?.z).filter((v) => typeof v === "number" && Number.isFinite(v) && v > -1000);
+  if (!z.length) throw new Error("réponse sans altitude");
+  return { min: Math.min(...z), max: Math.max(...z) };
+}
+
 // ------------------------------------------------------------------ lecture de toutes les cartes
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
@@ -256,7 +277,8 @@ function plusForte(listes) {
 
 /**
  * Lit toutes les cartes sur l'emprise (anneaux Lambert 93, déjà simplifiés) et, pour CARTES_PROCHES, sur
- * l'emprise élargie `elargie`. Ne rejette jamais. Rend plum { zones, prescriptions }, cadastre { parcelles }
+ * l'emprise élargie `elargie`. Ne rejette jamais. Rend plum { zones, prescriptions }, cadastre { parcelles },
+ * altitude { min, max } (m NGF, au centre et aux sommets) ou { erreur: true }
  * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
  * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
  * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte.
@@ -301,6 +323,7 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
   const taches = [
     lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, geometrie), (j) => lirePlum(j, mesurer)).then((r) => { resultat.plum = r; }),
     lire(requeteParcellesEmprise(emprise, geometrie), (j) => ({ parcelles: lireParcellesCoupees(j, mesurer) })).then((r) => { resultat.cadastre = r; }),
+    lire(requeteAltitude(pointsEchantillon(emprise)), lireAltitude).then((r) => { resultat.altitude = r; }),
   ];
   for (const c of CALQUES) {
     if (!c.classer) continue;

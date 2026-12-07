@@ -317,9 +317,10 @@ function faitsEtDispositions(c, reglement, n, surface) {
  * - titre1 / titre2 / paragraphe { texte } ; puces { items } ; vue { cle } ; legende { texte } ; saut ;
  * - tableau { titre, entetes, lignes } (principales dispositions d'un règlement de PPR).
  * `synthese` : syntheseEnjeux ; `cadastre` : parcelles lues (si l'étude n'en a pas) ; `date` : Date ;
- * `reglement` : fiche d'un document par son identifiant (app/reglements.js), remplaçable pour les essais.
+ * `reglement` : fiche d'un document par son identifiant (app/reglements.js), remplaçable pour les essais ;
+ * `altitude` : { min, max } du terrain en m NGF (lireEmprise), ou rien.
  */
-export function planNote({ etude, reglages, synthese, cadastre, date, reglement = ficheReglement }) {
+export function planNote({ etude, reglages, synthese, cadastre, date, reglement = ficheReglement, altitude = null }) {
   const blocs = [];
   const dateTexte = FORMAT_DATE.format(date);
   const communes = texteCommunes(etude.communes);
@@ -391,6 +392,11 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       ? `Contenance cadastrale totale : ${m2(contenanceTotale(etude.parcelles))}.`
       : `Surface de l'emprise : ${m2(surface)}.`,
   });
+  // Altitude du terrain (IGN), quand la lecture l'a donnée.
+  const NGF = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const cotes = typeof altitude?.min === "number" && typeof altitude?.max === "number"
+    ? `${NGF.format(altitude.min) === NGF.format(altitude.max) ? NGF.format(altitude.min) : `${NGF.format(altitude.min)} à ${NGF.format(altitude.max)}`} m NGF` : "";
+  if (cotes) blocs.push({ type: "paragraphe", texte: `Altitude du terrain : ${cotes} (IGN, RGE ALTI ; centre et sommets de l'emprise).` });
   blocs.push(...vue("situation"), ...vue("emprise"));
 
   // Enjeux releves
@@ -416,6 +422,10 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
     }
     for (const x of enjeu.cartes) if (x.etat === "a-verifier" && !dispositions.includes(x.disposition)) dispositions.push(x.disposition);
+    // Inondation : la cote d'implantation part d'une cote de référence, à rapprocher de l'altitude du terrain.
+    if (enjeu.id === "inondation" && cotes && lues.get(enjeu.id).some((l) => l.carte.id === "ppri")) {
+      blocs.push({ type: "paragraphe", texte: `Altitude du terrain : ${cotes} (IGN, RGE ALTI) ; la cote de référence se lit sur le plan de zonage du PPR.` });
+    }
     const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) => `${x.nom} : ${x.etat === "a-verifier" ? x.remarque
       : x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
     if (autres.length) blocs.push({ type: "paragraphe", texte: `${aRelever(enjeu) ? "Autres cartes" : "Cartes"} de l'enjeu. ${autres.join(" ; ")}.` });
