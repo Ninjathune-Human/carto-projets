@@ -27,7 +27,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment2.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -59,8 +59,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      # L'artefact vient d'être déposé et sa liste n'est pas toujours à jour une demi-seconde plus tard :
+      # la publication échoue alors sur « No artifacts named "github-pages" were found ». Un second essai,
+      # après une attente, la reprend ; s'il échoue aussi, le job échoue et le tag ne bouge pas.
       - name: Publier sur Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Attendre avant le second essai
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - name: Publier sur Pages (second essai)
+        id: deployment2
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
   tag:
