@@ -505,3 +505,22 @@ test("lecture_par_communes", async () => {
   f = fabrique(() => [{ code: "2A004" }], api({ data: [{ classe_potentiel: "3" }] }));
   assert.deepEqual((await lireParCommunes(f, "radon", [point], classer, 1000)).elements, [{ type: "radon-3" }]);
 });
+
+test("lire_point_pollutions", async () => {
+  const f = fetchGeorisques({
+    installations_classees: api({ data: [{ raisonSociale: "Usine", regime: "Autorisation", statutSeveso: "Seveso seuil haut", coordonneeXAIOT: 1, coordonneeYAIOT: 2, systemeCoordonneesAIOT: "2154" }] }),
+    ssp: api({ casias: { data: [] }, conclusions_sis: { data: [{ nom: "Friche", adresse: "1 rue X", fiche_risque: "https://fiches-risques.brgm.fr/x", geom: { type: "Point", coordinates: [7.26, 43.7] } }] } }),
+    communes: { ok: true, json: async () => [{ code: "06163" }] },
+    radon: api({ data: [{ classe_potentiel: "3", code_insee: "06163", libelle_commune: "TENDE" }] }),
+  });
+  const r = await lirePoint({ point: POINT, calques: ["icpe", "solspollues", "radon"], fetch: f });
+  assert.deepEqual(r.icpe.elements, [{ type: "icpe-seveso-haut", numero: "", nom: "Usine", detail: "" }], "géométrie retirée au point");
+  assert.deepEqual(r.solspollues.elements, [{ type: "sis", numero: "", nom: "Friche", detail: "1 rue X", url: "https://fiches-risques.brgm.fr/x" }]);
+  assert.deepEqual(r.radon.elements, [{ type: "radon-3", numero: "", nom: "", detail: "" }]);
+  assert.ok(f.appels.some((a) => /installations_classees\?latlon=.*&rayon=500&page_size=100$/.test(a)));
+  assert.ok(f.appels.some((a) => /ssp\?latlon=.*&rayon=200&page_size=100$/.test(a)));
+  assert.ok(f.appels.includes(`${API}/radon?code_insee=06163`));
+  // Réponses vides : rien à signaler ; radon sans commune connue : injoignable.
+  const vide = await lirePoint({ point: POINT, calques: ["icpe", "solspollues", "radon"], fetch: fetchGeorisques({ installations_classees: api("", 204), ssp: api("", 204), communes: { ok: true, json: async () => [] } }) });
+  assert.deepEqual([vide.icpe, vide.solspollues, vide.radon], [{ elements: [] }, { elements: [] }, { erreur: true }]);
+});

@@ -3,6 +3,7 @@
 // Module pur, sans ArcGIS : app/carte.js crée les couches, la lecture au toucher est dans app/lecture.js.
 
 import { EMPRISE_METROPOLE } from "./calques.js";
+import { installationRetenue, pointInstallation } from "./pollutions.js";
 
 const L93 = "urn:ogc:def:crs:EPSG::2154";
 // Taille de pixel (m) des conventions d'échelle possibles du serveur : 72 dpi (la plus grande) et 96 dpi
@@ -104,5 +105,40 @@ export async function chargerPoints(fetchFn, service, signal) {
     points.push(...pointsGeojson(json));
   }
   if (points.length === 0) throw new Error("aucun point lu");
+  return points;
+}
+
+// Communes de la Métropole Nice Côte d'Azur (SIREN 200030195) sur geo.api.gouv.fr ; l'API des installations
+// classées ne lit qu'un rayon de 20 km ou des communes (dix codes par appel vérifiés le 7 décembre 2026).
+const URL_COMMUNES_METROPOLE = "https://geo.api.gouv.fr/epcis/200030195/communes?fields=code";
+const LOT_COMMUNES = 10;
+const PAGE_INSTALLATIONS = 1000;
+
+/**
+ * Points [x, y] (Lambert 93) des installations classées retenues (Seveso, autorisation, enregistrement) des
+ * communes de la Métropole, lues sur l'API { installations } par lots de communes et par pages. Lève à la
+ * première réponse en échec ou illisible, et si aucune installation n'est lue (la Métropole en compte plus
+ * de cent : service en panne).
+ */
+export async function chargerInstallations(fetchFn, service, signal) {
+  const lire = async (adresseLue) => {
+    const reponse = await fetchFn(adresseLue, { signal });
+    if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+    return reponse.json();
+  };
+  const communes = await lire(URL_COMMUNES_METROPOLE);
+  const codes = (Array.isArray(communes) ? communes : []).map((c) => c?.code).filter((c) => typeof c === "string" && c);
+  if (codes.length === 0) throw new Error("communes de la Métropole illisibles");
+  const points = [];
+  for (let i = 0; i < codes.length; i += LOT_COMMUNES) {
+    const lot = codes.slice(i, i + LOT_COMMUNES).join(",");
+    for (let page = 1, total = 1; page <= total && page <= PAGES_MAX; page++) {
+      const json = await lire(`${service.installations}/installations_classees?code_insee=${lot}&page_size=${PAGE_INSTALLATIONS}&page=${page}`);
+      if (!Array.isArray(json?.data)) throw new Error("réponse sans installations");
+      total = Number(json.total_pages) || 1;
+      points.push(...json.data.filter(installationRetenue).map(pointInstallation).filter(Boolean));
+    }
+  }
+  if (points.length === 0) throw new Error("aucune installation lue");
   return points;
 }

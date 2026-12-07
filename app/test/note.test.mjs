@@ -72,8 +72,8 @@ test("plan_note", () => {
 
   const titres1 = blocs.filter((b) => b.type === "titre1").map((b) => b.texte);
   assert.deepEqual(titres1, ["Synthèse", "Contexte", "1 – Urbanisme", "2 – Biodiversité et milieux naturels", "3 – Risque inondation",
-    "4 – Risque sismique", "5 – Nappe et perméabilité", "6 – Sols et fondations", "7 – Mobilité et logistique", "8 – Pollutions et nuisances",
-    "9 – Énergie", "10 – Réseaux", "11 – Végétalisation", "12 – Mémoire du site", "Sources et réserves"]);
+    "4 – Risque sismique", "5 – Nappe et perméabilité", "6 – Sols et fondations", "7 – Mobilité et logistique",
+    "8 – Énergie", "9 – Réseaux", "10 – Végétalisation", "11 – Mémoire du site", "Sources et réserves"]);
   assert.deepEqual(blocs.slice(1, 4).map((b) => b.type), ["saut", "sommaire", "saut"], "sommaire après la page de garde");
   assert.equal(garde.pied, "Villa Martin · 6 décembre 2026");
   assert.ok(blocs.some((b) => b.type === "titre2" && b.texte === "3.2 Dispositions à prendre en compte en phase projet et en phase travaux"));
@@ -86,7 +86,7 @@ test("plan_note", () => {
     "Risque inondation : zone bleue du PPR inondation, B6 et B5.",
     "Risque sismique : zone de sismicité 4 (moyenne).",
   ], "une ligne par enjeu, avec ses faits");
-  assert.ok(synth.some((b) => /font l'objet des sections 5 à 12, à compléter\.$/.test(b.texte ?? "")));
+  assert.ok(synth.some((b) => /font l'objet des sections 5 à 11, à compléter\.$/.test(b.texte ?? "")));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /^Sans contrainte relevée : .*Monuments historiques/.test(b.texte)));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /injoignables.*Captages d'eau/.test(b.texte)));
   assert.ok(synth.some((b) => b.type === "paragraphe" && /Sans contrainte relevée : .*Gaz[,.]/.test(b.texte) && !/donnée disponible/.test(b.texte)),
@@ -271,7 +271,7 @@ test("plan_note_aerien_a_verifier", () => {
     reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
     synthese: syntheseEnjeux(resultat), cadastre: resultat.cadastre, date: new Date(2026, 11, 6) }).map(texte).join("\n");
   let tout = plan();
-  assert.match(tout, /\| Servitudes : aérien à vérifier\. \| Nuisances : zone D du plan d'exposition au bruit\./, "enjeu sans contrainte relevée : à vérifier");
+  assert.match(tout, /\| Servitudes : aérien à vérifier\. \| Pollutions et nuisances : zone D du plan d'exposition au bruit\./, "enjeu sans contrainte relevée : à vérifier");
   assert.doesNotMatch(tout, /Sans contrainte relevée : [^\n]*Aérien/);
   assert.doesNotMatch(tout, /À vérifier : Aérien\./, "la ligne de l'enjeu le dit déjà");
   assert.match(tout, /\nCartes de l'enjeu\. Aérien : aucune servitude dans la donnée de la Métropole/, "pas d'« autres » sans carte relevée");
@@ -591,4 +591,35 @@ test("plan_note_corrections_de_relecture", () => {
   const tout = planNote(entreesNote(resultat)).map(texte).join("\n");
   assert.match(tout, /documents graphiques ; validation la plus récente des objets relevés : 1 janvier 2023\.$/m);
   assert.ok(!/validés entre/.test(tout));
+});
+
+test("plan_note_pollutions", () => {
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  const el = (type, nom, o = {}) => ({ type, numero: "", nom, detail: "", ...o });
+  resultat.icpe = { elements: [el("icpe-enregistrement", "COTE D'AZUR HABITAT", { detail: "En exploitation avec titre ; 9 avenue de la Méditerranée, Nice", distance: 320, vers: [200, -250], proche: true })] };
+  resultat.solspollues = { elements: [
+    el("sis", "Ecole Digue des Français", { url: "https://fiches-risques.brgm.fr/georisques/infosols/classification/SSP1", aire: 100, distance: 0 }),
+    ...["A", "B", "C", "D", "E"].map((nom, i) => el("casias", nom, { distance: 40 + 10 * i, vers: [0, 1], proche: true })),
+  ] };
+  resultat.radon = { elements: [el("radon-3", "")] };
+  const blocs = planNote(entreesNote(resultat));
+  const tout = blocs.map(texte).join("\n");
+  // Chaque carte dans son enjeu ; au-delà de quatre noms sous un libellé, leur nombre.
+  assert.deepEqual(blocs.find((b) => b.type === "puces").items, [
+    "Sols et autres risques naturels : potentiel radon significatif (catégorie 3).",
+    "Risques incendie et technologique : installation classée soumise à enregistrement, COTE D'AZUR HABITAT (à 320 m).",
+    "Pollutions et nuisances : secteur d'information sur les sols (SIS), Ecole Digue des Français ; ancien site industriel ou activité de service (CASIAS), 5 éléments (à 40 m).",
+  ]);
+  assert.match(tout, /Installation classée soumise à enregistrement, COTE D'AZUR HABITAT \(à 320 m au sud-est ; En exploitation avec titre ; 9 avenue de la Méditerranée, Nice\)/);
+  assert.match(tout, /Secteur d'information sur les sols \(SIS\), Ecole Digue des Français, 25 % de l'emprise ; fiche : \[fiches-risques\.brgm\.fr\]/);
+  assert.match(tout, /Ancien site industriel ou activité de service \(CASIAS\), A \(à 40 m au nord\)/);
+  assert.match(tout, /Sur un terrain compris dans le secteur d'information sur les sols, une étude de sols sera réalisée/);
+  assert.match(tout, /Le radon sera mesuré dans les établissements recevant du public concernés \(CSP, art\. D\. 1333-32 et R\. 1333-33\)/);
+  // Titres : l'enjeu renommé est détaillé ; sa section à compléter a disparu, ses pièces sont ailleurs.
+  const titres = blocs.filter((b) => b.type === "titre1").map((b) => b.texte);
+  assert.deepEqual(titres.slice(2), ["1 – Sols et autres risques naturels", "2 – Risques incendie et technologique", "3 – Pollutions et nuisances",
+    "4 – Nappe et perméabilité", "5 – Sols et fondations", "6 – Mobilité et logistique", "7 – Énergie", "8 – Réseaux", "9 – Végétalisation", "10 – Mémoire du site", "Sources et réserves"]);
+  assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Qualité de l'air aux abords des voies \(AtmoSud\)/);
+  assert.match(section(blocs, "10 – Mémoire du site", "Sources et réserves").map(texte).join("\n"), /Repérage de l'amiante avant démolition/);
+  assert.ok(!/Diagnostic de pollution des sols, installations classées voisines/.test(tout));
 });

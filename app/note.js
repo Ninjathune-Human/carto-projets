@@ -187,12 +187,11 @@ const ponctuer = (items) => items.map((t, i) => t.replace(/[\s.;]+$/, "") + (i =
 const ENJEUX_A_COMPLETER = [
   ["Nappe et perméabilité", ["Études géotechniques et suivis piézométriques", "Niveaux de la nappe (m NGF) et perméabilité des sols"]],
   ["Sols et fondations", ["Sondages et étude géotechnique : stratigraphie, risque de liquéfaction", "Système de fondation envisagé"]],
-  ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement"]],
-  ["Pollutions et nuisances", ["Qualité de l'air (AtmoSud), cartes de bruit et plan de prévention du bruit", "Diagnostic de pollution des sols, installations classées voisines", "Repérage de l'amiante avant démolition"]],
+  ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement", "Qualité de l'air aux abords des voies (AtmoSud)"]],
   ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles"]],
   ["Réseaux", ["Réseaux existants et postes de transformation (concessionnaires)", "Réseaux à dévoyer"]],
   ["Végétalisation", ["Pleine terre et coefficient de biotope du PLUm", "Désimperméabilisation, îlot de chaleur"]],
-  ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
+  ["Mémoire du site", ["Démolition ou réhabilitation", "Repérage de l'amiante avant démolition", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
 // Phrase terminée par un seul point.
@@ -271,7 +270,8 @@ function resumeElements(elements, surface) {
     const [libelle, etat] = cle.split("\u0000");
     const suite = etat !== "proche" ? (limites.every(Boolean) ? ", en limite" : "")
       : ` (${distances.every((d) => typeof d === "number") ? texteDistance(Math.min(...distances)) : "à moins de 1 km"})`;
-    return minuscule(libelle) + (noms.length ? `, ${enumeration(noms)}` : "") + suite;
+    // Au-delà de quatre noms (anciens sites industriels d'un centre-ville), leur nombre.
+    return minuscule(libelle) + (noms.length > 4 ? `, ${noms.length} éléments` : noms.length ? `, ${enumeration(noms)}` : "") + suite;
   });
 }
 

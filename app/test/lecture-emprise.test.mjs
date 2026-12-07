@@ -129,6 +129,13 @@ function fetchEmprise() {
     if (adresse.includes("/api/v1/zonage_sismique")) return json({ data: [{ code_zone: ++sismique === 2 ? "4" : "3" }] });
     if (adresse.includes("/api/v1/cavites")) return json({ data: [{ nom: "Puits du Ray", type: "Puits" }] });
     if (adresse.includes("/api/v1/mvt")) return json({ data: [] });
+    if (adresse.includes("/api/v1/installations_classees")) {
+      const i = (raisonSociale, x) => ({ raisonSociale, regime: "Autorisation", coordonneeXAIOT: x, coordonneeYAIOT: 6298650, systemeCoordonneesAIOT: "2154" });
+      return json({ data: [i("Loin", 1043900), i("Près", 1043520), i("Dedans", 1043450), { raisonSociale: "Hôtel", regime: "Autres régimes" }] });
+    }
+    if (adresse.includes("/api/v1/ssp")) return json({ casias: { data: [{ nom_etablissement: "Garage", statut: "En arrêt", geom: null }] }, instructions: { data: [] }, conclusions_sis: { data: null } });
+    if (adresse.includes("geo.api.gouv.fr/communes")) return json([{ code: Number(new URL(adresse).searchParams.get("lon")) < 7.2618 ? "06123" : "06088" }]);
+    if (adresse.includes("/api/v1/radon")) return json({ data: new URL(adresse).searchParams.get("code_insee").split(",").map((c) => ({ classe_potentiel: c === "06123" ? "2" : "1", libelle_commune: c })) });
     if (adresse.includes("data.geopf.fr/altimetrie")) {
       const n = new URL(adresse).searchParams.get("lon").split("|").length;
       return json({ elevations: Array.from({ length: n }, (_, i) => ({ lon: 7, lat: 43, z: i === 1 ? -99999 : 6.27 + i, acc: "" })) });
@@ -344,4 +351,25 @@ test("mesurer_recenses", () => {
   assert.deepEqual(mesurerRecenses([lus[1]], () => { throw new Error("géométrie invalide"); }, 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
   assert.deepEqual(mesurerRecenses([lus[1]], () => ({ distance: NaN }), 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
   assert.deepEqual(mesurerRecenses([], mesurer, 200), []);
+});
+
+// Lot G1 : installations classées et sols pollués autour de l'emprise, radon par communes.
+test("lire_emprise_pollutions", async () => {
+  // Distance d'un point à l'emprise d'essai (carré de 100 m) : écart en x au bord est, 0 dedans.
+  const mesurer = (g) => (typeof g.x === "number" ? { distance: Math.max(0, g.x - 1043500), ...(g.x > 1043500 ? { vers: [1, 0] } : {}) } : g.rings ? { aire: g.rings[0][0][0], distance: g.rings[0][0][1] } : { distance: 0 });
+  const f = fetchEmprise();
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000, mesurer });
+  // Installations : régime retenu seulement ; mesurées, du plus près au plus loin ; à plus de 500 m de l'emprise, écartée.
+  assert.deepEqual(r.icpe.elements.map((e) => [e.nom, e.distance, e.proche ?? false, "geometrie" in e]), [["Dedans", 0, false, false], ["Près", 20, true, false], ["Loin", 400, true, false]]);
+  const icpe = new URL(f.appels.find((a) => a.includes("installations_classees")));
+  assert.equal(icpe.searchParams.get("rayon"), String(Math.ceil(Math.hypot(50, 50) + 500)), "rayon de l'emprise plus celui de la carte");
+  assert.equal(new URL(f.appels.find((a) => a.includes("/api/v1/ssp"))).searchParams.get("rayon"), String(Math.ceil(Math.hypot(50, 50) + 200)));
+  assert.deepEqual(r.solspollues.elements, [{ type: "casias", numero: "", nom: "Garage", detail: "en arrêt" }], "sans géométrie : gardé sans mesure");
+  // Radon : communes du centre et des sommets, une seule demande, catégorie la plus forte.
+  assert.deepEqual(r.radon.elements.map((e) => e.type), ["radon-2"]);
+  assert.equal(f.appels.filter((a) => a.includes("geo.api.gouv.fr/communes")).length, 5);
+  assert.equal(f.appels.filter((a) => a.includes("/api/v1/radon")).length, 1);
+  // Sans mesure (panneau) : rien d'écarté, rien d'affirmé sur la position.
+  const sans = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: fetchEmprise(), delai: 1000 });
+  assert.deepEqual(sans.icpe.elements.map((e) => [e.nom, Object.keys(e).sort().join()]), ["Loin", "Près", "Dedans"].map((n) => [n, "detail,nom,numero,type"]));
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dimensionsImage, adresseImage, lireImage, verifierImage, adressePoints, pointsGeojson, chargerPoints } from "../georisques.js";
+import { dimensionsImage, adresseImage, lireImage, verifierImage, adressePoints, pointsGeojson, chargerPoints, chargerInstallations } from "../georisques.js";
 
 const SERVICES = "https://www.georisques.gouv.fr/services";
 const ARGILES = { image: SERVICES, couche: "ALEARG_REALISE", echelles: [5000, 500000], api: "rga" };
@@ -133,4 +133,39 @@ test("charger_points_echec", async () => {
   // Aucun point dans toute la Métropole (1 813 cavités, 991 mouvements) : service en panne, pas une carte vide.
   await assert.rejects(chargerPoints(wfs([]), CAVITES), "corps vide dès la première page");
   await assert.rejects(chargerPoints(wfs([], { fin: { type: "FeatureCollection", features: [] } }), CAVITES), "collection vide dès la première page");
+});
+
+// Installations classées : communes de la Métropole (geo.api.gouv.fr), puis API par lots de dix codes.
+test("charger_installations", async () => {
+  const ICPE = { installations: "https://www.georisques.gouv.fr/api/v1" };
+  const codes = Array.from({ length: 23 }, (_, i) => ({ code: `06${String(i + 1).padStart(3, "0")}` }));
+  const inst = (x, regime = "Autorisation") => ({ regime, statutSeveso: null, coordonneeXAIOT: x, coordonneeYAIOT: 10, systemeCoordonneesAIOT: "2154" });
+  const fabrique = ({ communes = codes, pages = {}, panne } = {}) => {
+    const appels = [];
+    const f = async (adresse) => {
+      appels.push(adresse);
+      const u = new URL(adresse);
+      if (u.hostname === "geo.api.gouv.fr") return typeof communes === "function" ? communes() : { ok: true, json: async () => communes };
+      const lot = u.searchParams.get("code_insee").split(",");
+      const page = Number(u.searchParams.get("page") ?? 1);
+      if (panne === lot[0]) return { ok: false, status: 500, json: async () => ({}) };
+      const total = pages[lot[0]] ?? 1;
+      return { ok: true, json: async () => ({ total_pages: total, data: [inst(Number(lot[0]) * 10 + page), inst(0, "Non ICPE"), inst(1, "Autres régimes")] }) };
+    };
+    f.appels = appels;
+    return f;
+  };
+  let f = fabrique({ pages: { "06011": 2 } });
+  const points = await chargerInstallations(f, ICPE);
+  assert.deepEqual(points, [[60011, 10], [60111, 10], [60112, 10], [60211, 10]], "installations retenues seulement, toutes les pages");
+  assert.equal(f.appels[0], "https://geo.api.gouv.fr/epcis/200030195/communes?fields=code");
+  assert.equal(f.appels[1], `https://www.georisques.gouv.fr/api/v1/installations_classees?code_insee=${codes.slice(0, 10).map((c) => c.code).join(",")}&page_size=1000&page=1`);
+  assert.equal(f.appels.length, 5, "trois lots, dont un de deux pages");
+  // Échecs : communes ou page en erreur, aucune commune, aucune installation.
+  await assert.rejects(chargerInstallations(fabrique({ communes: () => ({ ok: false, status: 503, json: async () => [] }) }), ICPE));
+  await assert.rejects(chargerInstallations(fabrique({ communes: [] }), ICPE), "aucune commune");
+  await assert.rejects(chargerInstallations(fabrique({ communes: { message: "x" } }), ICPE), "réponse illisible");
+  await assert.rejects(chargerInstallations(fabrique({ panne: "06011" }), ICPE), "lot en erreur");
+  const vide = async (adresse) => (new URL(adresse).hostname === "geo.api.gouv.fr" ? { ok: true, json: async () => codes } : { ok: true, json: async () => ({ total_pages: 1, data: [] }) });
+  await assert.rejects(chargerInstallations(vide, ICPE), "aucune installation lue : service en panne");
 });
