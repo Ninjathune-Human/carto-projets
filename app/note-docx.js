@@ -39,7 +39,8 @@ function octetsDataUrl(url) {
 }
 
 // Tableau des principales dispositions d'un règlement : largeur utile, colonne « Sujet » à 20 %, autres égales ;
-// en-tête en gras sur fond gris clair, répété en haut de page ; filets fins gris ; texte à 10 pt.
+// en-tête en gras sur fond gris clair, répété en haut de page ; filets fins gris ; texte à 10 pt. Une ligne
+// peut se couper d'une page à l'autre : insécables, les longues cellules d'un règlement laissent des pages à moitié vides.
 const LARGEUR_UTILE_TWIPS = PAGE.width - 2 * MARGE;
 function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }) {
   const premiere = Math.round(LARGEUR_UTILE_TWIPS * 0.2);
@@ -58,7 +59,7 @@ function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType,
     borders: { top: filet, bottom: filet, left: filet, right: filet, insideHorizontal: filet, insideVertical: filet },
     rows: [
       new TableRow({ tableHeader: true, children: b.entetes.map((t, i) => cellule(t, i, true)) }),
-      ...b.lignes.map((l) => new TableRow({ cantSplit: true, children: l.map((t, i) => cellule(t, i, false)) })),
+      ...b.lignes.map((l) => new TableRow({ children: l.map((t, i) => cellule(t, i, false)) })),
     ],
   });
 }
