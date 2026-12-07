@@ -11,6 +11,7 @@ import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
 import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
 import { REGLEMENTS_SISMIQUE } from "./reglements-sismique.js";
+import { REGLEMENT_PLUM } from "./reglements-plum.js";
 
 /** « A », « A et B », « A, B et C ». */
 export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).join(", ")} et ${liste.at(-1)}` : liste[0] ?? "");
@@ -94,4 +95,41 @@ export function tableauxDocument(fiche, codes) {
     }
   }
   return tableaux;
+}
+
+/**
+ * Fiche de document du règlement du PLUm pour les zones `codes` touchées et les communes `communes`
+ * ([{ code, nom }]) de l'étude : mêmes champs qu'une fiche de PPR (tableauxDocument s'y applique), une seule
+ * famille « toutes zones » portant les dispositions générales du règlement. Les spécificités locales d'une
+ * commune connue de la zone suivent la règle de la sous-zone (« À Cagnes-sur-Mer : … ») ; ses obligations
+ * s'ajoutent, précédées du nom de la commune si l'étude en compte plusieurs.
+ * Rend { fiche (null si aucune zone n'a de fiche), codes (zones retenues, dans l'ordre demandé),
+ * sansSpecificites (noms des communes de l'étude dont les spécificités ne sont pas reprises pour une zone
+ * retenue ; null si les communes sont inconnues) }.
+ */
+export function ficheZonesPlum(codes, communes = []) {
+  const { generales, zones: sources, ...document } = REGLEMENT_PLUM;
+  const retenues = [...new Set(codes)].filter((c) => sources[c]);
+  if (!retenues.length) return { fiche: null, codes: [], sansSpecificites: communes.length ? [] : null };
+  const sans = new Set();
+  const zones = {};
+  for (const code of retenues) {
+    const z = sources[code];
+    const locales = [];
+    for (const c of communes) {
+      if (z.communes[c.code]) locales.push(z.communes[c.code]);
+      else sans.add(c.nom);
+    }
+    const dispositions = {};
+    for (const s of document.sujets) {
+      const textes = [z.dispositions[s], ...locales.filter((l) => l.dispositions[s]).map((l) => `À ${l.nom} : ${l.dispositions[s]}`)].filter(Boolean);
+      if (textes.length) dispositions[s] = textes.join(". ");
+    }
+    const prefixe = (l, o) => (communes.length > 1 ? `À ${l.nom} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o);
+    zones[code] = { famille: "g", sens: z.sens, dispositions, obligations: [...z.obligations, ...locales.flatMap((l) => l.obligations.map((o) => prefixe(l, o)))] };
+  }
+  return {
+    fiche: { ...document, familles: { g: { libelle: "toutes zones", dispositions: generales } }, zones },
+    codes: retenues, sansSpecificites: communes.length ? [...sans] : null,
+  };
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { REFERENCE, ficheReglement, problemesFiche, tableauxDocument } from "../reglements.js";
+import { REFERENCE, ficheReglement, problemesFiche, tableauxDocument, ficheZonesPlum } from "../reglements.js";
+import { REGLEMENT_PLUM } from "../reglements-plum.js";
 
 // Fiche d'essai : deux familles, une zone sans disposition (NR), « Espaces verts » rempli en B3 seulement.
 const FICHE = {
@@ -264,4 +265,109 @@ test("fiche_sismique_fidele", () => {
   assert.match(g["Études et attestations"], /notamment pour les ERP/);
   assert.match(g["Bâtiments existants"], /non soumise au contrôle technique/);
   assert.match(g["Bâtiments existants"], /réfections notamment/);
+});
+
+// ---- Règlement des zones du PLUm (UPh et UBe), lu dans le règlement après la modification simplifiée n° 3
+// et la mise en compatibilité de la ligne 5 du tramway. Une sous-zone porte ses règles et, par commune, ses
+// spécificités locales.
+const CAGNES = { code: "06027", nom: "Cagnes-sur-Mer" };
+const NICE = { code: "06088", nom: "Nice" };
+
+test("reglement_plum_forme", () => {
+  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), ["UPh", "UBe"]);
+  assert.match(REGLEMENT_PLUM.approbation, /modification simplifiée n° 3 du 11 juillet 2025/);
+  assert.match(REGLEMENT_PLUM.approbation, /27 juillet 2026/);
+  assert.equal(REGLEMENT_PLUM.lien, "https://www.nicecotedazur.org/services/urbanisme/plum/plu-metropolitain-en-vigueur/");
+  assert.deepEqual(REGLEMENT_PLUM.sujets, ["Destinations interdites", "Destinations admises sous conditions", "Mixité sociale et fonctionnelle",
+    "Emprise au sol", "Hauteur", "Implantation par rapport aux voies", "Implantation par rapport aux limites séparatives", "Aspect extérieur",
+    "Espaces verts et abords", "Stationnement", "Performance énergétique", "Équipements d'intérêt collectif et services publics"]);
+  // Chaque fiche tirée du règlement est saine : sujets connus, articles cités, pas de tiret cadratin.
+  for (const communes of [[CAGNES], [NICE], []]) {
+    const { fiche } = ficheZonesPlum(["UPh", "UBe"], communes);
+    assert.deepEqual(problemesFiche(fiche), [], communes.map((c) => c.nom).join());
+  }
+  for (const z of Object.values(REGLEMENT_PLUM.zones)) {
+    for (const c of Object.values(z.communes)) {
+      for (const t of [...Object.values(c.dispositions), ...c.obligations]) assert.match(t, REFERENCE, t.slice(0, 40));
+    }
+  }
+});
+
+test("reglement_plum_zones_et_communes", () => {
+  // Zones sans fiche écartées ; l'ordre des codes demandés est gardé.
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFb7", "UPh"], [CAGNES]);
+  assert.deepEqual(codes, ["UBe", "UPh"]);
+  assert.deepEqual(Object.keys(fiche.zones), ["UBe", "UPh"]);
+  assert.deepEqual(sansSpecificites, []);
+  assert.equal(ficheZonesPlum(["UFb7"], [CAGNES]).fiche, null);
+  // Spécificités locales : à la suite de la règle de la sous-zone, sous le nom de la commune.
+  const hauteur = fiche.zones.UPh.dispositions.Hauteur;
+  assert.match(hauteur, /^15 m au plus, sauf hauteur portée au plan de zonage \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
+  // Ailleurs : la règle de la sous-zone seule, et la commune est dite sans spécificités reprises.
+  const ailleurs = ficheZonesPlum(["UPh"], [NICE]);
+  assert.equal(ailleurs.fiche.zones.UPh.dispositions.Hauteur, "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)");
+  assert.deepEqual(ailleurs.sansSpecificites, ["Nice"]);
+  assert.ok(!JSON.stringify(ailleurs.fiche).includes("Cagnes-sur-Mer : 30 m"));
+  // Deux communes dont une connue : ses spécificités sont nommées, l'autre est signalée.
+  assert.deepEqual(ficheZonesPlum(["UPh"], [NICE, CAGNES]).sansSpecificites, ["Nice"]);
+  // Communes inconnues : aucune spécificité affirmée.
+  const inconnues = ficheZonesPlum(["UBe"], []);
+  assert.equal(inconnues.sansSpecificites, null);
+  assert.ok(!JSON.stringify(inconnues.fiche).includes("Cagnes"));
+  // Obligations : celles de la sous-zone, puis celles de la commune.
+  assert.ok(fiche.zones.UBe.obligations.length > ficheZonesPlum(["UBe"], [NICE]).fiche.zones.UBe.obligations.length);
+});
+
+test("reglement_plum_fidele", () => {
+  const { fiche } = ficheZonesPlum(["UPh", "UBe"], [CAGNES]);
+  const d = (zone, sujet) => fiche.zones[zone].dispositions[sujet];
+  const o = (zone) => fiche.zones[zone].obligations.join("\n");
+  // UPh (tome 3, pages 109 à 119).
+  assert.match(d("UPh", "Destinations interdites"), /entrepôts.*industries.*garages collectifs.*\(art\. 1\.1\)\. À Cagnes-sur-Mer : les garages collectifs ne sont pas interdits \(art\. 1\.1\.3\)$/);
+  assert.match(d("UPh", "Destinations admises sous conditions"), /orientations d'aménagement et de programmation.*\(art\. 1\.2\)/);
+  assert.match(d("UPh", "Emprise au sol"), /^Non réglementée \(art\. 2\.1\.1\)$/);
+  assert.match(d("UPh", "Hauteur"), /un niveau de plus, de 3 m à l'égout, limité à 30 % de la surface de plancher du niveau inférieur/);
+  assert.match(d("UPh", "Implantation par rapport aux voies"), /10 m au moins de la limite du domaine public autoroutier concédé/);
+  assert.match(d("UPh", "Implantation par rapport aux voies"), /saillies de 1 m à 3,5 m du sol de l'espace public, de 2 m à 5 m du sol/);
+  assert.match(d("UPh", "Implantation par rapport aux limites séparatives"), /^Implantation admise jusqu'en limite séparative \(art\. 2\.1\.3\.2\)/);
+  assert.match(d("UPh", "Stationnement"), /à l'échelle de la ZAC/);
+  assert.match(d("UPh", "Performance énergétique"), /plus de 500 m² de surface de plancher : référentiel BDM, niveau argent au moins \(art\. 2\.3\)$/);
+  assert.match(d("UPh", "Mixité sociale et fonctionnelle"), /À Cagnes-sur-Mer : le pourcentage porte sur le nombre de logements/);
+  // UBe (tome 1, pages 159 à 171).
+  assert.match(d("UBe", "Destinations interdites"), /commerces de gros, entrepôts, industries, dépôts de véhicules, garages collectifs/);
+  assert.match(d("UBe", "Destinations admises sous conditions"), /commerces de détail de 300 m² de surface de plancher au plus/i);
+  assert.match(d("UBe", "Hauteur"), /^15 m à l'égout ; faîtage et hauteur frontale non réglementés \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : bâtiments en R\+4/);
+  assert.match(d("UBe", "Hauteur"), /attiques admis au-delà, de 3,50 m au plus sur 30 % de la surface de plancher du niveau inférieur/);
+  assert.match(d("UBe", "Hauteur"), /25 m à l'égout pour les services publics liés à l'activité ferroviaire/);
+  assert.match(d("UBe", "Implantation par rapport aux voies"), /^À l'alignement des voies ou de la limite de l'emprise publique/);
+  assert.match(d("UBe", "Implantation par rapport aux voies"), /1 m \(espace public de moins de 6 m\), 1,50 m \(de 6 à 12 m\), 2 m \(plus de 12 m\)/);
+  assert.match(d("UBe", "Implantation par rapport aux limites séparatives"), /^En limite séparative ou à 5 m au moins/);
+  assert.match(d("UBe", "Espaces verts et abords"), /10 % au moins du terrain en espaces verts, 15 % dans la trame verte et bleue, dont 60 % en pleine terre/);
+  assert.match(d("UBe", "Mixité sociale et fonctionnelle"), /400 m² ou plus : 40 % au plus de T1 et T2, dont 10 % au plus de T1/);
+  assert.match(d("UBe", "Mixité sociale et fonctionnelle"), /4,00 à 5,50 m le long des avenues commerçantes structurantes, de 3,50 m au moins le long des autres axes/);
+  // Dispositions générales du règlement, communes à toutes les zones.
+  const g = fiche.familles.g.dispositions;
+  assert.equal(fiche.familles.g.libelle, "toutes zones");
+  assert.match(g.Stationnement, /1 place pour 80 m² de surface de plancher et une par logement au moins.*logement social : 1 place pour 2 logements \(dispositions générales, art\. 15\.1\)$/);
+  assert.match(g["Équipements d'intérêt collectif et services publics"], /articles 2\.1\.1, 2\.1\.3 et 2\.4.*\(dispositions générales, art\. 13\)$/);
+  // Obligations : au futur, avec leur article ; celles que les deux zones partagent sont écrites à l'identique.
+  assert.match(o("UPh"), /La hauteur des constructions ne dépassera pas 15 m, sauf hauteur portée au plan de zonage ou admise par une spécificité locale \(art\. 2\.1\.2\)/);
+  assert.match(o("UBe"), /Les constructions s'implanteront à l'alignement des voies ou de la limite de l'emprise publique, sauf exception prévue par l'article \(art\. 2\.1\.3\.1\)/);
+  assert.match(o("UBe"), /10 % au moins du terrain sera aménagé en espaces verts \(15 % dans la trame verte et bleue\), dont 60 % en pleine terre \(art\. 2\.4\)/);
+  const communes = fiche.zones.UPh.obligations.filter((x) => fiche.zones.UBe.obligations.includes(x));
+  assert.ok(communes.some((x) => /orientations d'aménagement et de programmation/.test(x)));
+  assert.ok(communes.some((x) => /10 m au moins de la limite du domaine public autoroutier concédé/.test(x)));
+  assert.ok(communes.some((x) => /référentiel BDM/.test(x)));
+});
+
+test("reglement_plum_tableau", () => {
+  const { fiche, codes } = ficheZonesPlum(["UPh", "UBe"], [CAGNES]);
+  const [t, ...autres] = tableauxDocument(fiche, codes);
+  assert.equal(autres.length, 0);
+  assert.equal(t.titre, "Principales dispositions réglementaires des zones UPh et UBe du PLUm");
+  assert.deepEqual(t.entetes, ["Sujet", "Dispositions générales (toutes zones)", "Dispositions particulières (zone UPh)", "Dispositions particulières (zone UBe)"]);
+  assert.deepEqual(t.lignes.map((l) => l[0]), REGLEMENT_PLUM.sujets);
+  // Une seule zone : une colonne de zone.
+  const seule = ficheZonesPlum(["UBe"], [CAGNES]);
+  assert.deepEqual(tableauxDocument(seule.fiche, seule.codes)[0].entetes, ["Sujet", "Dispositions générales (toutes zones)", "Dispositions particulières (zone UBe)"]);
 });
