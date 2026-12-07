@@ -69,7 +69,8 @@ export function pointInstallation(d) {
 /**
  * Installations classées (API installations_classees) : raison sociale, adresse et état d'activité. Un
  * point partagé par trois établissements ou plus de la réponse est un centre de zone : « localisation
- * approchée », sans géométrie (aucune distance ne peut en être tirée).
+ * approchée », sans géométrie mais `nonMesure` (aucune distance ne peut en être tirée, et l'établissement
+ * n'est pas donné pour situé sur le terrain).
  */
 export function classerInstallations(json) {
   const lus = donnees(json);
@@ -84,7 +85,7 @@ export function classerInstallations(json) {
     const approchee = p && partages.get(p.join()) >= 3;
     const adresse = [d.adresse1, d.adresse2, d.adresse3, d.commune].map(texte).filter(Boolean).join(", ");
     const detail = [adresse, texte(d.etatActivite).toLowerCase(), approchee ? "localisation approchée" : ""].filter(Boolean).join(" ; ");
-    elements.push({ ...el(type, texte(d.raisonSociale), detail), ...(p && !approchee ? { geometrie: { x: p[0], y: p[1] } } : {}) });
+    elements.push({ ...el(type, texte(d.raisonSociale), detail), ...(p && !approchee ? { geometrie: { x: p[0], y: p[1] } } : { nonMesure: true }) });
   });
   return rangerElements(elements, ORDRE);
 }
@@ -113,12 +114,12 @@ function geometrieL93(g) {
 /**
  * Sites et sols pollués (API ssp : casias, instructions, conclusions_sis, conclusions_sup) : secteurs
  * d'information sur les sols, servitudes, sites suivis par l'administration (ex-BASOL), anciens sites
- * industriels et activités de service, avec le lien vers leur fiche et leur géométrie.
+ * industriels et activités de service, avec le lien vers leur fiche et leur géométrie (`nonMesure` sans elle).
  */
 export function classerSolsPollues(json) {
   const site = (type, d, nom, suite) => {
     const geometrie = geometrieL93(d.geom);
-    return { ...el(type, texte(nom), [texte(d.adresse), suite].filter(Boolean).join(" ; ")), ...lien(d.fiche_risque), ...(geometrie ? { geometrie } : {}) };
+    return { ...el(type, texte(nom), [texte(d.adresse), suite].filter(Boolean).join(" ; ")), ...lien(d.fiche_risque), ...(geometrie ? { geometrie } : { nonMesure: true }) };
   };
   const statut = (d) => texte(d.statut).toLowerCase();
   return rangerElements([

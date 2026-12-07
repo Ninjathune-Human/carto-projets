@@ -15,8 +15,8 @@ const INVENTAIRE = "L'inventaire, sans portée réglementaire directe, sera pris
 const TRAME = "Le projet prendra en compte la trame verte et bleue de la Métropole";
 const ABF = "l'accord de l'ABF sera requis dans la plupart des cas";
 const SEVESO = "Les zones d'effets de l'établissement Seveso seront vérifiées auprès de la DREAL (plan de prévention des risques technologiques ou porter à connaissance)";
-const ICPE = "Les dangers et les nuisances des installations classées voisines (bruit, trafic, rejets) seront pris en compte dans la conception du projet";
-const RADON = "l'entrée du radon dans les bâtiments sera limitée par des dispositions constructives (étanchéité du plancher bas, ventilation)";
+const ICPE = "Les dangers et les nuisances des installations classées relevées (bruit, trafic, rejets) seront pris en compte dans la conception du projet";
+const RADON = "des dispositions constructives limitant l'entrée du radon sont recommandées (étanchéité du plancher bas, ventilation)";
 
 /** Disposition par type de contrainte. */
 export const DISPOSITIONS = {
@@ -66,7 +66,7 @@ export const DISPOSITIONS = {
   "sis": "Sur un terrain compris dans le secteur d'information sur les sols, une étude de sols sera réalisée et l'attestation d'un bureau d'études certifié sera jointe à la demande de permis (C. env., art. L. 556-2)",
   "sup-sols": "Les restrictions d'usage de la servitude d'utilité publique seront respectées sur les terrains qu'elle grève",
   "site-pollue": "L'état des sols sera vérifié sur la fiche du site suivi par l'administration ; un diagnostic de pollution sera réalisé si le projet le touche",
-  "casias": "Un diagnostic de pollution des sols sera réalisé avant tout changement d'usage d'un ancien site industriel ou de service",
+  "casias": "Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site industriel ou de service, ou en change l'usage",
   "radon-3": `Le radon sera mesuré dans les établissements recevant du public concernés (CSP, art. D. 1333-32 et R. 1333-33) ; ${RADON}`,
   "radon-2": `${RADON[0].toUpperCase()}${RADON.slice(1)}`,
   // Milieux naturels

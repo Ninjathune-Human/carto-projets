@@ -21,7 +21,8 @@ De l'utilisateur (7 décembre 2026) : lot G en trois PR (Géorisques, puis bruit
 - **Radon** : API `radon?code_insee=` (plusieurs codes admis, pas de lecture au point) ; commune du point par `geo.api.gouv.fr/communes?lat=&lon=&fields=code`. Catégorie 1 : rien à signaler ; 2 et 3 : élément. Commune inconnue de l'API : carte injoignable.
 - **Dessin** : sols pollués et radon par le WMS de Géorisques (couches `SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP` et `RADON`) ; installations classées par l'appli (le WMS n'en dessine qu'une sur les 74 de l'API dans 3 km autour du MIN) : communes de la Métropole par `geo.api.gouv.fr/epcis/200030195/communes`, puis API par lots de dix codes (443 installations, 657 ko).
 - **Textes de loi vérifiés** : secteur d'information sur les sols, étude de sols et attestation d'un bureau d'études certifié jointe à la demande de permis (C. env., art. L. 556-2) ; radon, mesurage dans les établissements recevant du public listés (CSP, art. D. 1333-32 et R. 1333-33) en zone 3.
-- **Section à compléter supprimée** : l'amiante passe en « Mémoire du site », la qualité de l'air en « Mobilité et logistique ».
+- **Section à compléter supprimée** : l'amiante passe en « Mémoire du site », la qualité de l'air et le rappel des cartes de bruit (jusqu'au lot G2) en « Mobilité et logistique ».
+- **Après relecture** : un objet recensé sans mesure porte `nonMesure` et la note écrit « position non mesurée » ; lectures à rayon en une page de 1 000 objets (vérifié sur `cavites`, `installations_classees`, `ssp`), carte injoignable si l'API annonce d'autres pages ; radon et anciens sites : recommandations dites comme telles.
 
 Hors lot : distance des cavités et mouvements de terrain (même mécanisme, à étendre plus tard) ; lien vers la fiche d'une installation classée.
 

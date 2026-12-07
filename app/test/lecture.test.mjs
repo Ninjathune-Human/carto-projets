@@ -362,7 +362,7 @@ const API = "https://www.georisques.gouv.fr/api/v1";
 test("requete_georisques", () => {
   const point = versL93(7.262, 43.7031);
   assert.equal(requeteGeorisques({ api: "rga" }, point), `${API}/rga?latlon=7.262000,43.703100`);
-  assert.equal(requeteGeorisques({ api: "cavites", rayon: 500 }, point), `${API}/cavites?latlon=7.262000,43.703100&rayon=500&page_size=100`);
+  assert.equal(requeteGeorisques({ api: "cavites", rayon: 500 }, point), `${API}/cavites?latlon=7.262000,43.703100&rayon=500&page_size=1000`);
 });
 
 // Réponse de l'API : statut, corps texte (vide pour un 204).
@@ -514,13 +514,21 @@ test("lire_point_pollutions", async () => {
     radon: api({ data: [{ classe_potentiel: "3", code_insee: "06163", libelle_commune: "TENDE" }] }),
   });
   const r = await lirePoint({ point: POINT, calques: ["icpe", "solspollues", "radon"], fetch: f });
-  assert.deepEqual(r.icpe.elements, [{ type: "icpe-seveso-haut", numero: "", nom: "Usine", detail: "" }], "géométrie retirée au point");
+  assert.deepEqual(r.icpe.elements, [{ type: "icpe-seveso-haut", numero: "", nom: "Usine", detail: "" }], "géométrie et marque de mesure retirées au point");
   assert.deepEqual(r.solspollues.elements, [{ type: "sis", numero: "", nom: "Friche", detail: "1 rue X", url: "https://fiches-risques.brgm.fr/x" }]);
   assert.deepEqual(r.radon.elements, [{ type: "radon-3", numero: "", nom: "", detail: "" }]);
-  assert.ok(f.appels.some((a) => /installations_classees\?latlon=.*&rayon=500&page_size=100$/.test(a)));
-  assert.ok(f.appels.some((a) => /ssp\?latlon=.*&rayon=200&page_size=100$/.test(a)));
+  assert.ok(f.appels.some((a) => /installations_classees\?latlon=.*&rayon=500&page_size=1000$/.test(a)));
+  assert.ok(f.appels.some((a) => /ssp\?latlon=.*&rayon=200&page_size=1000$/.test(a)));
   assert.ok(f.appels.includes(`${API}/radon?code_insee=06163`));
   // Réponses vides : rien à signaler ; radon sans commune connue : injoignable.
   const vide = await lirePoint({ point: POINT, calques: ["icpe", "solspollues", "radon"], fetch: fetchGeorisques({ installations_classees: api("", 204), ssp: api("", 204), communes: { ok: true, json: async () => [] } }) });
   assert.deepEqual([vide.icpe, vide.solspollues, vide.radon], [{ elements: [] }, { elements: [] }, { erreur: true }]);
+  // Liste coupée par la pagination : injoignable, jamais « rien ».
+  const coupe = await lirePoint({ point: POINT, calques: ["icpe", "cavites"], fetch: fetchGeorisques({ installations_classees: api({ total_pages: 2, data: [] }), cavites: api({ total_pages: 4, data: [{ nom: "Grotte", type: "naturelle" }] }) }) });
+  assert.deepEqual([coupe.icpe, coupe.cavites], [{ erreur: true }, { erreur: true }]);
+  // Radon : une commune demandée absente de la réponse ne vaut pas « catégorie 1 ».
+  const manque = async (adresse) => (new URL(adresse).hostname === "geo.api.gouv.fr"
+    ? { ok: true, json: async () => [{ code: adresse.includes("lon=7.19") ? "06123" : "06088" }] } : api({ data: [{ classe_potentiel: "1", code_insee: "06088", libelle_commune: "NICE" }] }));
+  const classer = (j) => j.data.map((d) => ({ type: `radon-${d.classe_potentiel}` }));
+  assert.deepEqual(await lireParCommunes(manque, "radon", [POINT, versL93(7.19, 43.68)], classer, 1000), { erreur: true });
 });

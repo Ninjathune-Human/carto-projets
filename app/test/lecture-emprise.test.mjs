@@ -345,11 +345,14 @@ test("mesurer_recenses", () => {
     { type: "casias", numero: "", nom: "sans géométrie", detail: "" },
     { type: "site-pollue", numero: "", nom: "voisin", detail: "", distance: 12, vers: [1, 0], aire: 0, proche: true },
   ]);
-  // Sans mesure : la géométrie est retirée, rien n'est écarté ni affirmé.
-  assert.deepEqual(mesurerRecenses(lus, null, 200).map((x) => [x.nom, Object.keys(x).length]), lus.map((x) => [x.nom, 4]));
-  // Mesure qui lève ou sans distance : élément gardé sans mesure.
-  assert.deepEqual(mesurerRecenses([lus[1]], () => { throw new Error("géométrie invalide"); }, 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
-  assert.deepEqual(mesurerRecenses([lus[1]], () => ({ distance: NaN }), 200), [{ type: "casias", numero: "", nom: "loin", detail: "" }]);
+  // Sans mesure : la géométrie est retirée, rien n'est écarté ; un objet qui portait une géométrie, ou que le
+  // classement dit non mesurable, est dit « non mesuré » (il n'est pas affirmé sur le terrain).
+  assert.deepEqual(mesurerRecenses(lus, null, 200).map((x) => [x.nom, x.nonMesure ?? false, "geometrie" in x]),
+    lus.map((x) => [x.nom, x.nom !== "sans géométrie", false]), "un objet sans géométrie ni marque (cavité) reste tel quel");
+  assert.deepEqual(mesurerRecenses([{ ...lus[2], nonMesure: true }], mesurer, 200), [{ type: "casias", numero: "", nom: "sans géométrie", detail: "", nonMesure: true }]);
+  // Mesure qui lève ou sans distance : élément gardé, non mesuré.
+  assert.deepEqual(mesurerRecenses([lus[1]], () => { throw new Error("géométrie invalide"); }, 200), [{ type: "casias", numero: "", nom: "loin", detail: "", nonMesure: true }]);
+  assert.deepEqual(mesurerRecenses([lus[1]], () => ({ distance: NaN }), 200), [{ type: "casias", numero: "", nom: "loin", detail: "", nonMesure: true }]);
   assert.deepEqual(mesurerRecenses([], mesurer, 200), []);
 });
 
@@ -364,12 +367,19 @@ test("lire_emprise_pollutions", async () => {
   const icpe = new URL(f.appels.find((a) => a.includes("installations_classees")));
   assert.equal(icpe.searchParams.get("rayon"), String(Math.ceil(Math.hypot(50, 50) + 500)), "rayon de l'emprise plus celui de la carte");
   assert.equal(new URL(f.appels.find((a) => a.includes("/api/v1/ssp"))).searchParams.get("rayon"), String(Math.ceil(Math.hypot(50, 50) + 200)));
-  assert.deepEqual(r.solspollues.elements, [{ type: "casias", numero: "", nom: "Garage", detail: "en arrêt" }], "sans géométrie : gardé sans mesure");
+  assert.deepEqual(r.solspollues.elements, [{ type: "casias", numero: "", nom: "Garage", detail: "en arrêt", nonMesure: true }], "sans géométrie : gardé, non mesuré");
   // Radon : communes du centre et des sommets, une seule demande, catégorie la plus forte.
   assert.deepEqual(r.radon.elements.map((e) => e.type), ["radon-2"]);
   assert.equal(f.appels.filter((a) => a.includes("geo.api.gouv.fr/communes")).length, 5);
   assert.equal(f.appels.filter((a) => a.includes("/api/v1/radon")).length, 1);
   // Sans mesure (panneau) : rien d'écarté, rien d'affirmé sur la position.
   const sans = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: fetchEmprise(), delai: 1000 });
-  assert.deepEqual(sans.icpe.elements.map((e) => [e.nom, Object.keys(e).sort().join()]), ["Loin", "Près", "Dedans"].map((n) => [n, "detail,nom,numero,type"]));
+  assert.deepEqual(sans.icpe.elements.map((e) => [e.nom, Object.keys(e).sort().join()]), ["Loin", "Près", "Dedans"].map((n) => [n, "detail,nom,nonMesure,numero,type"]));
+  // Liste coupée par la pagination de l'API : la carte ne peut pas dire ce qu'elle n'a pas lu.
+  const coupe = (chemin, corps) => { const base = fetchEmprise(); return async (adresse, options) => (adresse.includes(chemin) ? json(corps) : base(adresse, options)); };
+  const tronquee = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: coupe("installations_classees", { total_pages: 2, data: [] }), delai: 1000 });
+  assert.deepEqual(tronquee.icpe, { erreur: true });
+  const sols = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: coupe("/api/v1/ssp", { casias: { total_pages: 3, data: [] }, instructions: { total_pages: 1, data: [] } }), delai: 1000 });
+  assert.deepEqual(sols.solspollues, { erreur: true });
+  assert.deepEqual((await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: coupe("/api/v1/cavites", { total_pages: 0, data: [] }), delai: 1000 })).cavites, { elements: [] }, "aucune page : rien à signaler");
 });

@@ -24,8 +24,9 @@ const DEMI_COTE_M = (400 * 1000 * 0.0254 / 96) / 2;
 const PIXEL_M = DEMI_COTE_M / 200;
 // Entités lues au plus par couche du GPU (large : une liste tronquée passerait pour complète).
 export const MAX_ENTITES_GPU = 200;
-// Objets recensés lus au plus par carte de Géorisques, dans leur rayon (même raison).
-const MAX_RECENSES_GEORISQUES = 100;
+// Objets recensés lus au plus par carte de Géorisques, dans leur rayon : une page de l'API (1 000 admis,
+// vérifié le 7 décembre 2026 sur cavites, installations_classees et ssp) ; au-delà, listeComplete refuse.
+const MAX_RECENSES_GEORISQUES = 1000;
 
 /** Adresse d'un identify sur les sous-couches `couches` du service `url`, au point [x, y] (Lambert 93). */
 export function requeteIdentify(url, [x, y], couches, tolerance = 3) {
@@ -99,6 +100,18 @@ export function requeteCommune([x, y]) {
 /** Adresse de la lecture par communes (codes INSEE) d'une carte de Géorisques connue à la commune (`api` : radon). */
 export function requeteCommunes(api, codes) {
   return `${URL_GEORISQUES_API}/${api}?code_insee=${codes.join(",")}`;
+}
+
+/**
+ * Réponse d'une lecture à rayon, telle quelle si elle tient en une page ; lève si l'API en annonce d'autres
+ * (total_pages de la réponse, ou de l'une des listes d'une réponse composée comme ssp) : une liste coupée
+ * passerait pour complète.
+ */
+export function listeComplete(json) {
+  const pages = (o) => Number(o?.total_pages) || 0;
+  const listes = json && typeof json === "object" ? [json, ...Object.values(json)] : [];
+  if (listes.some((o) => pages(o) > 1)) throw new Error("liste coupée par la pagination");
+  return json;
 }
 
 // Corps d'une réponse de Géorisques : null si elle est vide (204, ou corps vide : l'API des argiles hors
@@ -282,7 +295,11 @@ export async function lireParCommunes(fetchFn, api, points, classer, delai, sign
   const lus = await Promise.all(points.map((p) => lireService(fetchFn, requeteCommune(p), code, delai, signal)));
   const codes = [...new Set(lus.filter((c) => typeof c === "string" && c))];
   if (lus.some((c) => typeof c !== "string") || codes.length === 0) return { erreur: true };
-  return lireService(fetchFn, requeteCommunes(api, codes), (j) => ({ elements: classer(j) }), delai, signal, corpsGeorisques);
+  // Chaque commune demandée doit être rendue : une commune absente ne vaut pas « rien à signaler ».
+  return lireService(fetchFn, requeteCommunes(api, codes), (j) => {
+    if ((Array.isArray(j?.data) ? j.data.length : 0) < codes.length) throw new Error("commune absente de la réponse");
+    return { elements: classer(j) };
+  }, delai, signal, corpsGeorisques);
 }
 
 /** Nom de la commune au code INSEE (geo.api.gouv.fr) ; le code en cas d'échec. */
@@ -377,9 +394,10 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     if (c.services[0].commune) {
       lecture = lireParCommunes(fetchFn, c.services[0].api, [point], c.classer, delai, signal);
     } else if (c.services[0].api) {
-      // La géométrie d'un objet recensé ne sert qu'à la lecture d'une emprise.
-      lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point), (j) => ({ elements: c.classer(j).map(({ geometrie, ...e }) => e) }), delai, signal,
-        corpsGeorisques);
+      // La géométrie d'un objet recensé et sa marque de mesure ne servent qu'à la lecture d'une emprise.
+      const rayon = Boolean(c.services[0].rayon);
+      lecture = lireService(fetchFn, requeteGeorisques(c.services[0], point),
+        (j) => ({ elements: c.classer(rayon ? listeComplete(j) : j).map(({ geometrie, nonMesure, ...e }) => e) }), delai, signal, corpsGeorisques);
     } else if (c.services.every((s) => s.gpu)) {
       lecture = Promise.all(c.services.map((s) =>
         lireService(fetchFn, requeteGpu(s, point), (j) => lireGpu(j, s.gpu), delai, signal),

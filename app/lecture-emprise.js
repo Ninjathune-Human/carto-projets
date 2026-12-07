@@ -5,7 +5,7 @@
 
 import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
 import {
-  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes,
+  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes, listeComplete,
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
@@ -279,13 +279,16 @@ function marquerProches(surEmprise, surElargie) {
  * Objets recensés d'une carte à rayon (installations classées, sols pollués), géométrie retirée. Avec
  * `mesurer`, chaque objet qui en portait une reçoit sa distance à l'emprise, sa direction, sa part
  * (polygone) et `proche: true` hors de l'emprise ; un objet à plus de `rayon` m de l'emprise est écarté (la
- * demande, un cercle autour du centre, déborde), et chaque type est rangé du plus près au plus loin.
+ * demande, un cercle autour du centre, déborde), et chaque type est rangé du plus près au plus loin. Un
+ * objet resté sans mesure alors qu'il était localisable porte `nonMesure: true`.
  */
 export function mesurerRecenses(elements, mesurer, rayon) {
   const lus = [];
-  for (const { geometrie, ...e } of elements) {
+  for (const { geometrie, nonMesure, ...e } of elements) {
     const m = geometrie && mesurer ? mesureSure(mesurer, geometrie) : {};
-    if (!Number.isFinite(m.distance)) { lus.push(e); continue; }
+    // Sans mesure, un objet localisable (ou dit non mesurable par le classement) est marqué : la note ne le
+    // donne pas pour situé sur le terrain. Un objet sans géométrie ni marque (cavité) reste tel quel.
+    if (!Number.isFinite(m.distance)) { lus.push(geometrie || nonMesure ? { ...e, nonMesure: true } : e); continue; }
     if (m.distance > rayon) continue;
     lus.push({ ...e, distance: m.distance, ...(m.vers ? { vers: m.vers } : {}), ...(Number.isFinite(m.aire) ? { aire: m.aire } : {}), ...(m.distance > 0 ? { proche: true } : {}) });
   }
@@ -330,7 +333,7 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
     if (s.commune) return lireParCommunes(fetchFn, s.api, pointsEchantillon(anneaux), c.classer, delai, signal);
     if (s.api && s.rayon) {
       const rayon = Math.ceil(rayonEmprise(anneaux, centre) + s.rayon);
-      return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: mesurerRecenses(c.classer(j), mesurer, s.rayon) }), corpsGeorisques);
+      return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: mesurerRecenses(c.classer(listeComplete(j)), mesurer, s.rayon) }), corpsGeorisques);
     }
     if (s.api) {
       return Promise.all(pointsEchantillon(anneaux).map((p) => lire(requeteGeorisques({ api: s.api }, p), (j) => c.classer(j), corpsGeorisques)))

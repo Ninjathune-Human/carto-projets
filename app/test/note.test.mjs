@@ -620,6 +620,16 @@ test("plan_note_pollutions", () => {
   assert.deepEqual(titres.slice(2), ["1 – Sols et autres risques naturels", "2 – Risques incendie et technologique", "3 – Pollutions et nuisances",
     "4 – Nappe et perméabilité", "5 – Sols et fondations", "6 – Mobilité et logistique", "7 – Énergie", "8 – Réseaux", "9 – Végétalisation", "10 – Mémoire du site", "Sources et réserves"]);
   assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Qualité de l'air aux abords des voies \(AtmoSud\)/);
+  assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Cartes de bruit et classement sonore des voies/, "rappel gardé tant que le bruit n'a pas sa carte");
+  // Objet non mesuré (localisation approchée, géométrie absente, lecture sans mesure) : jamais donné pour sur le terrain.
+  resultat.icpe = { elements: [el("icpe-autorisation", "ESSO", { distance: 320, vers: [1, 0], proche: true }), el("icpe-autorisation", "MICHELIN", { detail: "ZI ; localisation approchée", nonMesure: true })] };
+  resultat.solspollues = { elements: [...["A", "B", "C"].map((nom) => el("casias", nom, { nonMesure: true })), el("casias", "", { nonMesure: true }), el("casias", "", { detail: "autre", nonMesure: true })] };
+  const flou = planNote(entreesNote(resultat));
+  assert.deepEqual(flou.find((b) => b.type === "puces").items.slice(1), [
+    "Risques incendie et technologique : installation classée soumise à autorisation, ESSO (à 320 m) ; installation classée soumise à autorisation, MICHELIN (position non mesurée).",
+    "Pollutions et nuisances : ancien site industriel ou activité de service (CASIAS), 5 éléments (position non mesurée).",
+  ]);
+  assert.match(flou.map(texte).join("\n"), /Installation classée soumise à autorisation, MICHELIN \(position non mesurée ; ZI ; localisation approchée\)/);
   assert.match(section(blocs, "10 – Mémoire du site", "Sources et réserves").map(texte).join("\n"), /Repérage de l'amiante avant démolition/);
   assert.ok(!/Diagnostic de pollution des sols, installations classées voisines/.test(tout));
 });

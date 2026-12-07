@@ -33,7 +33,9 @@ test("installations_classees", () => {
   // Coordonnées hors Lambert 93 : repli sur la longitude et la latitude ; sans coordonnées : pas de géométrie.
   const [x, y] = versL93(7.204219, 43.673999);
   assert.deepEqual(classerInstallations(page([icpe({ systemeCoordonneesAIOT: "4326" })]))[0].geometrie, { x, y });
-  assert.ok(!("geometrie" in classerInstallations(page([icpe({ coordonneeXAIOT: null, longitude: null })]))[0]));
+  const sansPoint = classerInstallations(page([icpe({ coordonneeXAIOT: null, longitude: null })]))[0];
+  assert.ok(!("geometrie" in sansPoint) && sansPoint.nonMesure === true, "sans coordonnées : position dite non mesurée");
+  assert.ok(!("nonMesure" in classerInstallations(page([icpe({})]))[0]));
 });
 
 test("installations_au_meme_point", () => {
@@ -43,7 +45,7 @@ test("installations_au_meme_point", () => {
     icpe({ raisonSociale: "MICHELIN", ...z }), icpe({ raisonSociale: "CHIMITEX", regime: "Autres régimes", ...z }),
     icpe({ raisonSociale: "EMA", regime: "Non ICPE", ...z }), icpe({}),
   ]));
-  assert.deepEqual(lus.map((e) => [e.nom, "geometrie" in e]), [["MICHELIN", false], ["COTE D'AZUR HABITAT (Ex Dalkia)", true]]);
+  assert.deepEqual(lus.map((e) => [e.nom, "geometrie" in e, e.nonMesure ?? false]), [["MICHELIN", false, true], ["COTE D'AZUR HABITAT (Ex Dalkia)", true, false]]);
   assert.match(lus[0].detail, / ; localisation approchée$/);
   // Deux au même point (deux arrêtés d'un même site) : localisation gardée.
   const deux = classerInstallations(page([icpe({ raisonSociale: "ESSO", ...z }), icpe({ raisonSociale: "SASCA", ...z })]));
@@ -79,10 +81,10 @@ test("sols_pollues", () => {
   assert.deepEqual(lus[0].geometrie, { rings: [anneau] });
   // Servitude d'utilité publique : même forme que les secteurs d'information.
   const sup = classerSolsPollues(ssp({ conclusions_sup: page([{ nom: "Ancienne usine à gaz", adresse: "", fiche_risque: "ftp://x", geom: null }]) }));
-  assert.deepEqual(sup[1], { type: "sup-sols", numero: "", nom: "Ancienne usine à gaz", detail: "" }, "ni lien hors http(s), ni géométrie absente");
+  assert.deepEqual(sup[1], { type: "sup-sols", numero: "", nom: "Ancienne usine à gaz", detail: "", nonMesure: true }, "ni lien hors http(s), ni géométrie : position non mesurée");
   // Statut indéterminé : pas dit ; géométrie illisible : élément gardé sans géométrie.
   const flou = classerSolsPollues({ casias: page([{ nom_etablissement: "Serrurerie", adresse: "", statut: "Indéterminé", geom: { type: "Point", coordinates: ["a", 2] } }]) });
-  assert.deepEqual(flou, [{ type: "casias", numero: "", nom: "Serrurerie", detail: "" }]);
+  assert.deepEqual(flou, [{ type: "casias", numero: "", nom: "Serrurerie", detail: "", nonMesure: true }]);
   assert.ok(!("geometrie" in classerSolsPollues({ conclusions_sis: page([{ nom: "S", geom: { type: "MultiPolygon", coordinates: [[[[7.2, 43.6], [7.3, 43.6]]]] } }]) })[0]));
 });
 

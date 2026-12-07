@@ -145,12 +145,12 @@ test("charger_installations", async () => {
     const f = async (adresse) => {
       appels.push(adresse);
       const u = new URL(adresse);
-      if (u.hostname === "geo.api.gouv.fr") return typeof communes === "function" ? communes() : { ok: true, json: async () => communes };
+      if (u.hostname === "geo.api.gouv.fr") return typeof communes === "function" ? communes() : { ok: true, text: async () => JSON.stringify(communes) };
       const lot = u.searchParams.get("code_insee").split(",");
       const page = Number(u.searchParams.get("page") ?? 1);
-      if (panne === lot[0]) return { ok: false, status: 500, json: async () => ({}) };
+      if (panne === lot[0]) return { ok: false, status: 500, text: async () => "" };
       const total = pages[lot[0]] ?? 1;
-      return { ok: true, json: async () => ({ total_pages: total, data: [inst(Number(lot[0]) * 10 + page), inst(0, "Non ICPE"), inst(1, "Autres régimes")] }) };
+      return { ok: true, text: async () => JSON.stringify({ total_pages: total, data: [inst(Number(lot[0]) * 10 + page), inst(0, "Non ICPE"), inst(1, "Autres régimes")] }) };
     };
     f.appels = appels;
     return f;
@@ -162,10 +162,20 @@ test("charger_installations", async () => {
   assert.equal(f.appels[1], `https://www.georisques.gouv.fr/api/v1/installations_classees?code_insee=${codes.slice(0, 10).map((c) => c.code).join(",")}&page_size=1000&page=1`);
   assert.equal(f.appels.length, 5, "trois lots, dont un de deux pages");
   // Échecs : communes ou page en erreur, aucune commune, aucune installation.
-  await assert.rejects(chargerInstallations(fabrique({ communes: () => ({ ok: false, status: 503, json: async () => [] }) }), ICPE));
+  await assert.rejects(chargerInstallations(fabrique({ communes: () => ({ ok: false, status: 503, text: async () => "[]" }) }), ICPE));
   await assert.rejects(chargerInstallations(fabrique({ communes: [] }), ICPE), "aucune commune");
   await assert.rejects(chargerInstallations(fabrique({ communes: { message: "x" } }), ICPE), "réponse illisible");
   await assert.rejects(chargerInstallations(fabrique({ panne: "06011" }), ICPE), "lot en erreur");
-  const vide = async (adresse) => (new URL(adresse).hostname === "geo.api.gouv.fr" ? { ok: true, json: async () => codes } : { ok: true, json: async () => ({ total_pages: 1, data: [] }) });
+  const vide = async (adresse) => (new URL(adresse).hostname === "geo.api.gouv.fr" ? { ok: true, text: async () => JSON.stringify(codes) } : { ok: true, text: async () => JSON.stringify({ total_pages: 1, data: [] }) });
   await assert.rejects(chargerInstallations(vide, ICPE), "aucune installation lue : service en panne");
+  // Lot sans établissement (corps vide, 204, data null) : zéro point pour ce lot, les autres sont gardés.
+  const troue = async (adresse) => {
+    const u = new URL(adresse);
+    if (u.hostname === "geo.api.gouv.fr") return { ok: true, text: async () => JSON.stringify(codes) };
+    const premier = u.searchParams.get("code_insee").split(",")[0];
+    if (premier === "06001") return { ok: true, status: 204, text: async () => "" };
+    if (premier === "06011") return { ok: true, status: 200, text: async () => JSON.stringify({ total_pages: 0, data: null }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total_pages: 1, data: [inst(7)] }) };
+  };
+  assert.deepEqual(await chargerInstallations(troue, ICPE), [[7, 10]]);
 });

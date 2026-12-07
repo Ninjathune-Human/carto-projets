@@ -124,7 +124,8 @@ export async function chargerInstallations(fetchFn, service, signal) {
   const lire = async (adresseLue) => {
     const reponse = await fetchFn(adresseLue, { signal });
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
-    return reponse.json();
+    const corps = await reponse.text();
+    return corps.trim() ? JSON.parse(corps) : null;
   };
   const communes = await lire(URL_COMMUNES_METROPOLE);
   const codes = (Array.isArray(communes) ? communes : []).map((c) => c?.code).filter((c) => typeof c === "string" && c);
@@ -134,9 +135,9 @@ export async function chargerInstallations(fetchFn, service, signal) {
     const lot = codes.slice(i, i + LOT_COMMUNES).join(",");
     for (let page = 1, total = 1; page <= total && page <= PAGES_MAX; page++) {
       const json = await lire(`${service.installations}/installations_classees?code_insee=${lot}&page_size=${PAGE_INSTALLATIONS}&page=${page}`);
-      if (!Array.isArray(json?.data)) throw new Error("réponse sans installations");
-      total = Number(json.total_pages) || 1;
-      points.push(...json.data.filter(installationRetenue).map(pointInstallation).filter(Boolean));
+      // Lot sans établissement (corps vide, data absent) : aucun point, les autres lots restent lus.
+      total = Number(json?.total_pages) || 1;
+      points.push(...(Array.isArray(json?.data) ? json.data : []).filter(installationRetenue).map(pointInstallation).filter(Boolean));
     }
   }
   if (points.length === 0) throw new Error("aucune installation lue");

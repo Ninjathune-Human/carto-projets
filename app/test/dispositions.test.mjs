@@ -29,7 +29,11 @@ test("dispositions_regroupees", () => {
   // Secteur d'information sur les sols : l'obligation ne vaut que pour un terrain du secteur (il peut n'être que voisin).
   assert.match(dispositionType("sis"), /^Sur un terrain compris dans le secteur d'information sur les sols, .*\(C\. env\., art\. L\. 556-2\)$/);
   assert.match(dispositionType("radon-3"), /\(CSP, art\. D\. 1333-32 et R\. 1333-33\)/);
-  assert.match(dispositionType("radon-2"), /^L'entrée du radon dans les bâtiments sera limitée/);
+  // Recommandations dites comme telles : la note n'affirme pas d'obligation que le texte cité ne porte pas.
+  assert.equal(dispositionType("radon-2"), "Des dispositions constructives limitant l'entrée du radon sont recommandées (étanchéité du plancher bas, ventilation)");
+  assert.match(dispositionType("radon-3"), /R\. 1333-33\) ; des dispositions constructives limitant l'entrée du radon sont recommandées/);
+  assert.match(dispositionType("casias"), /^Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site/);
+  assert.match(dispositionType("icpe-autorisation"), /des installations classées relevées/);
   // Pas d'obligation ajoutée au texte de la fiche : étude d'impact seulement si le projet en doit une,
   // logements nouveaux seuls visés en zone de bruit fort, balisage des seuls obstacles désignés.
   assert.match(dispositionType("znieff2"), /sera pris en compte, le cas échéant, dans l'étude d'impact du projet$/);
