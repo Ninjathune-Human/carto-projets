@@ -14,7 +14,7 @@ const SUJETS = ["Destinations interdites", "Destinations admises sous conditions
 
 // Dispositions générales du règlement, communes à toutes les zones.
 const GENERALES = {
-  "Stationnement": "Normes par destination, selon la desserte en transports en commun, sauf règle ou spécificité locale de l'article 2.5 de la zone ; logement dans le corridor de transports en commun : 1 place pour 80 m² de surface de plancher et une par logement au moins ; logement social : 1 place pour 2 logements (dispositions générales, art. 15.1)",
+  "Stationnement": "Normes par destination, selon le secteur de desserte porté aux documents graphiques, sauf règle ou spécificité locale de l'article 2.5 de la zone. Logement, dans le corridor de transports en commun : 1 place pour 80 m² de surface de plancher et une par logement au moins, logement social : 1 place pour 2 logements ; en secteur d'intérêt métropolitain : 1 place pour 60 m², logement social : 1 place pour 2 logements ; en secteur intermédiaire : 1,2 place par logement, logement social : 1 place par logement ; hors corridor : 1 place pour 80 m² de surface de plancher plus 1 place par logement, logement social : 1 place par logement (dispositions générales, art. 15.1)",
   "Performance énergétique": "Consommation d'énergie primaire inférieure de 15 % au Cepmax de la réglementation thermique 2012 ; constructions de plus de 500 m² de surface de plancher : référentiel environnemental au choix, de niveau équivalent au bronze du référentiel BDM au moins ; dans l'opération d'intérêt national Éco-Vallée : référentiel Ecovallée qualité (dispositions générales, art. 24)",
   "Équipements d'intérêt collectif et services publics": "Là où le règlement les admet, ils peuvent être édifiés nonobstant les articles 2.1.1, 2.1.3 et 2.4 de la zone, sauf disposition contraire ; les locaux techniques et industriels des administrations publiques ne sont pas tenus par les hauteurs de zone (dispositions générales, art. 13)",
 };
@@ -94,7 +94,7 @@ const UBE = {
     "Implantation par rapport aux voies": `À l'alignement des voies ou de la limite de l'emprise publique ; ordonnancement différent admis pour une composition d'ensemble ; piscines à 3 m au moins ; ${COURS_D_EAU} (art. 2.1.3.1)`,
     "Implantation par rapport aux limites séparatives": "En limite séparative ou à 5 m au moins ; piscines à 3 m au moins (art. 2.1.3.2)",
     "Aspect extérieur": `Toitures-terrasses admises, traitées comme une cinquième façade ; installations techniques en toiture de 1 m au plus, hors antennes et édicules d'ascenseur ; climatiseurs invisibles de l'espace public, interdits en saillie sur la façade principale et sur rue ; ${CLOTURES} (art. 2.2 et cahier de prescriptions architecturales)`,
-    "Espaces verts et abords": "10 % au moins du terrain en espaces verts, 15 % dans la trame verte et bleue, dont 60 % en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Espaces verts et abords": "10 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
     "Stationnement": "Normes des dispositions générales (art. 2.5)",
   },
   obligations: [
@@ -102,7 +102,7 @@ const UBE = {
     "La hauteur des constructions ne dépassera pas 15 m à l'égout, sauf spécificité locale (art. 2.1.2)",
     "Les constructions s'implanteront à l'alignement des voies ou de la limite de l'emprise publique, sauf exception prévue par l'article (art. 2.1.3.1)",
     "Les constructions s'implanteront en limite séparative ou à 5 m au moins (art. 2.1.3.2)",
-    "10 % au moins du terrain sera aménagé en espaces verts (15 % dans la trame verte et bleue), dont 60 % en pleine terre (art. 2.4)",
+    "10 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
     O_COMPOSTAGE,
     O_PLUVIAL,
   ],

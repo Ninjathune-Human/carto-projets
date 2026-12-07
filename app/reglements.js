@@ -102,7 +102,8 @@ export function tableauxDocument(fiche, codes) {
  * ([{ code, nom }]) de l'étude : mêmes champs qu'une fiche de PPR (tableauxDocument s'y applique), une seule
  * famille « toutes zones » portant les dispositions générales du règlement. Les spécificités locales d'une
  * commune connue de la zone suivent la règle de la sous-zone (« À Cagnes-sur-Mer : … ») ; ses obligations
- * s'ajoutent, précédées du nom de la commune si l'étude en compte plusieurs.
+ * s'ajoutent, précédées du nom de la commune si l'étude en compte plusieurs. Une commune saisie à la main n'a
+ * pas de code INSEE : elle est reconnue à son nom, sans égard à la casse, aux accents ni aux traits d'union.
  * Rend { fiche (null si aucune zone n'a de fiche), codes (zones retenues, dans l'ordre demandé),
  * sansSpecificites (noms des communes de l'étude dont les spécificités ne sont pas reprises pour une zone
  * retenue ; null si les communes sont inconnues) }.
@@ -110,6 +111,7 @@ export function tableauxDocument(fiche, codes) {
 export function ficheZonesPlum(codes, communes = []) {
   const { generales, zones: sources, ...document } = REGLEMENT_PLUM;
   const retenues = [...new Set(codes)].filter((c) => sources[c]);
+  const cle = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (!retenues.length) return { fiche: null, codes: [], sansSpecificites: communes.length ? [] : null };
   const sans = new Set();
   const zones = {};
@@ -117,7 +119,8 @@ export function ficheZonesPlum(codes, communes = []) {
     const z = sources[code];
     const locales = [];
     for (const c of communes) {
-      if (z.communes[c.code]) locales.push(z.communes[c.code]);
+      const locale = z.communes[c.code] ?? Object.values(z.communes).find((l) => cle(l.nom) === cle(c.nom));
+      if (locale) locales.push(locale);
       else sans.add(c.nom);
     }
     const dispositions = {};

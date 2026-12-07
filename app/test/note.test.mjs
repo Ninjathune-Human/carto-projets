@@ -698,7 +698,7 @@ test("plan_note_reglement_plum", () => {
   const ligne = (sujet) => tableau.lignes.find((l) => l[0] === sujet);
   assert.match(ligne("Hauteur")[2], /^15 m au plus.*À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
   assert.match(ligne("Hauteur")[3], /À Cagnes-sur-Mer : bâtiments en R\+4/);
-  assert.doesNotMatch(tout, /spécificités locales .* ne sont pas reprises/);
+  assert.doesNotMatch(tout, /spécificités locales/);
   // Le tableau suit les faits et précède la référence.
   const i = (p) => urba.findIndex(p);
   assert.ok(i((b) => b.type === "puces" && /Zone UPh/.test(texte(b))) < i((b) => b.type === "tableau"));
@@ -717,6 +717,9 @@ test("plan_note_reglement_plum", () => {
     urba = urbanisme(resultat, communes);
     tout = urba.map(texte).join("\n");
     assert.match(tout, reserve);
+    // La réserve suit les chiffres en n.2 : première des obligations du PLUm.
+    const lieu = communes.length ? "de Nice" : "de la commune";
+    assert.equal(urba.filter((b) => b.type === "puces").at(-1).items[0], `Les spécificités locales ${lieu}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent ;`);
     assert.doesNotMatch(tout, /Cagnes/);
     assert.equal(urba.filter((b) => b.type === "tableau")[0].lignes.find((l) => l[0] === "Hauteur")[2], "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)");
   }

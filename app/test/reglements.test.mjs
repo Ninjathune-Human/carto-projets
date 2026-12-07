@@ -310,6 +310,12 @@ test("reglement_plum_zones_et_communes", () => {
   assert.ok(!JSON.stringify(ailleurs.fiche).includes("Cagnes-sur-Mer : 30 m"));
   // Deux communes dont une connue : ses spécificités sont nommées, l'autre est signalée.
   assert.deepEqual(ficheZonesPlum(["UPh"], [NICE, CAGNES]).sansSpecificites, ["Nice"]);
+  // Commune saisie à la main : sans code INSEE, elle est reconnue à son nom, quelle qu'en soit la graphie.
+  for (const nom of ["Cagnes-sur-Mer", "cagnes sur mer"]) {
+    const saisie = ficheZonesPlum(["UPh"], [{ code: "", nom }]);
+    assert.deepEqual(saisie.sansSpecificites, [], nom);
+    assert.match(saisie.fiche.zones.UPh.dispositions.Hauteur, /À Cagnes-sur-Mer : 30 m admis/, nom);
+  }
   // Communes inconnues : aucune spécificité affirmée.
   const inconnues = ficheZonesPlum(["UBe"], []);
   assert.equal(inconnues.sansSpecificites, null);
@@ -342,18 +348,19 @@ test("reglement_plum_fidele", () => {
   assert.match(d("UBe", "Implantation par rapport aux voies"), /^À l'alignement des voies ou de la limite de l'emprise publique/);
   assert.match(d("UBe", "Implantation par rapport aux voies"), /1 m \(espace public de moins de 6 m\), 1,50 m \(de 6 à 12 m\), 2 m \(plus de 12 m\)/);
   assert.match(d("UBe", "Implantation par rapport aux limites séparatives"), /^En limite séparative ou à 5 m au moins/);
-  assert.match(d("UBe", "Espaces verts et abords"), /10 % au moins du terrain en espaces verts, 15 % dans la trame verte et bleue, dont 60 % en pleine terre/);
+  assert.match(d("UBe", "Espaces verts et abords"), /10 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre/, "le règlement dit « augmenté de 5 % », sans donner le total");
   assert.match(d("UBe", "Mixité sociale et fonctionnelle"), /400 m² ou plus : 40 % au plus de T1 et T2, dont 10 % au plus de T1/);
   assert.match(d("UBe", "Mixité sociale et fonctionnelle"), /4,00 à 5,50 m le long des avenues commerçantes structurantes, de 3,50 m au moins le long des autres axes/);
   // Dispositions générales du règlement, communes à toutes les zones.
   const g = fiche.familles.g.dispositions;
   assert.equal(fiche.familles.g.libelle, "toutes zones");
-  assert.match(g.Stationnement, /1 place pour 80 m² de surface de plancher et une par logement au moins.*logement social : 1 place pour 2 logements \(dispositions générales, art\. 15\.1\)$/);
+  // La norme dépend du secteur de desserte, que la note ne connaît pas : les quatre secteurs sont donnés.
+  assert.match(g.Stationnement, /dans le corridor de transports en commun : 1 place pour 80 m² de surface de plancher et une par logement au moins, logement social : 1 place pour 2 logements ; en secteur d'intérêt métropolitain : 1 place pour 60 m², logement social : 1 place pour 2 logements ; en secteur intermédiaire : 1,2 place par logement, logement social : 1 place par logement ; hors corridor : 1 place pour 80 m² de surface de plancher plus 1 place par logement, logement social : 1 place par logement \(dispositions générales, art\. 15\.1\)$/);
   assert.match(g["Équipements d'intérêt collectif et services publics"], /articles 2\.1\.1, 2\.1\.3 et 2\.4.*\(dispositions générales, art\. 13\)$/);
   // Obligations : au futur, avec leur article ; celles que les deux zones partagent sont écrites à l'identique.
   assert.match(o("UPh"), /La hauteur des constructions ne dépassera pas 15 m, sauf hauteur portée au plan de zonage ou admise par une spécificité locale \(art\. 2\.1\.2\)/);
   assert.match(o("UBe"), /Les constructions s'implanteront à l'alignement des voies ou de la limite de l'emprise publique, sauf exception prévue par l'article \(art\. 2\.1\.3\.1\)/);
-  assert.match(o("UBe"), /10 % au moins du terrain sera aménagé en espaces verts \(15 % dans la trame verte et bleue\), dont 60 % en pleine terre \(art\. 2\.4\)/);
+  assert.match(o("UBe"), /10 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre \(art\. 2\.4\)/);
   const communes = fiche.zones.UPh.obligations.filter((x) => fiche.zones.UBe.obligations.includes(x));
   assert.ok(communes.some((x) => /orientations d'aménagement et de programmation/.test(x)));
   assert.ok(communes.some((x) => /10 m au moins de la limite du domaine public autoroutier concédé/.test(x)));

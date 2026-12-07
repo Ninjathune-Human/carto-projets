@@ -339,12 +339,15 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
     // les autres gardent la phrase générale.
     const { fiche, codes: avecFiche, sansSpecificites } = ficheZonesPlum(codes, communes);
     const sansFiche = codes.filter((code) => !avecFiche.includes(code));
+    // Spécificités locales non reprises (commune hors des fiches, ou inconnue) : le tableau ne donne que la règle
+    // de la sous-zone, qu'elles peuvent durcir ou assouplir. La réserve suit le tableau et ouvre les obligations.
+    const ailleurs = sansSpecificites === null ? "de la commune" : sansSpecificites.length ? `de ${enumeration(sansSpecificites)}` : "";
     const documents = !fiche ? [] : [{
       entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle} : ${lien(fiche.lien)}`), phrase(fiche.reserve)].join(" "),
-      nomCourt: fiche.nomCourt, sens: [], tableaux: tableauxDocument(fiche, avecFiche), obligations: obligationsDesZones(fiche, avecFiche),
-      // Spécificités locales non reprises (commune hors des fiches, ou inconnue) : le tableau ne donne que la règle de la sous-zone.
-      reserve: sansSpecificites === null ? "Les spécificités locales de la commune ne sont pas reprises : voir les articles cités du règlement."
-        : sansSpecificites.length ? `Les spécificités locales de ${enumeration(sansSpecificites)} ne sont pas reprises : voir les articles cités du règlement.` : "",
+      nomCourt: fiche.nomCourt, sens: [], tableaux: tableauxDocument(fiche, avecFiche),
+      obligations: [...(ailleurs ? [`Les spécificités locales ${ailleurs}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent`] : []),
+        ...obligationsDesZones(fiche, avecFiche)],
+      reserve: ailleurs ? `Les spécificités locales ${ailleurs} ne sont pas reprises : voir les articles cités du règlement.` : "",
     }];
     const dispositions = [];
     if (sansFiche.length) dispositions.push(`Le projet devra respecter le règlement ${sansFiche.length > 1 ? "des zones" : "de la zone"} ${enumeration(sansFiche)} du PLUm`);
