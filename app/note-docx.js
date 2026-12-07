@@ -1,8 +1,11 @@
 // Composition du .docx de la note d'enjeux à partir des blocs de planNote (app/note.js), avec la
 // bibliothèque docx (MIT), chargée de jsDelivr à la première note. A4 portrait, aucune police imposée
-// (celles du thème Word s'appliquent), titres en styles Titre 1 et Titre 2, vues sur la largeur utile.
+// (celles du thème Word s'appliquent), titres en styles Titre 1 et Titre 2, vues sur la largeur utile,
+// sommaire après la page de garde, pied de page numéroté. Le texte passe par la typographie française
+// (app/typo.js) ; un lien « [libellé](adresse) » devient un lien cliquable, son adresse intacte.
 
 import { LARGEUR_PAPIER_M } from "./note.js";
+import { typographier, segmentsLiens } from "./typo.js";
 
 export const URL_DOCX = "https://cdn.jsdelivr.net/npm/docx@9.16.2/+esm";
 
@@ -47,7 +50,7 @@ function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType,
     width: { size: largeurs[i], type: WidthType.DXA },
     margins: { top: 60, bottom: 60, left: 100, right: 100 },
     ...(entete ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: "EDEDEA" } } : {}),
-    children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: t, size: 20, bold: entete })] })],
+    children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: typographier(t), size: 20, bold: entete })] })],
   });
   return new Table({
     width: { size: LARGEUR_UTILE_TWIPS, type: WidthType.DXA },
@@ -65,13 +68,22 @@ function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType,
  * indisponible »), `docx` (module de chargerDocx). Rend une promesse de Blob.
  */
 export function composerDocx(blocs, images, docx) {
-  const { Document, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel, AlignmentType, Packer, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType } = docx;
+  const {
+    Document, Paragraph, TextRun, ImageRun, PageBreak, HeadingLevel, AlignmentType, Packer, Table, TableRow, TableCell, WidthType, BorderStyle,
+    ShadingType, TableOfContents, Footer, PageNumber, ExternalHyperlink,
+  } = docx;
   const enfants = [];
-  const texte = (t, options = {}) => new Paragraph({ ...options, children: [new TextRun({ text: t, ...(options.run ?? {}) })] });
+  // Texte typographié, ses liens rendus cliquables.
+  const morceaux = (t, run = {}) => segmentsLiens(t).map((m) => (m.lien
+    ? new ExternalHyperlink({ link: m.lien, children: [new TextRun({ text: typographier(m.texte), style: "Hyperlink", ...run })] })
+    : new TextRun({ text: typographier(m.texte), ...run })));
+  const texte = (t, options = {}) => new Paragraph({ ...options, children: morceaux(t, options.run) });
+  let pied = "";
 
   for (const b of blocs) {
     if (b.type === "garde") {
-      enfants.push(new Paragraph({ text: b.titre, heading: HeadingLevel.TITLE, spacing: { before: 2400 } }));
+      pied = b.pied ?? "";
+      enfants.push(new Paragraph({ text: typographier(b.titre), heading: HeadingLevel.TITLE, spacing: { before: 2400 } }));
       enfants.push(texte(b.nom, { run: { bold: true, size: 36 }, spacing: { after: 240 } }));
       if (b.client) enfants.push(texte(`Client : ${b.client}`));
       if (b.lieu) enfants.push(texte(b.lieu));
@@ -88,14 +100,17 @@ export function composerDocx(blocs, images, docx) {
       for (const ligne of b.architecte) enfants.push(texte(ligne));
     } else if (b.type === "saut") {
       enfants.push(new Paragraph({ children: [new PageBreak()] }));
+    } else if (b.type === "sommaire") {
+      enfants.push(texte("Sommaire", { run: { bold: true, size: 32 }, spacing: { after: 240 } }));
+      enfants.push(new TableOfContents("Sommaire", { hyperlink: true, headingStyleRange: "1-1" }));
     } else if (b.type === "titre1") {
-      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_1, keepNext: true }));
+      enfants.push(new Paragraph({ text: typographier(b.texte), heading: HeadingLevel.HEADING_1, keepNext: true }));
     } else if (b.type === "titre2") {
-      enfants.push(new Paragraph({ text: b.texte, heading: HeadingLevel.HEADING_2, keepNext: true }));
+      enfants.push(new Paragraph({ text: typographier(b.texte), heading: HeadingLevel.HEADING_2, keepNext: true }));
     } else if (b.type === "paragraphe") {
       enfants.push(texte(b.texte, { run: { bold: Boolean(b.fort) }, keepNext: Boolean(b.fort) }));
     } else if (b.type === "puces") {
-      for (const item of b.items) enfants.push(new Paragraph({ text: item, bullet: { level: 0 } }));
+      for (const item of b.items) enfants.push(new Paragraph({ children: morceaux(item), bullet: { level: 0 } }));
     } else if (b.type === "vue") {
       const image = images[b.cle];
       enfants.push(image
@@ -106,9 +121,9 @@ export function composerDocx(blocs, images, docx) {
         })
         : texte("Vue indisponible", { keepNext: true, run: { italics: true } }));
     } else if (b.type === "legende") {
-      enfants.push(new Paragraph({ text: b.texte, style: "Caption", spacing: { after: 240 } }));
+      enfants.push(new Paragraph({ text: typographier(b.texte), style: "Caption", spacing: { after: 240 } }));
     } else if (b.type === "tableau") {
-      enfants.push(new Paragraph({ text: b.titre, style: "Caption", keepNext: true }));
+      enfants.push(new Paragraph({ text: typographier(b.titre), style: "Caption", keepNext: true }));
       enfants.push(tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }));
       enfants.push(new Paragraph({ text: "" }));
     }
@@ -117,6 +132,7 @@ export function composerDocx(blocs, images, docx) {
   const document = new Document({
     creator: "carto-projets",
     title: "Note d'enjeux",
+    features: { updateFields: true }, // sommaire et nombre de pages recalculés à l'ouverture
     styles: {
       // Polices du thème Word (corps et titres : Création > Polices les change) ; titres sobres, à l'encre du site.
       default: {
@@ -130,7 +146,16 @@ export function composerDocx(blocs, images, docx) {
       ],
     },
     sections: [{
-      properties: { page: { size: PAGE, margin: { top: MARGE, right: MARGE, bottom: MARGE, left: MARGE } } },
+      // Pied de page « nom · date · page n / N », sauf sur la page de garde.
+      properties: { page: { size: PAGE, margin: { top: MARGE, right: MARGE, bottom: MARGE, left: MARGE } }, titlePage: true },
+      footers: {
+        default: new Footer({
+          children: [new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [new TextRun({ children: [`${typographier(pied)}${pied ? " · " : ""}page `, PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES], size: 16 })],
+          })],
+        }),
+      },
       children: enfants,
     }],
   });
