@@ -5,7 +5,7 @@
 
 import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
 import {
-  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques,
+  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure,
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
@@ -142,8 +142,11 @@ export function requeteFormulaire(base, params) {
   return adresse.length <= MAX_ADRESSE ? { adresse, corps: null } : { adresse: base, corps };
 }
 
-/** Identify sur les sous-couches `couches` du service `url`, avec l'emprise pour géométrie. */
-export function requeteIdentifyEmprise(url, anneaux, couches) {
+// Géométries demandées pour la mesure : généralisées à 0,5 m, coordonnées au décimètre (réponses plus légères).
+const GEOMETRIE_ALLEGEE = { maxAllowableOffset: "0.5", geometryPrecision: "1" };
+
+/** Identify sur les sous-couches `couches` du service `url`, avec l'emprise pour géométrie ; `geometrie` : entités rendues avec la leur. */
+export function requeteIdentifyEmprise(url, anneaux, couches, geometrie = false) {
   return requeteFormulaire(`${url}/identify`, {
     geometry: geometrieEsri(anneaux),
     geometryType: "esriGeometryPolygon",
@@ -152,20 +155,22 @@ export function requeteIdentifyEmprise(url, anneaux, couches) {
     tolerance: "0",
     mapExtent: etendue(anneaux).join(","),
     imageDisplay: "400,400,96",
-    returnGeometry: "false",
+    returnGeometry: String(geometrie),
+    ...(geometrie ? GEOMETRIE_ALLEGEE : {}),
     f: "json",
   });
 }
 
-/** Parcelles du cadastre (sous-couche 8) qui coupent l'emprise, sans géométrie. */
-export function requeteParcellesEmprise(anneaux) {
+/** Parcelles du cadastre (sous-couche 8) qui coupent l'emprise, sans géométrie, ou avec (`geometrie`) pour la mesure. */
+export function requeteParcellesEmprise(anneaux, geometrie = false) {
   return requeteFormulaire(`${URL_CADASTRE}/${COUCHE_PARCELLES}/query`, {
     geometry: geometrieEsri(anneaux),
     geometryType: "esriGeometryPolygon",
     inSR: String(WKID),
     spatialRel: "esriSpatialRelIntersects",
     outFields: CHAMPS_PARCELLE_GEO,
-    returnGeometry: "false",
+    returnGeometry: String(geometrie),
+    ...(geometrie ? { outSR: String(WKID), ...GEOMETRIE_ALLEGEE } : {}),
     f: "json",
   });
 }
@@ -176,12 +181,13 @@ export function requeteParcellesEmprise(anneaux) {
  * l'emprise est simplifiée à 0,5 m, puis à une tolérance doublée jusqu'à 4 m pour tenir en MAX_ADRESSE
  * caractères, à défaut remplacée par son rectangle englobant : plus large, il ne manque rien en bordure.
  */
-export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, anneaux) {
+export function requeteGpuEmprise({ gpu, geom = "the_geom", filtre, champs }, anneaux, geometrie = false) {
   const adresse = (wkt) => {
     const coupe = `INTERSECTS(${geom},SRID=${WKID};${wkt})`;
     return `${URL_GPU}?${new URLSearchParams({
       service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: typeWfs(gpu),
-      outputFormat: "application/json", propertyName: champs.join(","), count: String(MAX_ENTITES_GPU),
+      outputFormat: "application/json", propertyName: (geometrie ? [...champs, geom] : champs).join(","), count: String(MAX_ENTITES_GPU),
+      ...(geometrie ? { srsName: `EPSG:${WKID}` } : {}),
       cql_filter: filtre ? `(${filtre}) AND ${coupe}` : coupe,
     })}`;
   };
@@ -206,6 +212,34 @@ const lireResults = (j) => {
   return j.results;
 };
 const cle = (e) => [e.type, e.numero, e.nom, e.detail].join("\u0000");
+const cleMesure = (e) => `${cle(e)}\u0000${e.ppr ?? ""}`;
+
+/**
+ * Éléments classés, chacun avec la mesure de ses entités par rapport à l'emprise : aires sommées (une zone
+ * en plusieurs polygones), plus petite distance et sa direction. Une entité est rattachée à l'élément que
+ * donne son classement seule ; sans `mesurer` ou sans géométrie, les éléments restent tels quels.
+ */
+export function elementsMesures(resultats, classer, mesurer) {
+  const elements = classer(resultats);
+  if (!mesurer) return elements;
+  const mesures = new Map();
+  for (const r of resultats) {
+    if (!r?.geometry) continue;
+    const m = mesureSure(mesurer, r.geometry);
+    for (const e of classer([r])) {
+      const k = cleMesure(e);
+      const a = mesures.get(k);
+      if (!a) { mesures.set(k, { ...m }); continue; }
+      if (typeof m.aire === "number") a.aire = (a.aire ?? 0) + m.aire;
+      if (typeof m.distance === "number" && !(a.distance <= m.distance)) { a.distance = m.distance; a.vers = m.vers; }
+    }
+  }
+  return elements.map((e) => {
+    const m = mesures.get(cleMesure(e));
+    if (!m) return e;
+    return { ...e, aire: m.aire, distance: m.distance, ...(m.vers ? { vers: m.vers } : {}) };
+  });
+}
 
 // Éléments lus sur l'emprise, puis ceux du seul élargissement, marqués proches.
 function marquerProches(surEmprise, surElargie) {
@@ -226,8 +260,12 @@ function plusForte(listes) {
  * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
  * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
  * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte.
+ * `mesurer(géométrie Lambert 93)` → { aire?, distance?, vers? } par rapport à l'emprise (carte.creerMesureur) :
+ * les lectures demandent alors les géométries, et chaque élément, chaque zone du PLUm (aire) et chaque
+ * parcelle (prise) portent leur mesure ; une mesure en échec laisse l'élément sans mesure.
  */
-export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, delai = DELAI_FOND_MS }) {
+export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, delai = DELAI_FOND_MS, mesurer = null }) {
+  const geometrie = Boolean(mesurer);
   const lire = (requete, analyser, lireCorps) => lireService(fetchFn, requete, analyser, delai, signal, lireCorps);
   const elementsOuErreur = (lus, classer) => (lus.some((l) => l?.erreur) ? { erreur: true } : { elements: classer(lus) });
   const centre = centreAnneaux(emprise);
@@ -244,10 +282,10 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
         .then((lus) => elementsOuErreur(lus, plusForte));
     }
     if (c.services.every((x) => x.gpu)) {
-      return Promise.all(c.services.map((x) => lire(requeteGpuEmprise(x, anneaux), (j) => lireGpu(j, x.gpu))))
-        .then((lus) => elementsOuErreur(lus, (l) => c.classer(l.flat())));
+      return Promise.all(c.services.map((x) => lire(requeteGpuEmprise(x, anneaux, geometrie), (j) => lireGpu(j, x.gpu))))
+        .then((lus) => elementsOuErreur(lus, (l) => elementsMesures(l.flat(), c.classer, mesurer)));
     }
-    return lire(requeteIdentifyEmprise(s.url, anneaux, s.couches), (j) => ({ elements: c.classer(lireResults(j)) }));
+    return lire(requeteIdentifyEmprise(s.url, anneaux, s.couches, geometrie), (j) => ({ elements: elementsMesures(lireResults(j), c.classer, mesurer) }));
   }
 
   async function lireAvecProches(c) {
@@ -261,8 +299,8 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
 
   const resultat = {};
   const taches = [
-    lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM), lirePlum).then((r) => { resultat.plum = r; }),
-    lire(requeteParcellesEmprise(emprise), (j) => ({ parcelles: lireParcellesCoupees(j) })).then((r) => { resultat.cadastre = r; }),
+    lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, geometrie), (j) => lirePlum(j, mesurer)).then((r) => { resultat.plum = r; }),
+    lire(requeteParcellesEmprise(emprise, geometrie), (j) => ({ parcelles: lireParcellesCoupees(j, mesurer) })).then((r) => { resultat.cadastre = r; }),
   ];
   for (const c of CALQUES) {
     if (!c.classer) continue;

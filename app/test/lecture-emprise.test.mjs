@@ -4,7 +4,7 @@ import {
   simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
   requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise,
 } from "../lecture-emprise.js";
-import { lireService } from "../lecture.js";
+import { lireService, lireGpu } from "../lecture.js";
 import { CALQUES, URL_GPU } from "../calques.js";
 
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
@@ -177,4 +177,92 @@ test("lire_emprise_sans_rejet", async () => {
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: () => { throw new Error("réseau"); }, delai: 1000 });
   assert.deepEqual(r.plum, { erreur: true });
   assert.ok(CALQUES.filter((c) => c.classer).every((c) => r[c.id].erreur === true));
+});
+
+// Lot C : lecture mesurée. Les requêtes demandent les géométries ; `mesurer` (ici factice : la mesure est
+// portée par la géométrie d'essai) pose aire, distance et direction sur les éléments.
+test("requetes_avec_geometrie", () => {
+  const p = new URL(requeteIdentifyEmprise(URL_PLUM, EMPRISE, [25], true).adresse).searchParams;
+  assert.deepEqual([p.get("returnGeometry"), p.get("maxAllowableOffset"), p.get("geometryPrecision")], ["true", "0.5", "1"]);
+  const c = new URL(requeteParcellesEmprise(EMPRISE, true).adresse).searchParams;
+  assert.deepEqual([c.get("returnGeometry"), c.get("outSR"), c.get("maxAllowableOffset")], ["true", "2154", "0.5"]);
+  const g = new URL(requeteGpuEmprise({ gpu: "patrinat_sic:sic", geom: "geom", champs: ["nom_site"] }, EMPRISE, true)).searchParams;
+  assert.deepEqual([g.get("propertyName"), g.get("srsName")], ["nom_site,geom", "EPSG:2154"]);
+  assert.equal(new URL(requeteGpuEmprise({ gpu: "patrinat_sic:sic", geom: "geom", champs: ["nom_site"] }, EMPRISE)).searchParams.get("srsName"), null);
+});
+
+test("geometrie_gpu", () => {
+  const entites = (geometry) => lireGpu({ features: [{ properties: { a: 1 }, geometry }] }, "c")[0];
+  assert.deepEqual(entites({ type: "Polygon", coordinates: [[[0, 0], [10, 0], [10, 10], [0, 0]]] }).geometry, { rings: [[[0, 0], [10, 10], [10, 0], [0, 0]]] },
+    "anneaux retournés : contour dans le sens horaire, comme ArcGIS");
+  assert.deepEqual(entites({ type: "MultiPolygon", coordinates: [[[[0, 0], [1, 0], [1, 1], [0, 0]]], [[[5, 5], [6, 5], [6, 6], [5, 5]]]] }).geometry.rings.length, 2);
+  assert.deepEqual(entites({ type: "MultiLineString", coordinates: [[[0, 0], [1, 1]]] }).geometry, { paths: [[[0, 0], [1, 1]]] });
+  assert.deepEqual(entites({ type: "Point", coordinates: [3, 4] }).geometry, { x: 3, y: 4 });
+  assert.equal("geometry" in entites(null), false);
+  assert.equal("geometry" in entites(undefined), false);
+});
+
+// Mesure factice : le premier sommet d'un polygone d'essai porte [aire, distance].
+const mesurerEssai = (g) => (g.rings ? { aire: g.rings[0][0][0], distance: g.rings[0][0][1], ...(g.rings[0][0][1] > 0 ? { vers: [-100, 0] } : {}) } : g.paths ? { distance: 0 } : {});
+const geo = (aire, distance = 0) => ({ rings: [[[aire, distance]]] });
+
+function fetchMesure() {
+  const base = fetchEmprise();
+  const f = async (adresse, options) => {
+    f.appels.push(adresse);
+    if (adresse.includes("/PPR/MapServer/identify") && decodeURIComponent(adresse).includes("all:2,3")) {
+      const zone = (code, geometry) => ({ layerId: 3, attributes: { "Code de la Zone": code, "Nom de la Zone": code, "Id Gaspar": "X" }, geometry });
+      return json({ results: [zone("B", geo(300)), zone("R", geo(5)), zone("B", geo(200)), zone("B", undefined)] });
+    }
+    if (adresse.includes("/PLUm/MapServer/identify")) {
+      const zone = (aire) => ({ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "Zone urbaine", URLFIC: "" }, geometry: geo(aire) });
+      return json({ results: [zone(4000), zone(1000), { layerId: 19, layerName: "Marge de recul", attributes: {}, geometry: { paths: [[[0, 0], [1, 1]]] } }] });
+    }
+    if (adresse.includes("/Cadastre/MapServer/8/query")) {
+      return json({ features: [{ attributes: { CODEIDENT: "060088 KX0135", CCODEP: "06", CCOCOM: "088", SECT_CAD: " KX", PARCELLE: 135, SURFACE: 366 }, geometry: geo(120) }] });
+    }
+    if (adresse.includes("data.geopf.fr") && new URL(adresse).searchParams.get("typeNames") === "patrinat_znieff1:znieff1") {
+      const z = (id, nom, aire, distance) => ({ type: "Feature", properties: { id_mnhn: id, nom_site: nom }, geometry: { type: "Polygon", coordinates: [[[aire, distance]]] } });
+      return json({ features: parElargie(adresse) ? [z("930020001", "Vallon A", 50, 0), z("930020002", "Vallon B", 0, 120)] : [z("930020001", "Vallon A", 50, 0)] });
+    }
+    return base(adresse, options);
+  };
+  f.appels = [];
+  return f;
+}
+
+test("lire_emprise_mesuree", async () => {
+  const f = fetchMesure();
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000, mesurer: mesurerEssai });
+  const ppri = Object.fromEntries(r.ppri.elements.map((e) => [e.nom, [e.aire, e.distance]]));
+  assert.deepEqual(ppri, { B: [500, 0], R: [5, 0] }, "deux polygones B : aires sommées ; une entité sans géométrie n'empêche rien");
+  assert.deepEqual(r.plum.zones.map((z) => [z.code, z.aire]), [["UEl", 5000]]);
+  assert.deepEqual(r.plum.prescriptions, ["Marge de recul"]);
+  assert.deepEqual(r.cadastre.parcelles.map((p) => [p.numero, p.prise]), [[135, 120]]);
+  assert.deepEqual(r.znieff.elements.map((e) => [e.nom, e.proche ?? false, e.aire, e.distance, e.vers]),
+    [["Vallon A", false, 50, 0, undefined], ["Vallon B", true, 0, 120, [-100, 0]]], "élément proche : distance et direction");
+  assert.ok(f.appels.filter((a) => a.includes("/identify")).every((a) => a.includes("returnGeometry=true")), "toutes les lectures demandent la géométrie");
+  assert.ok(f.appels.filter((a) => a.includes("data.geopf.fr")).every((a) => a.includes("srsName=EPSG%3A2154")));
+  // Sans mesureur : lecture d'aujourd'hui, sans géométrie ni mesure.
+  const g = fetchEmprise();
+  const sans = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: g, delai: 1000 });
+  assert.ok(g.appels.filter((a) => a.includes("/identify")).every((a) => a.includes("returnGeometry=false")));
+  assert.ok(!("aire" in sans.plum.zones[0]) && !("prise" in sans.cadastre.parcelles[0]));
+  // Une mesure qui échoue ne fait pas échouer la carte.
+  const casse = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: fetchMesure(), delai: 1000, mesurer: () => { throw new Error("géométrie invalide"); } });
+  assert.deepEqual(casse.ppri.elements.map((e) => [e.nom, e.aire]).sort(), [["B", undefined], ["R", undefined]]);
+  assert.deepEqual(casse.plum.zones.map((z) => [z.code, z.aire]), [["UEl", undefined]]);
+  assert.deepEqual(casse.cadastre.parcelles.map((p) => p.numero), [135]);
+});
+
+test("lire_emprise_proche_mesure", async () => {
+  // Élément seulement proche : sa distance et sa direction viennent de la lecture élargie.
+  const f = async (adresse, options) => {
+    if (adresse.includes("Continuite_Ecologique")) {
+      return json({ results: parElargie(adresse, options) ? [{ layerId: 2, attributes: {}, geometry: geo(0, 340) }] : [] });
+    }
+    return fetchEmprise()(adresse, options);
+  };
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000, mesurer: mesurerEssai });
+  assert.deepEqual(r.continuite.elements.map((e) => [e.type, e.proche, e.distance, e.vers]), [["reservoir-elargi", true, 340, [-100, 0]]]);
 });
