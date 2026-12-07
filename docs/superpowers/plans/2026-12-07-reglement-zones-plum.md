@@ -19,7 +19,7 @@ De l'utilisateur (7 décembre 2026) : « ce qui est important c'est le texte qui
 - **Version** : règlement après la modification simplifiée n° 3 (11 juillet 2025) et l'arrêté préfectoral du 27 juillet 2026 (ligne 5 du tramway) ; tome 1 (zones UA à UD), tome 3 (zones UP, US, UT, UZ, 1AU, 2AU), dispositions générales.
 - **Structure** : un chapitre par sous-zone (UPh : tome 3, pages 109 à 119 ; UBe : tome 1, pages 159 à 171), articles 1.1 à 3.2, chacun suivi de « spécificités locales » par commune. Une fiche porte donc les règles de la sous-zone et, par commune, ses spécificités ; une commune sans spécificités reprises est dite telle.
 - **Dispositions générales reprises** : stationnement (art. 15.1 : logement dans le corridor de transports en commun, 1 place pour 80 m² de surface de plancher et une par logement au moins ; logement social, 1 place pour 2 logements) ; équipements d'intérêt collectif et services publics (art. 13).
-- **Communes** : spécificités de Cagnes-sur-Mer (06027) reprises pour UPh et UBe.
+- **Communes** : spécificités de Cagnes-sur-Mer (06027) reprises pour UPh et UBe. D'après le service du PLUm, UPh existe aussi à Saint-André-de-la-Roche, UBe à Villefranche-sur-Mer, Beaulieu-sur-Mer, Cap-d'Ail et Carros : une étude y reçoit la réserve.
 - Le service du PLUm ne donne qu'un lien générique pour ses 204 codes de zone : le lien de la fiche est la page « PLU métropolitain en vigueur ».
 
 Hors lot : les 202 autres zones ; les spécificités des autres communes ; l'aspect détaillé des constructions (art. 2.2, renvoi au cahier de prescriptions architecturales) ; les orientations d'aménagement et de programmation.
@@ -55,7 +55,7 @@ Hors lot : les 202 autres zones ; les spécificités des autres communes ; l'asp
 
 **Files:** Modify `app/note.js` (`faitsEtDispositions`, `planNote`), `docs/guide.md` ; Test `app/test/note.test.mjs`.
 
-- Carte PLUm de l'urbanisme : pour les zones à fiche, un document (en-tête, sens des zones avec leur part, tableau, obligations en n.2 sous « PLUm ») ; la phrase « Le projet devra respecter le règlement… » ne nomme plus que les zones sans fiche.
+- Carte PLUm de l'urbanisme : pour les zones à fiche, un document (en-tête, tableau, obligations en n.2 ; le sens des zones n'est pas répété, les faits donnant déjà chaque zone, son libellé et sa part) ; la phrase « Le projet devra respecter le règlement… » ne nomme plus que les zones sans fiche.
 - Réserve après le tableau quand des spécificités locales ne sont pas reprises.
 
 - [ ] Tests d'abord, échec constaté, implémentation, suite verte, note produite sur l'emprise de l'utilisateur (Cagnes-sur-Mer, UPh et UBe), commit.
