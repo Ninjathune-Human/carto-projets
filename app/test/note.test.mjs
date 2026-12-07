@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles } from "../note.js";
+import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
@@ -385,4 +385,48 @@ test("plan_note_dispositions_par_document", () => {
   const seul = section(planNote(entrees([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-bleue", "B5")])), "3 – Risque inondation", "4 – Risque sismique");
   assert.ok(!seul.some((b) => b.fort && /d'essai :$/.test(b.texte)));
   assert.equal(seul.filter((b) => b.type === "puces").at(-1).items.length, 2);
+});
+
+// Lot C : mesures. Emprise d'essai de 20 m de côté (400 m²) ; les aires viennent de la lecture mesurée.
+test("orientation_et_distance", () => {
+  assert.deepEqual([[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [-100, 3]].map(orientation),
+    ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest", "à l'ouest"]);
+  assert.deepEqual([3, 42, 123, 996, 1240].map(texteDistance), ["à moins de 10 m", "à 40 m", "à 120 m", "à 1 km", "à 1,2 km"]);
+});
+
+test("plan_note_parts_de_l_emprise", () => {
+  const resultat = resultatEssai();
+  resultat.plum = { zones: [{ code: "UEk", libelle: "Zone UE : équipements", url: null, aire: 2 }, { code: "UEl", libelle: "Zone UE : équipements", url: null, aire: 300 },
+    { code: "UPa", libelle: "Zone UP : zones de projets", url: null, aire: 100 }], prescriptions: ["Périmètre de l'OIN"] };
+  resultat.ppri = { elements: [{ ...zonePpri("ppri-rouge", "R1", "ESSAI"), aire: 2, distance: 0 }, { ...zonePpri("ppri-bleue", "B6", "ESSAI"), aire: 396, distance: 0 }] };
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB", aire: 400, distance: 0 }] };
+  resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true, aire: 0, distance: 123, vers: [-100, 3] }] };
+  resultat.gaz = { elements: [{ type: "canalisation-gaz", numero: "", nom: "", detail: "", aire: undefined, distance: 0 }] };
+  const p = (numero, prise, contenance) => ({ section: "OV", numero, commune: "06088", contenance, prise });
+  resultat.cadastre = { parcelles: [p(51, 300, 900), p(20, 0.5, 80), p(47, 98, 98), p(19, 2, 500)] };
+  const blocs = planNote(entreesNote(resultat, { communes: [{ code: "06088", nom: "Nice" }] }));
+  const tout = blocs.map(texte).join("\n");
+  // Synthèse : zones classées par part, zones en limite à part, distance des éléments proches.
+  const synth = blocs.find((b) => b.type === "puces").items;
+  assert.equal(synth[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; zone UEk en limite ; 1 prescription.");
+  assert.equal(synth[1], "Biodiversité et milieux naturels : ZNIEFF de type 2, Le Var (à 120 m).");
+  assert.equal(synth[2], "Risque inondation : zone B6 (99 %) du PPRi d'essai ; zone R1 en limite.");
+  // Faits : part de l'emprise, « en limite » sous 1 %, distance et direction d'un élément proche.
+  assert.match(tout, /Zone UEl \(équipements\), 75 % de l'emprise \| Zone UPa \(zones de projets\), 25 % de l'emprise \| Zone UEk \(équipements\), en limite de l'emprise \|/);
+  assert.match(tout, /Le projet devra respecter le règlement des zones UEl, UPa et UEk du PLUm/);
+  assert.match(tout, /Zone B6 \(99 % de l'emprise\) : aléa modéré, constructible sous conditions \| Zone R1 \(en limite de l'emprise\) : aléa fort, inconstructible/);
+  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB ; 100 % de l'emprise\)/);
+  assert.match(tout, /ZNIEFF de type 2 n°\s930020162, Le Var \(à 120 m à l'ouest\)/u);
+  assert.match(tout, /Canalisation de gaz \(I3\)( \||$)/m, "élément linéaire : pas de part");
+  // La zone en limite garde ses obligations, après celles des autres.
+  const inond = section(blocs, "3 – Risque inondation", "4 – Risque sismique");
+  assert.deepEqual(inond.filter((b) => b.type === "tableau").map((b) => b.entetes.at(-1)), ["Dispositions particulières (zone B6)", "Dispositions particulières (zone R1)"]);
+  assert.deepEqual(inond.filter((b) => b.type === "puces").at(-1).items.map((t) => t.slice(0, 9)), ["Zone B6 :", "Zone R1 :"]);
+  // Parcelles d'une emprise dessinée : surface prise, parcelles en limite à part.
+  assert.match(tout, /^Parcelles de l'emprise : Nice, section OV n° 47 \(98 m²\), 51 \(300 m² sur 900 m²\)\.$/m);
+  assert.match(tout, /^Parcelles en limite de l'emprise : Nice, section OV n° 19, 20\.$/m);
+  assert.match(tout, /Les parts de l'emprise sont calculées sur les géométries des données consultées ; une zone dite « en limite » en couvre moins de 1 %/);
+  // Sans mesure : la note d'avant, sans part ni phrase sur les parts.
+  const sans = planNote(entreesNote(resultatEssai())).map(texte).join("\n");
+  assert.doesNotMatch(sans, /de l'emprise \||en limite|parts de l'emprise/);
 });

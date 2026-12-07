@@ -94,14 +94,42 @@ const minuscule = (t) => (/^\p{Lu}\p{Ll}/u.test(t) ? t[0].toLowerCase() + t.slic
 // Lien de la note, sous le nom de son hôte (lisible à l'impression).
 const lien = (adresse) => lienNote(hote(adresse), adresse);
 
+// Mesures de la lecture (lot C). Part de l'emprise (0 à 1) d'une aire commune ; null sans mesure. Une zone
+// qui couvre moins de 1 % de l'emprise est dite « en limite » : elle reste listée, à vérifier sur le plan.
+const SEUIL_LIMITE = 0.01;
+const partDe = (aire, surface) => (typeof aire === "number" && surface > 0 ? Math.min(1, aire / surface) : null);
+const enLimite = (part) => part != null && part < SEUIL_LIMITE;
+const pourcent = (part) => `${Math.round(part * 100)} %`;
+const textePart = (part) => (part == null ? "" : enLimite(part) ? "en limite de l'emprise" : `${pourcent(part)} de l'emprise`);
+// Zones triées par part décroissante quand toutes sont mesurées (tri stable), sinon dans l'ordre reçu.
+const parPart = (zones) => (zones.every((z) => z.part != null) ? [...zones].sort((a, b) => b.part - a.part) : zones);
+
+const ROSE = ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest"];
+/** Direction d'un vecteur [dx, dy] (Lambert 93) sur la rose à huit branches : « à l'ouest ». */
+export function orientation([dx, dy]) {
+  return ROSE[(Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8];
+}
+
+/** Distance arrondie : « à moins de 10 m », « à 40 m » (à 5 m près), « à 120 m » (à 10 m près), « à 1,2 km ». */
+export function texteDistance(d) {
+  if (d < 10) return "à moins de 10 m";
+  if (d < 100) return `à ${Math.round(d / 5) * 5} m`;
+  if (d < 995) return `à ${Math.round(d / 10) * 10} m`;
+  return `à ${String(Math.round(d / 100) / 10).replace(".", ",")} km`;
+}
+
+// Proximité d'un élément seulement proche : sa distance mesurée (et sa direction), à défaut « à moins de 1 km ».
+const proximite = (e, direction = true) => (typeof e.distance === "number"
+  ? texteDistance(e.distance) + (direction && e.vers ? ` ${orientation(e.vers)}` : "") : "à moins de 1 km");
+
 /**
- * Texte d'un élément lu : libellé, numéro, nom, puis entre parenthèses « à moins de 1 km » et son détail ;
- * null pour un type inconnu.
+ * Texte d'un élément lu : libellé, numéro, nom, puis entre parenthèses sa proximité (élément seulement
+ * proche), son détail et sa part de l'emprise de `surface` m² (élément mesuré) ; null pour un type inconnu.
  */
-export function texteElement(e) {
+export function texteElement(e, surface = 0) {
   const t = texteType(e.type);
   if (!t) return null;
-  const precisions = [e.proche ? "à moins de 1 km" : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
+  const precisions = [e.proche ? proximite(e) : "", e.detail ? nettoyer(e.detail) : "", e.proche ? "" : textePart(partDe(e.aire, surface))].filter(Boolean);
   return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${nettoyer(e.nom)}` : "")
     + (precisions.length ? ` (${precisions.join(" ; ")})` : "");
 }
@@ -121,7 +149,9 @@ function suites(numeros) {
 /**
  * Parcelles par commune et section, numéros triés : « Nice, section OB n° 222 ; section OV n° 19, 20, 40 à 44 » ; avec leur
  * contenance si `avecContenance` (parcelles choisies), en suites sinon (parcelles touchées par une emprise
- * dessinée, dont la contenance entière ne dit rien de l'emprise). `communes` : [{ code, nom }] de l'étude.
+ * dessinée, dont la contenance entière ne dit rien de l'emprise) ; `avecContenance` = "prise" : surface prise
+ * par l'emprise sur chacune (« 51 (300 m² sur 900 m²) », la contenance seule si la parcelle est prise en
+ * entier). `communes` : [{ code, nom }] de l'étude.
  */
 export function texteParcelles(parcelles, communes, avecContenance) {
   const groupes = new Map();
@@ -137,9 +167,10 @@ export function texteParcelles(parcelles, communes, avecContenance) {
     precedente = commune;
     liste.sort((a, b) => Number(a.numero) - Number(b.numero));
     const entiers = liste.every((p) => typeof p.numero === "number" && Number.isInteger(p.numero));
-    const numeros = avecContenance || !entiers
-      ? liste.map((p) => `${p.numero}${avecContenance && typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : ""}`)
-      : suites(liste.map((p) => p.numero));
+    const entiere = (p) => typeof p.contenance !== "number" || p.prise >= 0.99 * p.contenance;
+    const surface = (p) => (avecContenance === "prise" ? ` (${m2(p.prise)}${entiere(p) ? "" : ` sur ${m2(p.contenance)}`})`
+      : avecContenance && typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : "");
+    const numeros = avecContenance || !entiers ? liste.map((p) => `${p.numero}${surface(p)}`) : suites(liste.map((p) => p.numero));
     return `${nouvelle ? `${commune}, ` : ""}section ${section} n° ${numeros.join(", ")}`;
   }).join(" ; ");
 }
@@ -162,27 +193,43 @@ const ENJEUX_A_COMPLETER = [
 // Phrase terminée par un seul point.
 const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
 
+// Faits courts de zones (triées, { code, part }) : « zones B6 (71 %) et IGA (3 %) du PPRi », puis « zone R3 en
+// limite » ; sans mesure, « zones B6 et IGA du PPRi ».
+function resumeZones(zones, de) {
+  const liste = (z, avecPart) => `${z.length > 1 ? "zones" : "zone"} ${enumeration(z.map((x) => (avecPart && x.part != null ? `${x.code} (${pourcent(x.part)})` : x.code)))}`;
+  const limites = zones.filter((z) => enLimite(z.part));
+  const autres = zones.filter((z) => !enLimite(z.part));
+  if (!autres.length) return [`${liste(limites, false)} du ${de}, en limite`];
+  return [`${liste(autres, true)} du ${de}`, ...(limites.length ? [`${liste(limites, false)} en limite`] : [])];
+}
+
 // Documents (fiches de règlement) des éléments `elements` dont la fiche connaît la zone, dans l'ordre
-// d'apparition ; rend aussi les éléments restants, sans fiche.
-function documentsDesElements(elements, reglement) {
+// d'apparition, leurs zones par part décroissante de l'emprise de `surface` m² quand elles sont mesurées ;
+// rend aussi les éléments restants, sans fiche.
+function documentsDesElements(elements, reglement, surface) {
   const documents = new Map();
   const restants = [];
   for (const e of elements) {
     const fiche = e.ppr ? reglement(e.ppr) : null;
     if (!fiche?.zones[e.nom]) { restants.push(e); continue; }
-    if (!documents.has(fiche.id)) documents.set(fiche.id, { fiche, codes: [] });
-    const d = documents.get(fiche.id);
-    if (!d.codes.includes(e.nom)) d.codes.push(e.nom);
+    if (!documents.has(fiche.id)) documents.set(fiche.id, { fiche, aires: new Map() });
+    const { aires } = documents.get(fiche.id);
+    // Même zone sous deux types : aires sommées ; une aire inconnue laisse la zone sans mesure.
+    aires.set(e.nom, aires.has(e.nom) ? (typeof aires.get(e.nom) === "number" && typeof e.aire === "number" ? aires.get(e.nom) + e.aire : undefined) : e.aire);
   }
-  const blocs = [...documents.values()].map(({ fiche, codes }) => ({
-    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${lien(fiche.lien)}`),
-      phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
-    nomCourt: fiche.nomCourt,
-    resume: `${codes.length > 1 ? "zones" : "zone"} ${enumeration(codes)} du ${fiche.nomCourt}`,
-    sens: codes.map((c) => `Zone ${c} : ${fiche.zones[c].sens}`),
-    tableaux: tableauxDocument(fiche, codes),
-    obligations: obligationsDesZones(fiche, codes),
-  }));
+  const blocs = [...documents.values()].map(({ fiche, aires }) => {
+    const zones = parPart([...aires].map(([code, aire]) => ({ code, part: partDe(aire, surface) })));
+    const codes = zones.map((z) => z.code);
+    return {
+      entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${lien(fiche.lien)}`),
+        phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
+      nomCourt: fiche.nomCourt,
+      resume: resumeZones(zones, fiche.nomCourt),
+      sens: zones.map((z) => `Zone ${z.code}${z.part != null ? ` (${textePart(z.part)})` : ""} : ${fiche.zones[z.code].sens}`),
+      tableaux: tableauxDocument(fiche, codes),
+      obligations: obligationsDesZones(fiche, codes),
+    };
+  });
   return { documents: blocs, restants };
 }
 
@@ -203,53 +250,59 @@ function obligationsDesZones(fiche, codes) {
 }
 
 // Faits courts des éléments sans fiche de règlement, pour la synthèse : un fait par libellé, ses noms réunis
-// (« zone bleue du PPR inondation, B6 et B5 »), « à moins de 1 km » quand tous sont seulement proches.
-function resumeElements(elements) {
+// (« zone bleue du PPR inondation, B6 et B5 »), suivi de la distance du plus proche quand tous sont seulement
+// proches (« à 120 m », à défaut « à moins de 1 km ») ou de « en limite » quand tous le sont.
+function resumeElements(elements, surface) {
   const groupes = new Map();
   for (const e of elements) {
-    const cle = `${texteType(e.type).libelle}\u0000${e.proche ? 1 : 0}`;
-    const noms = groupes.get(cle) ?? [];
-    if (e.nom && !noms.includes(nettoyer(e.nom))) noms.push(nettoyer(e.nom));
-    groupes.set(cle, noms);
+    const etat = e.proche ? "proche" : enLimite(partDe(e.aire, surface)) ? "limite" : "";
+    const cle = `${texteType(e.type).libelle}\u0000${etat}`;
+    const g = groupes.get(cle) ?? { noms: [], distances: [] };
+    if (e.nom && !g.noms.includes(nettoyer(e.nom))) g.noms.push(nettoyer(e.nom));
+    g.distances.push(e.distance);
+    groupes.set(cle, g);
   }
-  return [...groupes].map(([cle, noms]) => {
-    const [libelle, proche] = cle.split("\u0000");
-    return minuscule(libelle) + (noms.length ? `, ${enumeration(noms)}` : "") + (proche === "1" ? " (à moins de 1 km)" : "");
+  return [...groupes].map(([cle, { noms, distances }]) => {
+    const [libelle, etat] = cle.split("\u0000");
+    const suite = etat === "limite" ? " (en limite)" : etat !== "proche" ? ""
+      : ` (${distances.every((d) => typeof d === "number") ? texteDistance(Math.min(...distances)) : "à moins de 1 km"})`;
+    return minuscule(libelle) + (noms.length ? `, ${enumeration(noms)}` : "") + suite;
   });
 }
 
 // Faits (n.1), faits courts (resume, pour la synthèse et le constat), dispositions générales (n.2), document de
 // référence ou réserve d'une carte relevée, et documents des zones qui ont une fiche de règlement (en-tête,
-// sens, tableaux, obligations). `n` : numéro de la section.
-function faitsEtDispositions(c, reglement, n) {
+// sens, tableaux, obligations). `n` : numéro de la section ; `surface` : celle de l'emprise, en m².
+function faitsEtDispositions(c, reglement, n, surface) {
   const r = c.resultat;
   if (r.zones) {
     // Règlement du PLUm : cité une fois, dans la référence, quand toutes les zones partagent la même adresse.
     const adresses = new Set(r.zones.map((z) => z.url ?? ""));
     const commune = adresses.size === 1 ? [...adresses][0] : "";
     const libelle = (z) => minuscule(z.libelle.replace(/^Zone\s+\S+\s*:\s*/i, ""));
+    const zones = parPart(r.zones.map((z) => ({ ...z, part: partDe(z.aire, surface) })));
     const faits = [
-      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
+      ...zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${z.part != null ? `, ${textePart(z.part)}` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
       ...r.prescriptions.map((p) => `Prescription : ${p}`),
     ];
-    const codes = r.zones.map((z) => z.code);
+    const codes = zones.map((z) => z.code);
     const dispositions = [];
     if (codes.length) dispositions.push(`Le projet devra respecter le règlement ${codes.length > 1 ? "des zones" : "de la zone"} ${enumeration(codes)} du PLUm`);
     if (r.prescriptions.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${r.prescriptions[0]} » du PLUm`);
     if (r.prescriptions.length > 1) dispositions.push(`Le projet devra prendre en compte les ${r.prescriptions.length} prescriptions du PLUm relevées au ${n}.1`);
     const resume = [];
-    if (codes.length) resume.push(`${codes.length > 1 ? "zones" : "zone"} ${enumeration(codes)} du PLUm`);
+    if (codes.length) resume.push(...resumeZones(zones, "PLUm"));
     if (r.prescriptions.length) resume.push(`${r.prescriptions.length} prescription${r.prescriptions.length > 1 ? "s" : ""}`);
     return {
       faits, resume, dispositions, documents: [],
       reference: `Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques${commune ? ` (${lien(commune)})` : ""}.`,
     };
   }
-  const { documents, restants } = documentsDesElements(r.elements, reglement);
+  const { documents, restants } = documentsDesElements(r.elements, reglement, surface);
   const connus = restants.filter((e) => texteType(e.type));
-  const faits = connus.map((e) => texteElement(e) + (e.url ? ` ; fiche : ${lien(e.url)}` : ""));
+  const faits = connus.map((e) => texteElement(e, surface) + (e.url ? ` ; fiche : ${lien(e.url)}` : ""));
   const dispositions = connus.map((e) => dispositionType(e.type) ?? texteType(e.type).contrainte);
-  const resume = [...documents.map((d) => d.resume), ...resumeElements(connus)];
+  const resume = [...documents.flatMap((d) => d.resume), ...resumeElements(connus, surface)];
   // Réserve de la donnée : sans objet quand tous les éléments renvoient à leur règlement, cité plus haut.
   const mention = CALQUE[c.id].mention;
   const reserve = !mention || (documents.length && !connus.length) ? ""
@@ -274,12 +327,13 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   const nom = etude.nom.trim() || "Étude sans nom";
   const vues = new Map(vuesNote(synthese).map((v) => [v.cle, v]));
   const vue = (cle) => [{ type: "vue", cle }, { type: "legende", texte: vues.get(cle).legende }];
+  const surface = surfaceAnneaux(etude.emprise);
   // Enjeux détaillés : une carte relevée, ou à vérifier.
   const aRelever = (e) => e.cartes.some((c) => c.etat === "releve");
   const releves = synthese.filter((e) => e.cartes.some((c) => c.etat === "releve" || c.etat === "a-verifier"));
   // Cartes relevées de chaque enjeu détaillé, lues une fois : la synthèse et les sections en partent.
   const lues = new Map(releves.map((enjeu, i) => [enjeu.id,
-    enjeu.cartes.filter((c) => c.etat === "releve").map((c) => ({ carte: c, ...faitsEtDispositions(c, reglement, i + 1) }))]));
+    enjeu.cartes.filter((c) => c.etat === "releve").map((c) => ({ carte: c, ...faitsEtDispositions(c, reglement, i + 1, surface) }))]));
   // Faits courts d'un enjeu : ceux de ses cartes relevées, puis ses cartes à vérifier.
   const resumeEnjeu = (enjeu, aVerifier = true) => [
     ...lues.get(enjeu.id).flatMap((l) => l.resume),
@@ -321,12 +375,21 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   blocs.push({ type: "paragraphe", texte: `Client : ${etude.client.trim() || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Adresse : ${lieu || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Programme : ${etude.programme.trim().replace(/[\s.;:]+$/, "") || A_COMPLETER}.` });
-  blocs.push({ type: "paragraphe", texte: `${choisies || !references ? "Parcelles" : "Parcelles touchées par l'emprise"} : ${references || A_COMPLETER}.` });
+  // Emprise dessinée et lecture mesurée : surface prise sur chaque parcelle, parcelles en limite (moins de
+  // 1 % de l'emprise) à part ; sinon la liste des parcelles choisies ou touchées.
+  if (!choisies && parcelles.length && parcelles.every((p) => typeof p.prise === "number")) {
+    const limites = parcelles.filter((p) => enLimite(partDe(p.prise, surface)));
+    const prises = parcelles.filter((p) => !limites.includes(p));
+    if (prises.length) blocs.push({ type: "paragraphe", texte: `Parcelles de l'emprise : ${texteParcelles(prises, etude.communes, "prise")}.` });
+    if (limites.length) blocs.push({ type: "paragraphe", texte: `Parcelles en limite de l'emprise : ${texteParcelles(limites, etude.communes, false)}.` });
+  } else {
+    blocs.push({ type: "paragraphe", texte: `${choisies || !references ? "Parcelles" : "Parcelles touchées par l'emprise"} : ${references || A_COMPLETER}.` });
+  }
   blocs.push({
     type: "paragraphe",
     texte: etude.mode === "parcelles"
       ? `Contenance cadastrale totale : ${m2(contenanceTotale(etude.parcelles))}.`
-      : `Surface de l'emprise : ${m2(surfaceAnneaux(etude.emprise))}.`,
+      : `Surface de l'emprise : ${m2(surface)}.`,
   });
   blocs.push(...vue("situation"), ...vue("emprise"));
 
@@ -386,6 +449,8 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
     .flatMap((a) => a.split(" ; ")))];
   blocs.push({ type: "titre1", texte: "Sources et réserves" });
   blocs.push({ type: "paragraphe", texte: `Note établie le ${dateTexte} à partir des données ouvertes consultées le ${dateTexte} : ${sources.join(", ")}.` });
+  const mesuree = synthese.some((e) => e.cartes.some((c) => [...(c.resultat?.zones ?? []), ...(c.resultat?.elements ?? [])].some((x) => typeof x.aire === "number")));
+  if (mesuree) blocs.push({ type: "paragraphe", texte: "Les parts de l'emprise sont calculées sur les géométries des données consultées ; une zone dite « en limite » en couvre moins de 1 % et se vérifie sur le plan du document." });
   blocs.push({ type: "paragraphe", texte: "Ces données sont indicatives et ne sont pas opposables : seuls font foi les documents officiels (PLUm approuvé, règlements des PPR, arrêtés de servitude) et l'avis des services compétents." });
   return blocs;
 }
