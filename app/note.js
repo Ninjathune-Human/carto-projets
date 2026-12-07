@@ -58,7 +58,8 @@ const FOND = Object.fromEntries(FONDS.map((f) => [f.id, f]));
 
 /**
  * Vues de la note : situation (fond Aérien), emprise (fond Plan), puis une par carte relevée des enjeux
- * releves, dans leur ordre. { cle, fond, calque, legende « Intitulé – Source », situation?, proches }
+ * releves, dans leur ordre (hors cartes sans vue : prescriptions du PLUm rangées dans un autre enjeu).
+ * { cle, fond, calque, legende « Intitulé – Source », situation?, proches }
  * ; proches : tous les éléments de la carte sont à moins de 1 km (vue cadrée sur l'emprise élargie).
  */
 export function vuesNote(synthese) {
@@ -69,7 +70,7 @@ export function vuesNote(synthese) {
   for (const enjeu of synthese) {
     if (enjeu.etat !== "releve") continue;
     for (const c of enjeu.cartes) {
-      if (c.etat !== "releve") continue;
+      if (c.etat !== "releve" || c.sansVue) continue;
       const elements = c.resultat.elements ?? [];
       vues.push({
         cle: c.id, fond: "plan", calque: c.id, legende: `${c.nom} – ${CALQUE[c.id].attribution ?? FOND.plan.attribution}`,

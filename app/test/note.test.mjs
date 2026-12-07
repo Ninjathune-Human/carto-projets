@@ -41,6 +41,12 @@ test("vues_note", () => {
   assert.equal(vues.find((v) => v.cle === "znieff").legende, "ZNIEFF – PatriNat (OFB, MNHN)");
   assert.equal(vues.find((v) => v.cle === "znieff").proches, true, "élément seulement proche : vue élargie");
   assert.equal(vues.find((v) => v.cle === "ppri").proches, false);
+  // Prescription du PLUm rangée dans un autre enjeu : une seule vue du PLUm, en urbanisme.
+  const reparti = resultatEssai();
+  reparti.plum.prescriptions = [{ couche: 74, nom: "Espaces Boisés Classés", code: "", details: [], date: null }];
+  assert.deepEqual(vuesNote(syntheseEnjeux(reparti)).map((v) => v.cle), ["situation", "emprise", "plum", "znieff", "ppri", "sismicite"]);
+  reparti.znieff = { elements: [] };
+  assert.deepEqual(vuesNote(syntheseEnjeux(reparti)).map((v) => v.cle), ["situation", "emprise", "plum", "ppri", "sismicite"], "biodiversité relevée par le seul PLUm : pas de vue");
 });
 
 const texte = (b) => b.texte ?? (b.items ?? []).join(" | ");

@@ -2,6 +2,7 @@
 // lecture de l'emprise par enjeu. Module pur, sans ArcGIS ni réseau.
 
 import { CALQUES } from "./calques.js";
+import { enjeuPrescription } from "./plum.js";
 
 /** Enjeux dans l'ordre de la note, avec leurs cartes (le cadastre sert au contexte, pas à un enjeu). */
 export const ENJEUX = [
@@ -44,7 +45,10 @@ const DISPOSITION_AERIEN = "La hauteur des constructions et des grues sera véri
  * du cadastre ; inconnues, les cartes limitées à Nice disent « rien », avec leur mention de couverture, que
  * seul un site entièrement à Nice n'a pas. Une carte « a-verifier » (Aérien vide sous le PEB) porte une
  * remarque et une disposition ; son enjeu est « a-verifier » s'il n'a rien de relevé ni d'injoignable (une
- * carte injoignable garde l'invitation à relire).
+ * carte injoignable garde l'invitation à relire). Les prescriptions du PLUm sont rangées dans leur enjeu
+ * (app/plum.js) : la carte PLUm de l'urbanisme garde les siennes, un autre enjeu qui en reçoit gagne en
+ * dernière carte { id: "plum", nom, etat: "releve", resultat: { zones: [], prescriptions }, sansVue: true,
+ * report } (report : carte faite de reports d'information, cités faute de relevé de leur carte dédiée).
  */
 export function syntheseEnjeux(resultat) {
   const parcelles = resultat.cadastre?.parcelles;
@@ -53,14 +57,32 @@ export function syntheseEnjeux(resultat) {
   const toutNice = connues && parcelles.every((p) => p.commune === INSEE_NICE);
   const premier = (lues) => ["releve", "injoignable", "a-verifier", "hors-couverture"].find((e) => lues.some((c) => c.etat === e)) ?? "rien";
   const sousPeb = etatCarte(resultat.peb, null, horsNice) === "releve";
+  const etat = (c) => etatCarte(resultat[c], COUVERTURES[c], horsNice);
+  // Prescriptions du PLUm par enjeu. Un report d'information est omis quand sa carte dédiée a relevé.
+  const rangees = new Map();
+  for (const p of (resultat.plum?.prescriptions ?? [])) {
+    const { enjeu, carte } = enjeuPrescription(p);
+    if (carte && etat(carte) === "releve") continue;
+    rangees.set(enjeu, [...(rangees.get(enjeu) ?? []), p]);
+  }
   return ENJEUX.map(({ id, intitule, cartes }) => {
     const lues = cartes.map((c) => {
+      // La carte PLUm de l'urbanisme ne garde que ses prescriptions d'urbanisme.
+      const lu = c === "plum" && resultat.plum?.prescriptions ? { ...resultat.plum, prescriptions: rangees.get(id) ?? [] } : resultat[c];
       const carte = {
-        id: c, nom: NOMS[c], etat: etatCarte(resultat[c], COUVERTURES[c], horsNice), couverture: toutNice ? null : COUVERTURES[c], resultat: resultat[c] ?? null,
+        id: c, nom: NOMS[c], etat: etatCarte(lu, COUVERTURES[c], horsNice), couverture: toutNice ? null : COUVERTURES[c], resultat: lu ?? null,
       };
       return c === "aerien" && carte.etat === "rien" && sousPeb
         ? { ...carte, etat: "a-verifier", remarque: REMARQUE_AERIEN, disposition: DISPOSITION_AERIEN } : carte;
     });
+    // Ailleurs, les prescriptions rangées dans l'enjeu forment une carte « PLUm » de plus, sans vue.
+    if (!cartes.includes("plum") && rangees.has(id)) {
+      const prescriptions = rangees.get(id);
+      lues.push({
+        id: "plum", nom: NOMS.plum, etat: "releve", couverture: null, resultat: { zones: [], prescriptions },
+        sansVue: true, report: prescriptions.every((p) => "carte" in enjeuPrescription(p)),
+      });
+    }
     return { id, intitule, etat: premier(lues), cartes: lues };
   });
 }
