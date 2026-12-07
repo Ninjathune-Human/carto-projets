@@ -10,6 +10,7 @@ import { CONTRAINTES_SERVITUDES } from "./servitudes.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
 import { CONTRAINTES_NATURE } from "./nature.js";
 import { CONTRAINTES_POLLUTIONS } from "./pollutions.js";
+import { CONTRAINTES_BRUIT } from "./bruit.js";
 
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
@@ -26,7 +27,7 @@ export function texteParcelle({ section, numero, contenance }) {
 }
 
 /** Libellé, contrainte et lien éventuel d'un type d'élément ; undefined pour un type inconnu. */
-export const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type] ?? CONTRAINTES_POLLUTIONS[type];
+export const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type] ?? CONTRAINTES_POLLUTIONS[type] ?? CONTRAINTES_BRUIT[type];
 
 /**
  * Fiche dans `conteneur` : { lecture(), afficher(resultat), vider() }.
