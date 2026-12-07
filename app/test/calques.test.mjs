@@ -85,7 +85,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "solaire", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 
@@ -377,8 +377,12 @@ test("carte_voies_ferrees", () => {
   const c = CALQUES.find((x) => x.id === "voiesferrees");
   assert.deepEqual([c.nom, c.groupe, c.attribution, c.opacite, c.classer], ["Voies ferrées", "Servitudes", "Géoportail de l'urbanisme", 0.8, classerVoiesFerreesGpu]);
   assert.equal(c.vide, "Hors de la zone de protection des voies ferrées (T1)");
-  assert.equal(c.mention, "Indicatif, à confirmer auprès de SNCF Réseau : emprise ferroviaire de la SNCF (donnée du 15 juin 2023), "
-    + "sans la ligne des Chemins de fer de Provence");
+  // Ce qui est dessiné et lu est la zone de protection, pas l'emprise elle-même.
+  assert.equal(c.mention, "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF "
+    + "(donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence");
+  // Réserve gardée quand la carte ne relève rien : la donnée ne couvre pas cette ligne.
+  assert.equal(c.reserve, "hors ligne des Chemins de fer de Provence");
+  assert.deepEqual(CALQUES.filter((x) => x.reserve).map((x) => x.id), ["voiesferrees"]);
   const [s] = c.services;
   assert.deepEqual([s.rendu.type, s.rendu.symbol.type, s.rendu.symbol.style], ["simple", "simple-fill", "backward-diagonal"]);
 });
@@ -393,6 +397,6 @@ test("calque_solaire", () => {
     opacite: 0.8, attribution: "Métropole Nice Côte d'Azur",
     mention: "Carte à lire à l'écran, du vert (valeurs les plus basses) au rouge (les plus hautes) : la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue",
   });
-  // Points des toitures : sous le cadastre, au-dessus des cartes de bruit (opaques).
-  assert.deepEqual(ORDRE_CARTE.slice(2, 5), ["bruitindustrie", "solaire", "cadastre"]);
+  // Points des toitures : juste au-dessus du cadastre, dont le bâti, opaque, les masquerait (vérifié : 88 % des points).
+  assert.deepEqual(ORDRE_CARTE.slice(2, 6), ["bruitindustrie", "cadastre", "solaire", "znieff"]);
 });

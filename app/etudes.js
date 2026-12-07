@@ -207,8 +207,8 @@ export function creerPanneauEtudes(conteneur, actions) {
 
   // Lignes d'une carte dans la synthèse : éléments (libellé, numéro, nom, « à moins de 1 km »), zones et
   // prescriptions du PLUm, ou son état s'il n'y a rien à montrer.
-  function lignesCarte({ nom, etat, couverture, resultat, remarque }) {
-    const limite = couverture ? `donnée disponible à ${couverture}` : "";
+  function lignesCarte({ nom, etat, couverture, reserve, resultat, remarque }) {
+    const limite = couverture ? `donnée disponible à ${couverture}` : reserve ?? "";
     if (etat === "a-verifier") return [el("p", "enjeu-carte", `${nom} : ${remarque}`)];
     if (etat === "hors-couverture") return [el("p", "enjeu-carte", `${nom} : ${limite}`)];
     if (etat === "rien") return [el("p", "enjeu-carte", `${nom} : rien à signaler${limite ? ` (${limite})` : ""}`)];

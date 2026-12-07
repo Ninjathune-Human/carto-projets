@@ -173,6 +173,11 @@ test("panneau_lecture", async () => {
   const eau = trouver(li(), (x) => x.classes?.has("enjeu-ligne") && texteDe(x).startsWith("Ressource en eau"));
   assert.equal(texteDe(eau), "Ressource en eauDonnée absente ici");
   assert.match(texteDe(trouver(li(), (x) => x.id === eau.getAttribute("aria-controls"))), /Captages d'eau : donnée disponible à Nice seulement/);
+  // Voies ferrées sans rien de relevé : la réserve sur la ligne que la donnée ne couvre pas reste lisible.
+  resultat.voiesferrees = { elements: [] };
+  p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
+  const servitudes = trouver(li(), (x) => x.classes?.has("enjeu-ligne") && texteDe(x).startsWith("Servitudes"));
+  assert.match(texteDe(trouver(li(), (x) => x.id === servitudes.getAttribute("aria-controls"))), /Voies ferrées : rien à signaler \(hors ligne des Chemins de fer de Provence\)/);
 });
 
 test("panneau_production", () => {

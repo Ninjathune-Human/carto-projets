@@ -129,8 +129,8 @@ const carteBruit = (id, nom, source) => {
 };
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
-const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
-  id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
+const carteGpu = (id, nom, groupe, services, classer, vide, mention, reserve) => ({
+  id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention, ...(reserve ? { reserve } : {}),
 });
 
 // Carte de l'inventaire du patrimoine naturel (PatriNat, flux WFS du GPU) : comme une carte du GPU.
@@ -198,7 +198,8 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  *   autrement (PLUm, cadastre) ou jamais lues (potentiel solaire, calque seul) ;
  * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments (pour un calque
  *   seul : ce que la fiche du point dit à la place d'une lecture) ;
- * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT).
+ * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT) ;
+ * - reserve : ce que la donnée ne couvre pas, rappelé quand la carte ne relève rien (voies ferrées).
  */
 export const CALQUES = [
   { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
@@ -223,7 +224,8 @@ export const CALQUES = [
   carteGpu("voiesferrees", "Voies ferrées", "Servitudes", [
     { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES },
   ], classerVoiesFerreesGpu, "Hors de la zone de protection des voies ferrées (T1)",
-  "Indicatif, à confirmer auprès de SNCF Réseau : emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence"),
+  "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence",
+  "hors ligne des Chemins de fer de Provence"),
   carteLue("radio", "Radioélectricité", "Servitudes", SERV, [30, 31], classerRadio, "Aucune servitude radioélectrique", MENTION_SERVITUDE, {
     couverture: NICE_SEULEMENT,
     etiquettes: { 30: etiquettePt([230, 76, 0, 1]), 31: etiquettePt([74, 36, 255, 1]) },
@@ -331,8 +333,8 @@ export function typeWfs(gpu) {
   return gpu.includes(":") ? gpu : `wfs_sup:${gpu}`;
 }
 
-/** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas). */
-export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "solaire", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+/** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas ; potentiel solaire juste au-dessus du cadastre, dont le bâti le masquerait). */
+export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**

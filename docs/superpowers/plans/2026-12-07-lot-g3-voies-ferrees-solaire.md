@@ -20,6 +20,8 @@ De l'utilisateur (7 décembre 2026) : forêts A1 écartées ; potentiel solaire 
 - **Textes vérifiés** : code des transports, art. L. 2231-1 à L. 2231-9 (ordonnance n° 2021-444, décret n° 2021-1772) ; constructions autres qu'un mur de clôture interdites à moins de 2 m de l'emprise de la voie ferrée, 3 m d'un ouvrage d'art souterrain, 6 m d'un ouvrage d'art aérien (art. L. 2231-4 et R. 2231-4) ; distances pour les terrassements, excavations et fondations (art. L. 2231-5 et R. 2231-5) ; information préalable de SNCF Réseau pour certains projets (art. L. 2231-7).
 - **Potentiel solaire** : service `Environnement/Potentiel_Solaire/MapServer` de la Métropole (en cache, image par `export` en 0,3 à 0,8 s à toutes les échelles), couche 0 : points au pas de 0,5 m sur des toitures, champ `grid_code` (« Valeur », 1 100 à 2 400 environ). Ni unité, ni méthode, ni légende dans le service (métadonnées du 5 janvier 2022, vides) ; aucune documentation trouvée. Couleurs vérifiées sur 477 points : du vert (valeurs les plus basses) au jaune puis à l'orange et au rouge (les plus hautes).
 
+- **Après relecture** : la carte Voies ferrées porte une réserve (« hors ligne des Chemins de fer de Provence ») que le panneau et la note gardent quand elle ne relève rien ; sa mention dit « zone de protection autour de l'emprise » ; le calque solaire se pose juste au-dessus du cadastre (88 % de ses points sont sous le bâti, opaque, du cadastre).
+
 ## Global Constraints
 
 - Français, sans tiret cadratin ni emoji. Modules purs pour `servitudes.js`, `enjeux.js`, `note.js`.
@@ -49,7 +51,7 @@ De l'utilisateur (7 décembre 2026) : forêts A1 écartées ; potentiel solaire 
 **Files:** Modify `app/calques.js`, `app/lecture.js` (`lirePoint`), `app/fiche.js`, `app/enjeux.js`, `app/note.js` (`ENJEUX_A_COMPLETER`), `docs/guide.md`, `README.md` ; tests.
 
 - Carte `voiesferrees` « Voies ferrées », groupe « Servitudes », après `electricite` : `{ gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu }` ; enjeu `servitudes`.
-- Carte `solaire` « Potentiel solaire des toitures », groupe « Urbanisme », sans `classer` ni `vide` : `services: [{ url }]`, `mention` (pourquoi elle n'est pas lue, sens des couleurs). Posée sous le cadastre, au-dessus des cartes de bruit.
+- Carte `solaire` « Potentiel solaire des toitures », groupe « Urbanisme », sans `classer` ni `vide` : `services: [{ url }]`, `mention` (pourquoi elle n'est pas lue, sens des couleurs). Posée juste au-dessus du cadastre.
 - `lirePoint` : une carte sans classement qui porte une mention rend `{}` sans requête ; la fiche en fait une rubrique à son nom avec la mention. `lireEmprise`, panneau et note l'ignorent.
 - Note : rappel « Potentiel solaire des toitures (carte de la Métropole, sans unité documentée) » dans Énergie.
 

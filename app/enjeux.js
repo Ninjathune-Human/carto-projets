@@ -20,6 +20,7 @@ export const ENJEUX = [
 
 const NOMS = Object.fromEntries(CALQUES.map((c) => [c.id, c.nom]));
 const COUVERTURES = Object.fromEntries(CALQUES.map((c) => [c.id, c.couverture ?? null]));
+const RESERVES = Object.fromEntries(CALQUES.filter((c) => c.reserve).map((c) => [c.id, c.reserve]));
 // Les cartes à couverture partielle (couverture : NICE_SEULEMENT) ne couvrent que Nice.
 const INSEE_NICE = "06088";
 
@@ -71,6 +72,7 @@ export function syntheseEnjeux(resultat) {
       const lu = c === "plum" && resultat.plum?.prescriptions ? { ...resultat.plum, prescriptions: rangees.get(id) ?? [] } : resultat[c];
       const carte = {
         id: c, nom: NOMS[c], etat: etatCarte(lu, COUVERTURES[c], horsNice), couverture: toutNice ? null : COUVERTURES[c], resultat: lu ?? null,
+        ...(RESERVES[c] ? { reserve: RESERVES[c] } : {}),
       };
       return c === "aerien" && carte.etat === "rien" && sousPeb
         ? { ...carte, etat: "a-verifier", remarque: REMARQUE_AERIEN, disposition: DISPOSITION_AERIEN } : carte;
