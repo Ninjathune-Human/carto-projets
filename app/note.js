@@ -10,7 +10,7 @@ import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
 import { enumeration, ficheReglement, tableauxDocument } from "./reglements.js";
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
-import { textePrescription, estInformation } from "./plum.js";
+import { textePrescription, texteRepere, estInformation } from "./plum.js";
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -278,12 +278,11 @@ function resumeElements(elements, surface) {
 // « AAAAMMJJ » d'une donnée en « 25 octobre 2019 ».
 const dateDonnee = (t) => FORMAT_DATE.format(new Date(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8)));
 
-// Suite de la référence du PLUm : validation des objets relevés (zones et prescriptions), en date ou en plage.
+// Suite de la référence du PLUm : validation la plus récente des objets relevés (zones et prescriptions). Un
+// objet en plusieurs polygones ne garde que sa date la plus récente : une plage de dates serait fausse.
 function validation(objets) {
   const dates = objets.map((o) => o.date).filter(Boolean).sort();
-  if (!dates.length) return "";
-  const [premiere, derniere] = [dates[0], dates.at(-1)];
-  return ` ; objets relevés validés ${premiere === derniere ? `le ${dateDonnee(premiere)}` : `entre le ${dateDonnee(premiere)} et le ${dateDonnee(derniere)}`}`;
+  return dates.length ? ` ; validation la plus récente des objets relevés : ${dateDonnee(dates.at(-1))}` : "";
 }
 
 // Faits des prescriptions : texte de chacune, suivi de sa part de l'emprise quand elle est mesurée. Les
@@ -309,7 +308,7 @@ function faitsPrescriptions(prescriptions, surface) {
 function resumePrescriptions(prescriptions, report, seules) {
   if (!prescriptions.length) return [];
   const noms = [...new Set(prescriptions.map((p) => `« ${p.nom} »${report && p.code ? ` (${p.code})` : ""}`))];
-  if (report) return [noms.length <= 3 ? `report du PLUm, ${enumeration(noms)}` : `${prescriptions.length} reports du PLUm`];
+  if (report) return [noms.length <= 3 ? `${noms.length > 1 ? "reports" : "report"} du PLUm, ${enumeration(noms)}` : `${prescriptions.length} reports du PLUm`];
   if (noms.length <= 3) return [enumeration(noms) + (seules ? " au PLUm" : "")];
   return [`${prescriptions.length} prescriptions${prescriptions.some(estInformation) ? " ou informations" : ""}${seules ? " du PLUm" : ""}`];
 }
@@ -334,10 +333,11 @@ function faitsEtDispositions(c, reglement, n, surface) {
     const codes = zones.map((z) => z.code);
     const dispositions = [];
     if (codes.length) dispositions.push(`Le projet devra respecter le règlement ${codes.length > 1 ? "des zones" : "de la zone"} ${enumeration(codes)} du PLUm`);
-    // Un périmètre d'information (opération d'intérêt national, PSMV) ne prescrit rien ; un report renvoie à son document.
+    // Un périmètre d'information (opération d'intérêt national) ne prescrit rien ; un report renvoie à son document.
     const aPrendre = c.report ? [] : prescriptions.filter((p) => !estInformation(p));
-    if (aPrendre.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${aPrendre[0].nom} »${aPrendre[0].code ? ` (${aPrendre[0].code})` : ""} du PLUm`);
-    if (aPrendre.length > 1) dispositions.push(`Le projet devra prendre en compte les ${aPrendre.length} prescriptions du PLUm relevées au ${n}.1`);
+    if (aPrendre.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${aPrendre[0].nom} »${aPrendre[0].code ? ` (${texteRepere(aPrendre[0].code)})` : ""} du PLUm`);
+    // Sans nombre : les lignes du n.1 réunissent des repères et comptent le périmètre d'information.
+    if (aPrendre.length > 1) dispositions.push(`Le projet devra prendre en compte les prescriptions du PLUm relevées au ${n}.1`);
     if (c.report) {
       dispositions.push(prescriptions.length > 1 ? "Les périmètres reportés au PLUm à titre informatif seront vérifiés sur les documents d'origine"
         : "Le périmètre reporté au PLUm à titre informatif sera vérifié sur le document d'origine");

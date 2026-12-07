@@ -16,17 +16,18 @@ const DETAILS = {
 const CHIFFREES = new Set([43, 60]);
 // Sous-couche sans libellé d'objet et au nom technique.
 const NOMS = { 0: "Hauteur NGF portée au plan" };
-// Périmètres d'information, qui ne prescrivent rien par eux-mêmes : opération d'intérêt national, PSMV.
-const INFORMATIONS = new Set([1, 2]);
+// Périmètre d'information, qui ne prescrit rien par lui-même : opération d'intérêt national.
+const INFORMATIONS = new Set([1]);
 
 const ENJEUX_COUCHES = {
   eau: [46],
   biodiversite: [24, 35, 68, 71, 72, 73, 74, 75, 76, 77, 78, 79],
-  patrimoine: [2, 20, 67],
+  patrimoine: [20, 67],
 };
 const ENJEU = Object.fromEntries(Object.entries(ENJEUX_COUCHES).flatMap(([enjeu, couches]) => couches.map((c) => [c, enjeu])));
 // Reports d'information qui doublent une carte dédiée de la note : [enjeu, carte dédiée ou null].
-const REPORTS = { 3: ["nuisances", "peb"], 83: ["inondation", "submersion"] };
+// Le PSMV (sous-couche 2) est lu par la carte du site patrimonial remarquable, qui en porte la disposition.
+const REPORTS = { 2: ["patrimoine", "spr"], 3: ["nuisances", "peb"], 83: ["inondation", "submersion"] };
 const COUCHES_PPR = new Set([95, 96]);
 const REPORTS_PPR = {
   PPRI: ["inondation", "ppri"], PPRIF: ["incendie", "pprif"], PPRMVT: ["sols", "pprmvt"], PPRS: ["sismique", "pprsismique"],
@@ -84,13 +85,15 @@ export function enjeuPrescription({ couche, code }) {
   return { enjeu: ENJEU[couche] ?? "urbanisme" };
 }
 
-/** Vrai pour un périmètre d'information (opération d'intérêt national, PSMV), qui n'est pas une prescription. */
+/** Vrai pour un périmètre d'information (opération d'intérêt national), qui n'est pas une prescription. */
 export const estInformation = (p) => INFORMATIONS.has(p.couche);
 
-/** « Nom (repère) : « détail » ; « détail » » ; un repère tout en chiffres s'écrit « n° 61 ». */
+/** Repère tel qu'il s'écrit : « n° 61 » s'il est tout en chiffres, sinon tel quel. */
+export const texteRepere = (code) => (/^\d+$/.test(code) ? `n°\u00a0${code}` : code);
+
+/** « Nom (repère) : « détail » ; « détail » ». */
 export function textePrescription({ nom, code, details }) {
-  const repere = code ? ` (${/^\d+$/.test(code) ? `n° ${code}` : code})` : "";
-  return nom + repere + (details.length ? ` : ${details.map((d) => `« ${d} »`).join(" ; ")}` : "");
+  return nom + (code ? ` (${texteRepere(code)})` : "") + (details.length ? ` : ${details.map((d) => `«\u00a0${d}\u00a0»`).join(" ; ")}` : "");
 }
 
 /** Clé d'une prescription : deux objets de même sous-couche, nom, repère et détails n'en font qu'une. */

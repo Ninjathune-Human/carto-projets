@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lirePrescription, enjeuPrescription, textePrescription, clePrescription } from "../plum.js";
+import { lirePrescription, enjeuPrescription, textePrescription, texteRepere, clePrescription, estInformation } from "../plum.js";
 import { ENJEUX } from "../enjeux.js";
 
 // Attributs tels que l'identify les rend : « Null » pour une valeur absente.
@@ -56,7 +56,8 @@ test("prescription_sans_attribut", () => {
 test("prescription_enjeu", () => {
   assert.deepEqual(enjeuPrescription({ couche: 46, code: "" }), { enjeu: "eau" });
   for (const c of [24, 35, 68, 71, 72, 73, 74, 75, 76, 77, 78, 79]) assert.deepEqual(enjeuPrescription({ couche: c, code: "" }), { enjeu: "biodiversite" });
-  for (const c of [2, 20, 67]) assert.deepEqual(enjeuPrescription({ couche: c, code: "" }), { enjeu: "patrimoine" });
+  for (const c of [20, 67]) assert.deepEqual(enjeuPrescription({ couche: c, code: "" }), { enjeu: "patrimoine" });
+  assert.deepEqual(enjeuPrescription({ couche: 2, code: "" }), { enjeu: "patrimoine", carte: "spr" }, "le PSMV est lu par la carte du site patrimonial remarquable");
   assert.deepEqual(enjeuPrescription({ couche: 5, code: "V090" }), { enjeu: "urbanisme" });
   assert.deepEqual(enjeuPrescription({ couche: 120, code: "" }), { enjeu: "urbanisme" });
   assert.deepEqual(enjeuPrescription({ couche: 3, code: "Zone C" }), { enjeu: "nuisances", carte: "peb" });
@@ -84,6 +85,9 @@ test("prescription_texte", () => {
   assert.equal(textePrescription({ nom: "Patrimoine bâti remarquable", code: "61", details: [] }), "Patrimoine bâti remarquable (n° 61)");
   assert.equal(textePrescription({ nom: "Dégagement de vue", code: "", details: ["Cyrnos", "Pente de 10%"] }), "Dégagement de vue : « Cyrnos » ; « Pente de 10% »");
   assert.equal(textePrescription({ nom: "Espaces Boisés Classés", code: "", details: [] }), "Espaces Boisés Classés");
+  assert.deepEqual(["61", "V090", ""].map(texteRepere), ["n°\u00a061", "V090", ""]);
+  // Seul le périmètre de l'opération d'intérêt national ne prescrit rien par lui-même.
+  assert.deepEqual([1, 2, 5].map((couche) => estInformation({ couche })), [true, false, false]);
 });
 
 test("prescription_cle", () => {

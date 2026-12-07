@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance, texteElement } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
+import { lirePlum } from "../lecture.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
 
@@ -313,7 +314,7 @@ test("plan_note_plum_regroupe", () => {
   assert.match(tout, /^Référence : Plan local d'urbanisme métropolitain.*\(\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu\)\)\.$/m);
   assert.deepEqual(urba.filter((b) => b.type === "puces").at(-1).items, [
     "Le projet devra respecter le règlement des zones UEl et UPa du PLUm ;",
-    "Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 1.1.",
+    "Le projet devra prendre en compte les prescriptions du PLUm relevées au 1.1.",
   ]);
   // Adresses distinctes : chacune auprès de sa zone ; une seule prescription : nommée.
   resultat.plum.zones[1].url = "https://exemple.fr/autre";
@@ -495,9 +496,9 @@ test("plan_note_plum_detaille", () => {
   ]);
   assert.deepEqual(urba.filter((b) => b.type === "puces").at(-1).items, [
     "Le projet devra respecter le règlement des zones UEl et UPa du PLUm ;",
-    "Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 1.1.",
+    "Le projet devra prendre en compte les prescriptions du PLUm relevées au 1.1.",
   ]);
-  assert.match(urba.map(texte).join("\n"), /^Référence : Plan local d'urbanisme métropolitain.*\(\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu\)\) ; objets relevés validés entre le 25 octobre 2019 et le 27 juillet 2026\.$/m);
+  assert.match(urba.map(texte).join("\n"), /^Référence : Plan local d'urbanisme métropolitain.*\(\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu\)\) ; validation la plus récente des objets relevés : 27 juillet 2026\.$/m);
   assert.equal(urba.filter((b) => b.type === "vue").length, 1);
   // Biodiversité : relevée par le seul PLUm, sans vue ; « en limite » sous 1 % ; aire inconnue : pas de part.
   const bio = section(blocs, "2 – Biodiversité et milieux naturels", "3 – Ressource en eau");
@@ -505,8 +506,8 @@ test("plan_note_plum_detaille", () => {
   assert.equal(bio.filter((b) => b.type === "vue").length, 0);
   assert.deepEqual(bio.filter((b) => b.type === "puces")[0].items, ["Espaces Boisés Classés, en limite de l'emprise", "Espace Vert Identifié : «\u00a0BOULEVARD DE CIMIEZ\u00a0»"]);
   assert.match(bio.map(texte).join("\n"), /^Les cartes relèvent : « Espaces Boisés Classés » et « Espace Vert Identifié » au PLUm\.$/m);
-  assert.match(bio.map(texte).join("\n"), /documents graphiques ; objets relevés validés le 25 octobre 2019\.$/m, "une seule date ; pas de lien sans zone");
-  assert.deepEqual(bio.filter((b) => b.type === "puces").at(-1).items, ["Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 2.1."]);
+  assert.match(bio.map(texte).join("\n"), /documents graphiques ; validation la plus récente des objets relevés : 25 octobre 2019\.$/m, "pas de lien sans zone");
+  assert.deepEqual(bio.filter((b) => b.type === "puces").at(-1).items, ["Le projet devra prendre en compte les prescriptions du PLUm relevées au 2.1."]);
   assert.match(bio.map(texte).join("\n"), /Autres cartes de l'enjeu\. Natura 2000 : rien à signaler/);
   // Eau : une seule prescription, nommée.
   const eau = section(blocs, "3 – Ressource en eau", "4 – Risque inondation");
@@ -525,13 +526,13 @@ test("plan_note_plum_detaille", () => {
   resultat.plum.prescriptions = [resultat.plum.prescriptions[1], p(96, "Risques modérés liés aux PPR", { code: "PPRI-B" }), p(83, "Enveloppe potentielle du PAC Submersion Marine")];
   let autre = planNote(entreesNote(resultat));
   assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte la prescription « Emplacement réservé voirie et équipement public » \(V090\) du PLUm\./);
-  assert.match(autre.map(texte).join("\n"), /Risque inondation : report du PLUm, « Risques modérés liés aux PPR » \(PPRI-B\) et « Enveloppe potentielle du PAC Submersion Marine »\./);
+  assert.match(autre.map(texte).join("\n"), /Risque inondation : reports du PLUm, « Risques modérés liés aux PPR » \(PPRI-B\) et « Enveloppe potentielle du PAC Submersion Marine »\./);
   assert.match(autre.map(texte).join("\n"), /Les périmètres reportés au PLUm à titre informatif seront vérifiés sur les documents d'origine\./);
   // Plus de trois noms : leur nombre ; un périmètre d'information parmi elles est dit.
   resultat.plum.prescriptions = [p(1, "OIN"), p(5, "ER", { code: "V1" }), p(5, "ER", { code: "V2" }), p(15, "Limite d'implantation"), p(19, "Marge de recul"), p(53, "Mixité sociale")];
   autre = planNote(entreesNote(resultat));
   assert.equal(autre.find((b) => b.type === "puces").items[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; 6 prescriptions ou informations.");
-  assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte les 5 prescriptions du PLUm relevées au 1\.1\./);
+  assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte les prescriptions du PLUm relevées au 1\.1\./);
   assert.ok(!/Les intitulés des prescriptions du PLUm/.test(autre.map(texte).join("\n")), "aucun détail cité : pas de réserve sur les intitulés");
   resultat.plum.prescriptions = [74, 75, 76, 77].map((c) => p(c, `Protection ${c}`));
   assert.equal(planNote(entreesNote(resultat)).find((b) => b.type === "puces").items[1], "Biodiversité et milieux naturels : 4 prescriptions du PLUm.");
@@ -560,7 +561,34 @@ test("plan_note_reperes_reunis", () => {
     "Emplacement réservé (V1) : «\u00a0Voie nouvelle\u00a0»", "Emplacement réservé (V2), 10 % de l'emprise",
     "Marge de recul par rapport à l'axe de la voie (4,5m et 7m)", "Marge de recul en bordure de voie",
   ]);
-  assert.match(urba.map(texte).join("\n"), /les 5 prescriptions du PLUm relevées au 1\.1/, "le compte reste celui des prescriptions");
+  assert.match(urba.map(texte).join("\n"), /Le projet devra prendre en compte les prescriptions du PLUm relevées au 1\.1\./, "sans nombre : les lignes réunissent des repères");
   const patrimoine = section(blocs, "2 – Patrimoine", "3 – Nappe et perméabilité");
   assert.deepEqual(patrimoine.filter((b) => b.type === "puces")[0].items, ["Patrimoine bâti remarquable (n°\u00a07, 61 et 68)"]);
+});
+
+test("plan_note_corrections_de_relecture", () => {
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  // PSMV reporté au PLUm, carte du site patrimonial remarquable vide : report cité, à vérifier, jamais « pas de disposition ».
+  resultat.plum = { zones: [], prescriptions: [prescription(2, "Plan de Sauvegarde et de Mise en Valeur du Vieux Nice (hors PLU)")] };
+  let blocs = planNote(entreesNote(resultat));
+  let patrimoine = section(blocs, "1 – Patrimoine", "2 – Nappe et perméabilité");
+  assert.ok(patrimoine.some((b) => b.texte === "PLUm, report à titre informatif :"));
+  assert.deepEqual(patrimoine.filter((b) => b.type === "puces").at(-1).items, ["Le périmètre reporté au PLUm à titre informatif sera vérifié sur le document d'origine."]);
+  assert.ok(!/Pas de disposition particulière/.test(patrimoine.map(texte).join("\n")));
+  // Carte dédiée relevée : le report est omis, la disposition du PSMV vient de la carte.
+  resultat.spr = { elements: [{ type: "psmv", numero: "", nom: "Vieux Nice", detail: "" }] };
+  blocs = planNote(entreesNote(resultat));
+  patrimoine = section(blocs, "1 – Patrimoine", "2 – Nappe et perméabilité");
+  assert.ok(!patrimoine.some((b) => /^PLUm/.test(b.texte ?? "")));
+  assert.match(patrimoine.map(texte).join("\n"), /Le projet respectera le règlement du PSMV/);
+  // Prescription seule au repère numérique : même écriture qu'au n.1.
+  resultat.plum = { zones: [], prescriptions: [prescription(20, "Patrimoine bâti remarquable", { code: "61" })] };
+  assert.match(planNote(entreesNote(resultat)).map(texte).join("\n"), /la prescription « Patrimoine bâti remarquable » \(n°\u00a061\) du PLUm\./);
+  // Objets d'une même prescription validés à des dates différentes : seule la plus récente est affirmée.
+  const lu = lirePlum({ results: [["20150101"], ["20230101"]].map(([d]) => ({ layerId: 5, layerName: "ER", attributes: { LIBELLE: "Emplacement réservé", TXT: "V1", DATVALID: d } }))
+    .concat([{ layerId: 5, layerName: "ER", attributes: { LIBELLE: "Emplacement réservé", TXT: "V2", DATVALID: "20191025" } }]) });
+  resultat.plum = lu;
+  const tout = planNote(entreesNote(resultat)).map(texte).join("\n");
+  assert.match(tout, /documents graphiques ; validation la plus récente des objets relevés : 1 janvier 2023\.$/m);
+  assert.ok(!/validés entre/.test(tout));
 });
