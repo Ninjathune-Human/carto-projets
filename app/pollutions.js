@@ -67,7 +67,7 @@ export function pointInstallation(d) {
 }
 
 /**
- * Installations classées (API installations_classees) : raison sociale, état d'activité et adresse. Un
+ * Installations classées (API installations_classees) : raison sociale, adresse et état d'activité. Un
  * point partagé par trois établissements ou plus de la réponse est un centre de zone : « localisation
  * approchée », sans géométrie (aucune distance ne peut en être tirée).
  */
@@ -83,7 +83,7 @@ export function classerInstallations(json) {
     const p = points[i];
     const approchee = p && partages.get(p.join()) >= 3;
     const adresse = [d.adresse1, d.adresse2, d.adresse3, d.commune].map(texte).filter(Boolean).join(", ");
-    const detail = [texte(d.etatActivite), adresse, approchee ? "localisation approchée" : ""].filter(Boolean).join(" ; ");
+    const detail = [adresse, texte(d.etatActivite).toLowerCase(), approchee ? "localisation approchée" : ""].filter(Boolean).join(" ; ");
     elements.push({ ...el(type, texte(d.raisonSociale), detail), ...(p && !approchee ? { geometrie: { x: p[0], y: p[1] } } : {}) });
   });
   return rangerElements(elements, ORDRE);

@@ -15,7 +15,7 @@ const page = (data) => ({ results: data.length, page: 1, total_pages: 1, data, r
 test("installations_classees", () => {
   assert.deepEqual(classerInstallations(page([icpe({})])), [{
     type: "icpe-enregistrement", numero: "", nom: "COTE D'AZUR HABITAT (Ex Dalkia)",
-    detail: "En exploitation avec titre ; Chaufferie de St Augustin, 9 avenue de la Méditerranée, Nice", geometrie: { x: 1038973, y: 6295133 },
+    detail: "Chaufferie de St Augustin, 9 avenue de la Méditerranée, Nice ; en exploitation avec titre", geometrie: { x: 1038973, y: 6295133 },
   }]);
   // Seveso l'emporte sur le régime ; ordre : Seveso haut, bas, autorisation, enregistrement.
   const types = classerInstallations(page([
