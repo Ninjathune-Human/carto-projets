@@ -71,3 +71,13 @@ test("docx_liens_et_typographie", async () => {
   assert.ok(paragraphes.some((p) => p.text === "PLUm – Métropole Nice Côte d’Azur" && p.style === "Caption"));
   assert.ok(!t.some((x) => x.includes("'")) && !paragraphes.some((p) => typeof p.text === "string" && p.text.includes("'")), "aucune apostrophe droite dans le texte");
 });
+
+// Tableau des dispositions : l'en-tête se répète en haut de page, et une ligne peut se couper d'une page à
+// l'autre (les cellules d'un règlement de PLUm sont longues : insécables, elles laissent des pages à moitié vides).
+test("docx_tableau_lignes_secables", async () => {
+  const document = await composerDocx(BLOCS, { plum: null }, docx);
+  const lignes = de(construits(document.args[0].sections[0].children), "TableRow").map((r) => r.args[0]);
+  assert.equal(lignes.length, 2);
+  assert.equal(lignes[0].tableHeader, true);
+  assert.ok(lignes.every((l) => !l.cantSplit), "aucune ligne insécable");
+});
