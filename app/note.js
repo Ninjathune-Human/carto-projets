@@ -132,7 +132,8 @@ const proximite = (e, direction = true) => (typeof e.distance === "number"
 export function texteElement(e, surface = 0) {
   const t = texteType(e.type);
   if (!t) return null;
-  const precisions = [e.proche ? proximite(e) : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
+  // Objet recensé resté sans mesure : sa position n'est pas affirmée (il n'est pas donné pour sur le terrain).
+  const precisions = [e.proche ? proximite(e) : e.nonMesure ? "position non mesurée" : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
   const part = e.proche ? "" : textePart(partDe(e.aire, surface));
   return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${nettoyer(e.nom)}` : "")
     + (precisions.length ? ` (${precisions.join(" ; ")})` : "") + (part ? `, ${part}` : "");
@@ -187,12 +188,11 @@ const ponctuer = (items) => items.map((t, i) => t.replace(/[\s.;]+$/, "") + (i =
 const ENJEUX_A_COMPLETER = [
   ["Nappe et perméabilité", ["Études géotechniques et suivis piézométriques", "Niveaux de la nappe (m NGF) et perméabilité des sols"]],
   ["Sols et fondations", ["Sondages et étude géotechnique : stratigraphie, risque de liquéfaction", "Système de fondation envisagé"]],
-  ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement"]],
-  ["Pollutions et nuisances", ["Qualité de l'air (AtmoSud), cartes de bruit et plan de prévention du bruit", "Diagnostic de pollution des sols, installations classées voisines", "Repérage de l'amiante avant démolition"]],
+  ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement", "Qualité de l'air aux abords des voies (AtmoSud)", "Cartes de bruit et classement sonore des voies"]],
   ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles"]],
   ["Réseaux", ["Réseaux existants et postes de transformation (concessionnaires)", "Réseaux à dévoyer"]],
   ["Végétalisation", ["Pleine terre et coefficient de biotope du PLUm", "Désimperméabilisation, îlot de chaleur"]],
-  ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
+  ["Mémoire du site", ["Démolition ou réhabilitation", "Repérage de l'amiante avant démolition", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
 // Phrase terminée par un seul point.
@@ -256,22 +256,25 @@ function obligationsDesZones(fiche, codes) {
 
 // Faits courts des éléments sans fiche de règlement, pour la synthèse : un fait par libellé, ses noms réunis
 // (« zone bleue du PPR inondation, B6 et B5 »), suivi de la distance du plus proche quand tous sont seulement
-// proches (« à 120 m », à défaut « à moins de 1 km ») ou de « en limite » quand tous le sont.
+// proches (« à 120 m », à défaut « à moins de 1 km »), de « en limite » quand tous le sont, ou de « position
+// non mesurée » pour des objets recensés restés sans mesure.
 function resumeElements(elements, surface) {
   const groupes = new Map();
   for (const e of elements) {
-    const cle = `${texteType(e.type).libelle}\u0000${e.proche ? "proche" : ""}`;
-    const g = groupes.get(cle) ?? { noms: [], distances: [], limites: [] };
+    const cle = `${texteType(e.type).libelle}\u0000${e.proche ? "proche" : e.nonMesure ? "non-mesure" : ""}`;
+    const g = groupes.get(cle) ?? { n: 0, noms: [], distances: [], limites: [] };
+    g.n++;
     if (e.nom && !g.noms.includes(nettoyer(e.nom))) g.noms.push(nettoyer(e.nom));
     g.distances.push(e.distance);
     g.limites.push(enLimite(partDe(e.aire, surface)));
     groupes.set(cle, g);
   }
-  return [...groupes].map(([cle, { noms, distances, limites }]) => {
+  return [...groupes].map(([cle, { n, noms, distances, limites }]) => {
     const [libelle, etat] = cle.split("\u0000");
-    const suite = etat !== "proche" ? (limites.every(Boolean) ? ", en limite" : "")
+    const suite = etat === "non-mesure" ? " (position non mesurée)" : etat !== "proche" ? (limites.every(Boolean) ? ", en limite" : "")
       : ` (${distances.every((d) => typeof d === "number") ? texteDistance(Math.min(...distances)) : "à moins de 1 km"})`;
-    return minuscule(libelle) + (noms.length ? `, ${enumeration(noms)}` : "") + suite;
+    // Au-delà de quatre éléments (anciens sites industriels d'un centre-ville), leur nombre.
+    return minuscule(libelle) + (n > 4 ? `, ${n} éléments` : noms.length ? `, ${enumeration(noms)}` : "") + suite;
   });
 }
 

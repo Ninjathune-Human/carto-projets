@@ -1,7 +1,7 @@
 // Dispositions de la note d'enjeux : pour chaque type de contrainte (app/patrimoine.js, app/servitudes.js,
-// app/risques.js, app/nature.js), l'obligation qui en découle, écrite au futur et sans point final (la note
+// app/risques.js, app/nature.js, app/pollutions.js), l'obligation qui en découle, écrite au futur et sans point final (la note
 // ponctue ses listes). La fiche du point touché garde le texte court `contrainte` de ces modules. Citations
-// sous une seule forme : « C. urb., art. L. 112-12 », « C. env., art. L. 414-4 », « loi ELAN, art. 68 ».
+// sous une seule forme : « C. urb., art. L. 112-12 », « C. env., art. L. 414-4 », « CSP, art. R. 1333-33 », « loi ELAN, art. 68 ».
 
 const LIGNE = "Le projet respectera les servitudes d'appui, de passage et d'élagage au profit de l'exploitant (RTE ou Enedis) ; une DT-DICT sera déposée avant travaux et les distances de sécurité aux conducteurs seront tenues";
 const CAPTAGE = "Les travaux, activités, dépôts et constructions respecteront les interdictions et les prescriptions de l'arrêté de DUP du captage, selon le périmètre de protection concerné";
@@ -14,6 +14,9 @@ const INCIDENCES = "Une évaluation des incidences Natura 2000 sera produite si 
 const INVENTAIRE = "L'inventaire, sans portée réglementaire directe, sera pris en compte, le cas échéant, dans l'étude d'impact du projet";
 const TRAME = "Le projet prendra en compte la trame verte et bleue de la Métropole";
 const ABF = "l'accord de l'ABF sera requis dans la plupart des cas";
+const SEVESO = "Les zones d'effets de l'établissement Seveso seront vérifiées auprès de la DREAL (plan de prévention des risques technologiques ou porter à connaissance)";
+const ICPE = "Les dangers et les nuisances des installations classées relevées (bruit, trafic, rejets) seront pris en compte dans la conception du projet";
+const RADON = "des dispositions constructives limitant l'entrée du radon sont recommandées (étanchéité du plancher bas, ventilation)";
 
 /** Disposition par type de contrainte. */
 export const DISPOSITIONS = {
@@ -58,6 +61,14 @@ export const DISPOSITIONS = {
   "peb-d": "Les constructions recevront une isolation acoustique renforcée (C. urb., art. L. 112-12)",
   "peb": "Le projet respectera les règles du plan d'exposition au bruit propres à sa zone (C. urb., art. L. 112-10)",
   "submersion": "Le projet tiendra compte du porter-à-connaissance de l'État : il pourra être refusé ou soumis à prescriptions selon le niveau marin (C. urb., art. R. 111-2)",
+  // Pollutions et risques industriels
+  "icpe-seveso-haut": SEVESO, "icpe-seveso-bas": SEVESO, "icpe-autorisation": ICPE, "icpe-enregistrement": ICPE,
+  "sis": "Sur un terrain compris dans le secteur d'information sur les sols, une étude de sols sera réalisée et l'attestation d'un bureau d'études certifié sera jointe à la demande de permis (C. env., art. L. 556-2)",
+  "sup-sols": "Les restrictions d'usage de la servitude d'utilité publique seront respectées sur les terrains qu'elle grève",
+  "site-pollue": "L'état des sols sera vérifié sur la fiche du site suivi par l'administration ; un diagnostic de pollution sera réalisé si le projet le touche",
+  "casias": "Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site industriel ou de service, ou en change l'usage",
+  "radon-3": `Le radon sera mesuré dans les établissements recevant du public concernés (CSP, art. D. 1333-32 et R. 1333-33) ; ${RADON}`,
+  "radon-2": `${RADON[0].toUpperCase()}${RADON.slice(1)}`,
   // Milieux naturels
   "zsc": INCIDENCES, "zps": INCIDENCES,
   "znieff1": INVENTAIRE, "znieff2": INVENTAIRE,

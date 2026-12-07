@@ -5,7 +5,7 @@
 
 import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
 import {
-  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure,
+  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes, listeComplete,
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
@@ -275,6 +275,28 @@ function marquerProches(surEmprise, surElargie) {
 }
 
 // Élément de risque le plus fort (premier dans l'ordre des contraintes) parmi plusieurs lectures.
+/**
+ * Objets recensés d'une carte à rayon (installations classées, sols pollués), géométrie retirée. Avec
+ * `mesurer`, chaque objet qui en portait une reçoit sa distance à l'emprise, sa direction, sa part
+ * (polygone) et `proche: true` hors de l'emprise ; un objet à plus de `rayon` m de l'emprise est écarté (la
+ * demande, un cercle autour du centre, déborde), et chaque type est rangé du plus près au plus loin. Un
+ * objet resté sans mesure alors qu'il était localisable porte `nonMesure: true`.
+ */
+export function mesurerRecenses(elements, mesurer, rayon) {
+  const lus = [];
+  for (const { geometrie, nonMesure, ...e } of elements) {
+    const m = geometrie && mesurer ? mesureSure(mesurer, geometrie) : {};
+    // Sans mesure, un objet localisable (ou dit non mesurable par le classement) est marqué : la note ne le
+    // donne pas pour situé sur le terrain. Un objet sans géométrie ni marque (cavité) reste tel quel.
+    if (!Number.isFinite(m.distance)) { lus.push(geometrie || nonMesure ? { ...e, nonMesure: true } : e); continue; }
+    if (m.distance > rayon) continue;
+    lus.push({ ...e, distance: m.distance, ...(m.vers ? { vers: m.vers } : {}), ...(Number.isFinite(m.aire) ? { aire: m.aire } : {}), ...(m.distance > 0 ? { proche: true } : {}) });
+  }
+  const rang = new Map();
+  for (const e of lus) if (!rang.has(e.type)) rang.set(e.type, rang.size);
+  return lus.map((e, i) => [e, i]).sort(([a, i], [b, j]) => rang.get(a.type) - rang.get(b.type) || (a.distance ?? Infinity) - (b.distance ?? Infinity) || i - j).map(([e]) => e);
+}
+
 function plusForte(listes) {
   const rang = (e) => { const i = ORDRE_RISQUES.indexOf(e.type); return i < 0 ? ORDRE_RISQUES.length : i; };
   const elements = listes.flat();
@@ -287,7 +309,8 @@ function plusForte(listes) {
  * altitude { min, max } (m NGF, au centre et aux sommets) ou { erreur: true }
  * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
  * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
- * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte.
+ * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte, mesurés
+ * quand ils portent une géométrie (mesurerRecenses) ; radon lu par communes (lireParCommunes).
  * `mesurer(géométrie Lambert 93)` → { aire?, distance?, vers? } par rapport à l'emprise (carte.creerMesureur) :
  * les lectures demandent alors les géométries, et chaque élément, chaque zone du PLUm (aire) et chaque
  * parcelle (prise) portent leur mesure ; une mesure en échec laisse l'élément sans mesure.
@@ -307,9 +330,10 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
   // Éléments d'une carte sur des anneaux : { elements } ou { erreur: true }.
   function lireCarte(c, anneaux) {
     const s = c.services[0];
+    if (s.commune) return lireParCommunes(fetchFn, s.api, pointsEchantillon(anneaux), c.classer, delai, signal);
     if (s.api && s.rayon) {
       const rayon = Math.ceil(rayonEmprise(anneaux, centre) + s.rayon);
-      return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: c.classer(j) }), corpsGeorisques);
+      return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: mesurerRecenses(c.classer(listeComplete(j)), mesurer, s.rayon) }), corpsGeorisques);
     }
     if (s.api) {
       return Promise.all(pointsEchantillon(anneaux).map((p) => lire(requeteGeorisques({ api: s.api }, p), (j) => c.classer(j), corpsGeorisques)))

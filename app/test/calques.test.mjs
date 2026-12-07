@@ -10,6 +10,7 @@ import {
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
+import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -22,8 +23,8 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
-    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "pprsismique", "peb",
-    "natura2000", "znieff", "continuite"]);
+    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique",
+    "solspollues", "peb", "natura2000", "znieff", "continuite"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -69,7 +70,7 @@ test("calques_descriptions", () => {
   for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt", "pprsismique"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
   const GPU = ["monuments", "sites", "electricite"];
   const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion", "pprsismique"];
-  const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite"];
+  const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite", "icpe", "solspollues", "radon"];
   const PATRINAT = ["natura2000", "znieff"];
   for (const c of CALQUES) {
     assert.ok(c.nom && c.groupe, c.id);
@@ -83,8 +84,8 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
-    "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"]);
+  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+    "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
@@ -145,7 +146,7 @@ test("groupes_calques", () => {
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
     ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
-    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "submersion", "argiles", "cavites", "mvt", "sismicite", "pprsismique", "peb"]],
+    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique", "solspollues", "peb"]],
     ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
   ]);
 });
@@ -163,6 +164,16 @@ test("cartes_georisques", () => {
   assert.deepEqual(par.cavites.services, [{ points: S, couche: "CAVITE_LOCALISEE", rendu: point("circle", 7, [110, 60, 160, 0.9]), api: "cavites", rayon: 500 }]);
   assert.deepEqual(par.mvt.services, [{ points: S, couche: "MVT_LOCALISE", rendu: point("diamond", 8, [190, 90, 20, 0.9]), api: "mvt", rayon: 500 }]);
   assert.deepEqual(par.sismicite.services, [{ image: S, couche: "risq_zonage_sismique", echelles: [500, 12000000], api: "zonage_sismique" }]);
+  // Lot G1 : installations classées dessinées par l'appli à partir de l'API (le WMS n'en montre qu'une partie),
+  // sols pollués et radon par le WMS ; radon lu par communes.
+  assert.deepEqual(par.icpe.services, [{ installations: URL_GEORISQUES_API, rendu: point("square", 8, [200, 30, 30, 0.9]), api: "installations_classees", rayon: 500 }]);
+  assert.deepEqual(par.solspollues.services, [{ image: S, couche: "SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", echelles: [1000, 12000000], api: "ssp", rayon: 200 }]);
+  assert.deepEqual(par.radon.services, [{ image: S, couche: "RADON", echelles: [500, 12000000], commune: true, api: "radon" }]);
+  assert.deepEqual(["icpe", "solspollues", "radon"].map((id) => [par[id].nom, par[id].classer, par[id].vide]), [
+    ["Installations classées", classerInstallations, "Aucune installation classée soumise à autorisation ou à enregistrement à moins de 500 m"],
+    ["Sites et sols pollués", classerSolsPollues, "Aucun site ou sol pollué recensé à moins de 200 m"],
+    ["Radon", classerRadon, "Potentiel radon faible (catégorie 1)"],
+  ]);
   const ids = ["argiles", "cavites", "mvt", "sismicite"];
   assert.deepEqual(ids.map((id) => [par[id].nom, par[id].classer, par[id].vide]), [
     ["Argiles (retrait-gonflement)", classerArgiles, "Exposition a priori nulle au retrait-gonflement des argiles"],

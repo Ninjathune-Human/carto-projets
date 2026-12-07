@@ -6,12 +6,14 @@ import { CALQUES } from "../calques.js";
 test("enjeux", () => {
   assert.deepEqual(ENJEUX.map((e) => e.intitule), [
     "Urbanisme", "Biodiversité et milieux naturels", "Ressource en eau", "Risque inondation", "Risque sismique",
-    "Sols et autres risques naturels", "Risques incendie et technologique", "Servitudes", "Patrimoine", "Nuisances",
+    "Sols et autres risques naturels", "Risques incendie et technologique", "Servitudes", "Patrimoine", "Pollutions et nuisances",
   ]);
   const cartes = ENJEUX.flatMap((e) => e.cartes);
   assert.equal(new Set(cartes).size, cartes.length, "une carte dans un seul enjeu");
   assert.deepEqual([...cartes].sort(), CALQUES.filter((c) => c.id !== "cadastre").map((c) => c.id).sort());
-  assert.deepEqual(ENJEUX.find((e) => e.id === "sols").cartes, ["argiles", "cavites", "mvt", "pprmvt"]);
+  assert.deepEqual(ENJEUX.find((e) => e.id === "sols").cartes, ["argiles", "cavites", "mvt", "pprmvt", "radon"]);
+  assert.deepEqual(ENJEUX.find((e) => e.id === "incendie").cartes, ["pprif", "pprt", "icpe"]);
+  assert.deepEqual(ENJEUX.find((e) => e.id === "nuisances").cartes, ["solspollues", "peb"]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "sismique").cartes, ["sismicite", "pprsismique"]);
 });
 

@@ -10,6 +10,7 @@ import {
   classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
+import { classerInstallations, classerSolsPollues, classerRadon } from "./pollutions.js";
 import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
 import { trame } from "./styles.js";
 
@@ -129,7 +130,12 @@ const repere = (style, size, color) =>
   ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
 const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9]);
 const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9]);
+const RENDU_ICPE = repere("square", 8, [200, 30, 30, 0.9]);
 const RAYON_RECENSEMENT_M = 500;
+// Sols pollués : le terrain et ses abords immédiats (un centre-ville compte des dizaines d'anciens sites à 500 m).
+const RAYON_SOLS_M = 200;
+// Installations classées lues sur l'API et dessinées par l'appli : le WMS n'en dessine qu'une partie.
+const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API, rendu });
 
 /**
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
@@ -158,8 +164,10 @@ const RAYON_RECENSEMENT_M = 500;
  *   épaisseur des traits selon l'échelle, comme dans styles ci-dessus ;
  * - services de Géorisques, dessinés par l'appli : { image, couche, echelles: [min, max], api } (image du
  *   WMS `image`, demandée entre ces échelles puis agrandie ou réduite à la vue) ou { points, couche,
- *   rendu, api, rayon } (points du WFS `points`, par pages) ; lecture au toucher par l'API v1 (`api` :
- *   rga, cavites, mvt, zonage_sismique), rayon en m ;
+ *   rendu, api, rayon } (points du WFS `points`, par pages) ou { installations, rendu, api, rayon }
+ *   (installations classées de la Métropole lues sur l'API `installations`) ; lecture au toucher par l'API
+ *   v1 (`api` : rga, cavites, mvt, zonage_sismique, installations_classees, ssp), rayon en m ; commune :
+ *   carte connue à la commune (radon), lue par le code INSEE du point ;
  * - opacite : appliquée au groupe ;
  * - attribution : crédit à afficher, null pour laisser celui des services ;
  * - classer(results) : éléments { type, numero, nom, detail, url? } d'un identify sur services[0], ou des
@@ -204,6 +212,8 @@ export const CALQUES = [
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
   carteLue("pprt", "PPR technologique", RISQUES, PPR, [7], classerPprTechnologique, "Aucune zone du PPR technologique",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteGeorisques("icpe", "Installations classées", installationsGeorisques(RENDU_ICPE), "installations_classees", classerInstallations,
+    "Aucune installation classée soumise à autorisation ou à enregistrement à moins de 500 m", RAYON_RECENSEMENT_M),
   carteLue("submersion", "Submersion marine", RISQUES, PPR, [9], classerSubmersion, "Hors des zones exposées à la submersion marine",
     "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes", { seules: true, attribution: ATTRIBUTION_PPR }),
   carteGeorisques("argiles", "Argiles (retrait-gonflement)", imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
@@ -212,10 +222,15 @@ export const CALQUES = [
     "Aucune cavité recensée à moins de 500 m", RAYON_RECENSEMENT_M),
   carteGeorisques("mvt", "Mouvements de terrain recensés", pointsGeorisques("MVT_LOCALISE", RENDU_MVT), "mvt", classerMouvements,
     "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteGeorisques("radon", "Radon", { ...imageGeorisques("RADON", [500, 12000000]), commune: true }, "radon", classerRadon,
+    "Potentiel radon faible (catégorie 1)"),
   carteGeorisques("sismicite", "Sismicité", imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
     "Zonage sismique non renseigné"),
   carteLue("pprsismique", "PPR sismique", RISQUES, PPR, [10], classerPprSismique, "Aucune zone du PPR sismique",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR, couverture: NICE_SEULEMENT }),
+  carteGeorisques("solspollues", "Sites et sols pollués",
+    imageGeorisques("SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", [1000, 12000000]), "ssp", classerSolsPollues,
+    "Aucun site ou sol pollué recensé à moins de 200 m", RAYON_SOLS_M),
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
@@ -284,8 +299,8 @@ export function typeWfs(gpu) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
-  "monuments", "captages", "gaz", "aerien", "electricite", "radio", "cavites", "mvt", "plum"];
+export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+  "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`

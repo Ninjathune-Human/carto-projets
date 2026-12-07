@@ -14,7 +14,7 @@ import { contourL93, TUILAGE_L93 } from "./l93.js";
 import { niveauxVue, echelleMini, anneauxVoile } from "./outils.js";
 import { CALQUES, URL_GPU, parametresGpu, indexCalque, couchesDessinees, couchesTraits, texteCalqueInjoignable } from "./calques.js";
 import { epaissirTraits, traitsSelonEchelle } from "./styles.js";
-import { adresseImage, lireImage, verifierImage, chargerPoints } from "./georisques.js";
+import { adresseImage, lireImage, verifierImage, chargerPoints, chargerInstallations } from "./georisques.js";
 import { barreEchelle, echelleEcran } from "./note.js";
 import {
   FONDS, fondMemorise, memoriserFond, texteFondInjoignable, texteChargementFond, issueChoixFond, sousDelai, DELAI_FOND_MS,
@@ -376,7 +376,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
 
   // Couches d'une carte, de bas en haut. Un service de Géorisques donne son image (styles du serveur,
   // contrôlée par une image de 1 pixel) ou ses points (source locale remplie après chargement, par pages
-  // du WFS). Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
+  // du WFS, ou par l'API pour les installations classées). Un service du GPU donne une couche GeoJSON (type de géométrie fixé) lue sur le flux WFS
   // de la Géoplateforme (WGS84, reprojetée en Lambert 93 par le SDK), dessinée avec le rendu réglé du service (épaisseur des traits
   // selon l'échelle s'il a des paliers) et, s'il en a une, le nom des éléments en étiquette. Pour les
   // services de la Métropole : un service dessiné par entités (son serveur ignore le filtre de couches
@@ -391,13 +391,13 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         preparations.set(couche, signal => verifierImage(lireAdresse, service, signal));
         return [couche];
       }
-      if (service.points) {
+      if (service.points || service.installations) {
         const couche = new FeatureLayer({
           source: [], fields: [{ name: "oid", type: "oid" }], objectIdField: "oid", geometryType: "point", spatialReference: SR,
           renderer: service.rendu, ...credit, ...optionsEntites,
         });
         preparations.set(couche, async signal => {
-          const points = await chargerPoints(lireAdresse, service, signal);
+          const points = await (service.installations ? chargerInstallations : chargerPoints)(lireAdresse, service, signal);
           const addFeatures = points.map(([x, y]) => new Graphic({ geometry: new Point({ x, y, spatialReference: SR }) }));
           const { addFeatureResults } = await couche.applyEdits({ addFeatures });
           if (addFeatureResults.some(r => r.error)) throw new Error("points non ajoutés");
