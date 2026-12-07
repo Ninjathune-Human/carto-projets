@@ -189,7 +189,7 @@ const ENJEUX_A_COMPLETER = [
   ["Nappe et perméabilité", ["Études géotechniques et suivis piézométriques", "Niveaux de la nappe (m NGF) et perméabilité des sols"]],
   ["Sols et fondations", ["Sondages et étude géotechnique : stratigraphie, risque de liquéfaction", "Système de fondation envisagé"]],
   ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement", "Qualité de l'air aux abords des voies (AtmoSud)", "Classement sonore des voies (arrêté préfectoral)"]],
-  ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles"]],
+  ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles", "Potentiel solaire des toitures (carte de la Métropole, sans unité documentée)"]],
   ["Réseaux", ["Réseaux existants et postes de transformation (concessionnaires)", "Réseaux à dévoyer"]],
   ["Végétalisation", ["Pleine terre et coefficient de biotope du PLUm", "Désimperméabilisation, îlot de chaleur"]],
   ["Mémoire du site", ["Démolition ou réhabilitation", "Repérage de l'amiante avant démolition", "Diagnostic ressources et réemploi des matériaux"]],

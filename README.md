@@ -11,7 +11,7 @@ Déposez vos projets AutoCAD sur la carte de la Métropole Nice Côte d'Azur, to
 **Principes**
 
 - Un ZIP eTransmit déposé sur la carte est lu dans le navigateur par un moteur Rust compilé en WebAssembly. Le dessin maître et ses xréfs sont placés en Lambert 93 ; le système du plan est reconnu seul (Lambert 93, CC43, CC44, Lambert II étendu, Lambert III).
-- Trente cartes thématiques en cinq groupes, lues sur les services de la Métropole, du Géoportail de l'urbanisme, de Géorisques et de l'inventaire national du patrimoine naturel.
+- Trente-deux cartes thématiques en cinq groupes, lues sur les services de la Métropole, du Géoportail de l'urbanisme, de Géorisques et de l'inventaire national du patrimoine naturel.
 - Toucher la carte remplit une fiche : zone et règlement du PLUm, parcelle, et pour chaque carte allumée les contraintes avec leur source.
 - Études : une emprise dessinée ou faite de parcelles cadastrales, gardée dans le navigateur et échangée en fichier `.etude.json`, lue sur toutes les cartes et résumée par enjeu, puis remise au client en note d'enjeux Word, vues comprises.
 - Rien à installer, ni compte ni clé : pages statiques sur GitHub Pages, projets gardés dans le navigateur.
@@ -31,7 +31,7 @@ Drop your AutoCAD projects onto the map of the Métropole Nice Côte d'Azur, tap
 **How it works**
 
 - An eTransmit ZIP dropped on the map is read in the browser by a Rust engine compiled to WebAssembly. The master drawing and its xrefs are placed in Lambert 93; the drawing's coordinate system is detected automatically (Lambert 93, CC43, CC44, extended Lambert II, Lambert III).
-- Thirty thematic maps in five groups, read from the services of the Métropole, the French urban planning portal (Géoportail de l'urbanisme), Géorisques and the national natural heritage inventory.
+- Thirty-two thematic maps in five groups, read from the services of the Métropole, the French urban planning portal (Géoportail de l'urbanisme), Géorisques and the national natural heritage inventory.
 - Tapping the map fills a card: PLUm zone and rules, land parcel, and for each map turned on, the constraints with their source.
 - Studies: a footprint drawn or made of land parcels, kept in the browser and exchanged as an `.etude.json` file, read on every map, summarised by issue, and delivered to the client as a Word constraints memo with map views.
 - Nothing to install, no account, no key: static pages on GitHub Pages, projects kept in the browser.

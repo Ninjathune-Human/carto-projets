@@ -560,3 +560,16 @@ test("lire_point_bruit", async () => {
   const lent = await lirePoint({ point: POINT, calques: ["plum", "bruitfer"], fetch: fetchBruit(niveaux("58.764999", "47.856998"), 80), delai: 20 });
   assert.deepEqual([lent.plum, lent.bruitfer], [{ erreur: true }, { erreur: true }]);
 });
+
+// Lot G3 : le calque du potentiel solaire n'est pas lu (aucune requête) ; la fiche reçoit de quoi le dire.
+test("lire_point_calque_seul", async () => {
+  const appels = [];
+  const f = async (adresse) => { appels.push(adresse); return { ok: true, status: 200, json: async () => ({ features: [{ properties: { typeass: "Zone de protection" } }] }) }; };
+  assert.deepEqual(await lirePoint({ point: POINT, calques: ["solaire"], fetch: f }), { solaire: {} });
+  assert.equal(appels.length, 0);
+  // Voies ferrées : une requête au Géoportail de l'urbanisme, filtrée sur la servitude T1.
+  const r = await lirePoint({ point: POINT, calques: ["voiesferrees", "solaire"], fetch: f });
+  assert.deepEqual(r, { solaire: {}, voiesferrees: { elements: [{ type: "t1", numero: "", nom: "", detail: "" }] } });
+  assert.equal(appels.length, 1);
+  assert.match(decodeURIComponent(appels[0]), /typeNames=wfs_sup:assiette_sup_s.*suptype='t1'/);
+});

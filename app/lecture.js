@@ -389,7 +389,9 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     return j.results;
   };
   for (const c of CALQUES) {
-    if (!c.classer || !calques.includes(c.id)) continue;
+    if (!calques.includes(c.id)) continue;
+    // Calque seul (potentiel solaire) : rien à lire, la fiche affichera sa mention.
+    if (!c.classer) { if (c.mention) resultat[c.id] = {}; continue; }
     let lecture;
     if (c.services[0].commune) {
       lecture = lireParCommunes(fetchFn, c.services[0].api, [point], c.classer, delai, signal);

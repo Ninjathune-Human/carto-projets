@@ -8,7 +8,7 @@ import {
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
-import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
+import { classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
 import { texteType } from "../fiche.js";
@@ -23,7 +23,7 @@ function stockage(valeurs = {}) {
 }
 
 test("calques_descriptions", () => {
-  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
+  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "monuments", "sites", "spr", "electricite", "voiesferrees", "radio",
     "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique",
     "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb", "natura2000", "znieff", "continuite"]);
   const racine = "https://cartes.nicecotedazur.org/";
@@ -69,7 +69,7 @@ test("calques_descriptions", () => {
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
   for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt", "pprsismique"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
-  const GPU = ["monuments", "sites", "electricite"];
+  const GPU = ["monuments", "sites", "electricite", "voiesferrees"];
   const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion", "pprsismique"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite", "icpe", "solspollues", "radon"];
   const PATRINAT = ["natura2000", "znieff"];
@@ -78,15 +78,15 @@ test("calques_descriptions", () => {
     if (c.id !== "cadastre") assert.equal(c.attribution, GPU.includes(c.id) ? "Géoportail de l'urbanisme"
       : DDTM.includes(c.id) ? "Métropole Nice Côte d'Azur ; DDTM" : GEORISQUES.includes(c.id) ? "Géorisques (BRGM)"
         : PATRINAT.includes(c.id) ? "PatriNat (OFB, MNHN)" : "Métropole Nice Côte d'Azur", c.id);
-    if (c.id === "plum" || c.id === "cadastre") { assert.equal(c.classer, undefined); continue; }
+    if (c.id === "plum" || c.id === "cadastre" || c.id === "solaire") { assert.equal(c.classer, undefined); continue; }
     assert.equal(typeof c.classer, "function", c.id);
     assert.ok(c.services.length >= 1, c.id);
     assert.ok(c.vide && c.mention, c.id);
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
-    "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
+  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "solaire", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+    "sites", "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 
 // Cartes restées sur la donnée de la Métropole, qui ne couvre que Nice.
@@ -107,6 +107,7 @@ test("services_gpu", () => {
     ["generateur_sup_s", "suptype='ac1'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("sites"), [["generateur_sup_s", "suptype='ac2'", ["type", "nomsuplitt"]]]);
   assert.deepEqual(gpu("electricite"), [["assiette_sup_s", "suptype='i4'", ["typeass"]], ["generateur_sup_l", "suptype='i4'", ["type"]]]);
+  assert.deepEqual(gpu("voiesferrees"), [["assiette_sup_s", "suptype='t1'", ["typeass"]]]);
   assert.deepEqual(parametresGpu(par.sites.services[0]), { service: "WFS", version: "2.0.0", request: "GetFeature",
     typeNames: "wfs_sup:generateur_sup_s", outputFormat: "application/json", srsName: "CRS:84", propertyName: "type,nomsuplitt,the_geom",
     cql_filter: "(suptype='ac2') AND BBOX(the_geom,1002044,6291137,1055972,6370110,'EPSG:2154')" });
@@ -144,9 +145,9 @@ test("cartes_milieux_naturels", () => {
 
 test("groupes_calques", () => {
   assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
-    ["Urbanisme", ["plum", "cadastre"]],
+    ["Urbanisme", ["plum", "cadastre", "solaire"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
-    ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
+    ["Servitudes", ["electricite", "voiesferrees", "radio", "gaz", "aerien", "captages"]],
     ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]],
     ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
   ]);
@@ -202,7 +203,7 @@ test("cartes_bruit", () => {
     assert.doesNotMatch(texteType(`bruit-${source}`).contrainte + texteType(`bruit-${source}-limite`).contrainte, /non opposable/, "dit une fois, par la mention de la carte");
   }
   // Rasters opaques : sous toutes les autres cartes.
-  assert.deepEqual(ORDRE_CARTE.slice(0, 4), ["bruitroute", "bruitfer", "bruitindustrie", "cadastre"]);
+  assert.deepEqual(ORDRE_CARTE.slice(0, 3), ["bruitroute", "bruitfer", "bruitindustrie"]);
 });
 
 // PEB de l'aéroport : sous-couche 3 du PLUm (en cache), dessinée par entités avec un rendu par zone.
@@ -369,4 +370,29 @@ test("couches_traits", () => {
   ]);
   assert.deepEqual(couchesTraits({ url: CADASTRE }), []);
   for (const c of CALQUES.filter((x) => x.id !== "cadastre")) assert.equal(c.services[0].traits, undefined, c.id);
+});
+
+// Lot G3 : servitude T1 du Géoportail de l'urbanisme (zone de protection des voies ferrées de la SNCF).
+test("carte_voies_ferrees", () => {
+  const c = CALQUES.find((x) => x.id === "voiesferrees");
+  assert.deepEqual([c.nom, c.groupe, c.attribution, c.opacite, c.classer], ["Voies ferrées", "Servitudes", "Géoportail de l'urbanisme", 0.8, classerVoiesFerreesGpu]);
+  assert.equal(c.vide, "Hors de la zone de protection des voies ferrées (T1)");
+  assert.equal(c.mention, "Indicatif, à confirmer auprès de SNCF Réseau : emprise ferroviaire de la SNCF (donnée du 15 juin 2023), "
+    + "sans la ligne des Chemins de fer de Provence");
+  const [s] = c.services;
+  assert.deepEqual([s.rendu.type, s.rendu.symbol.type, s.rendu.symbol.style], ["simple", "simple-fill", "backward-diagonal"]);
+});
+
+// Lot G3 : potentiel solaire des toitures, calque seul. La Métropole ne documente ni l'unité ni la méthode :
+// la carte se dessine, rien n'est lu ; la mention le dit dans la fiche du point.
+test("calque_solaire", () => {
+  const c = CALQUES.find((x) => x.id === "solaire");
+  assert.deepEqual(c, {
+    id: "solaire", nom: "Potentiel solaire des toitures", groupe: "Urbanisme",
+    services: [{ url: "https://cartes.nicecotedazur.org/heberge2/rest/services/Environnement/Potentiel_Solaire/MapServer" }],
+    opacite: 0.8, attribution: "Métropole Nice Côte d'Azur",
+    mention: "Carte à lire à l'écran, du vert (valeurs les plus basses) au rouge (les plus hautes) : la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue",
+  });
+  // Points des toitures : sous le cadastre, au-dessus des cartes de bruit (opaques).
+  assert.deepEqual(ORDRE_CARTE.slice(2, 5), ["bruitindustrie", "solaire", "cadastre"]);
 });

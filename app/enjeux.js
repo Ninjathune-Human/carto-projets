@@ -13,7 +13,7 @@ export const ENJEUX = [
   { id: "sismique", intitule: "Risque sismique", cartes: ["sismicite", "pprsismique"] },
   { id: "sols", intitule: "Sols et autres risques naturels", cartes: ["argiles", "cavites", "mvt", "pprmvt", "radon"] },
   { id: "incendie", intitule: "Risques incendie et technologique", cartes: ["pprif", "pprt", "icpe"] },
-  { id: "servitudes", intitule: "Servitudes", cartes: ["aerien", "radio", "gaz", "electricite"] },
+  { id: "servitudes", intitule: "Servitudes", cartes: ["aerien", "radio", "gaz", "electricite", "voiesferrees"] },
   { id: "patrimoine", intitule: "Patrimoine", cartes: ["monuments", "sites", "spr"] },
   { id: "nuisances", intitule: "Pollutions et nuisances", cartes: ["solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"] },
 ];
