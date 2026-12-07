@@ -9,9 +9,9 @@ const PPR = "Le projet respectera le règlement du plan applicable à sa zone ; 
 const ELAN = "Une étude géotechnique préalable sera fournie pour la vente d'un terrain constructible ; une maison individuelle fera l'objet d'une étude géotechnique de conception ou de dispositions constructives (loi ELAN, art. 68)";
 const PARASISMIQUE_II = "Les bâtiments neufs de catégorie d'importance II à IV, maisons individuelles comprises, respecteront les règles parasismiques (arrêté du 22 octobre 2010)";
 const PARASISMIQUE_III = "Les bâtiments neufs de catégorie d'importance III et IV respecteront les règles parasismiques (arrêté du 22 octobre 2010)";
-const PEB_FORT = "Le projet ne comportera pas de logement, sauf ceux nécessaires à l'activité aéronautique ou liés à elle (zone de bruit fort ; C. urb., art. L. 112-10)";
+const PEB_FORT = "Aucun logement nouveau ne sera créé, hors exceptions prévues par le texte, dont les logements nécessaires à l'activité aéronautique ou liés à elle (zone de bruit fort ; C. urb., art. L. 112-10)";
 const INCIDENCES = "Une évaluation des incidences Natura 2000 sera produite si le projet figure sur les listes nationale ou locales (C. env., art. L. 414-4)";
-const INVENTAIRE = "L'inventaire, sans portée réglementaire directe, sera pris en compte dans l'étude d'impact du projet";
+const INVENTAIRE = "L'inventaire, sans portée réglementaire directe, sera pris en compte, le cas échéant, dans l'étude d'impact du projet";
 const TRAME = "Le projet prendra en compte la trame verte et bleue de la Métropole";
 const ABF = "l'accord de l'ABF sera requis dans la plupart des cas";
 
@@ -37,7 +37,7 @@ export const DISPOSITIONS = {
   "canalisation-gaz": "Aucune construction ni plantation ne sera implantée dans la bande non aedificandi et non sylvandi de la canalisation ; l'exploitant sera consulté avant tout projet et une DT-DICT déposée avant travaux",
   "zone-gaz": "Le projet fera l'objet d'une demande de renseignements auprès de l'exploitant ; les zones d'effets (I1) peuvent interdire certains ERP et IGH",
   "t5": "La hauteur des constructions, des plantations et des obstacles respectera le plan de servitudes aéronautiques ; l'avis de l'aviation civile sera recueilli",
-  "t4": "Les obstacles seront balisés selon les prescriptions de l'aviation civile",
+  "t4": "Les obstacles désignés par l'aviation civile seront balisés",
   "captage-rapproche": CAPTAGE, "captage-eloigne": CAPTAGE, "captage": CAPTAGE,
   "ppri-rouge": PPR, "ppri-bleue": PPR, "ppri": PPR, "vallon": PPR,
   "pac-digues-var": "Le projet respectera les prescriptions du cahier de recommandations joint au porter-à-connaissance de l'État, à confirmer auprès de la DDTM",

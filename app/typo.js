@@ -25,7 +25,8 @@ export function hote(adresse) {
 export function lienNote(libelle, adresse) {
   let claire = adresse;
   try { claire = decodeURI(adresse); } catch { /* adresse mal encodée : prise telle quelle */ }
-  const encodee = encodeURI(claire).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  // Un échappement déjà présent (%2F, que decodeURI garde, ou %E9, qu'il refuse) n'est pas encodé de nouveau.
+  const encodee = encodeURI(claire).replace(/%25(?=[0-9A-Fa-f]{2})/g, "%").replace(/\(/g, "%28").replace(/\)/g, "%29");
   return `[${libelle.replace(/[[\]]/g, "")}](${encodee})`;
 }
 

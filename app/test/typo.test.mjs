@@ -20,6 +20,10 @@ test("liens_de_la_note", () => {
   assert.equal(hote("pas une adresse"), "pas une adresse");
   assert.equal(lienNote("nice.fr", "https://www2.nice.fr/a b/PAC (modif 1)/é.pdf"), "[nice.fr](https://www2.nice.fr/a%20b/PAC%20%28modif%201%29/%C3%A9.pdf)");
   assert.equal(lienNote("x", "https://exemple.fr/plu-m%C3%A9tropolitain"), "[x](https://exemple.fr/plu-m%C3%A9tropolitain)", "adresse déjà encodée : inchangée");
+  // Échappements que decodeURI garde (%2F, %23…) ou qu'il refuse (%E9, Latin-1) : jamais encodés deux fois.
+  assert.equal(lienNote("x", "https://ex.fr/a%2Fb%23c?d=1%26e"), "[x](https://ex.fr/a%2Fb%23c?d=1%26e)");
+  assert.equal(lienNote("x", "https://ex.fr/%E9t%E9 2026"), "[x](https://ex.fr/%E9t%E9%202026)");
+  assert.equal(lienNote("x", "https://ex.fr/50% de remise"), "[x](https://ex.fr/50%25%20de%20remise)", "un « % » isolé est encodé");
   assert.deepEqual(segmentsLiens("Règlement : [a.fr](https://a.fr/x%20y). Fiche : [b.fr](https://b.fr/z) ; fin"), [
     { texte: "Règlement : " }, { texte: "a.fr", lien: "https://a.fr/x%20y" }, { texte: ". Fiche : " },
     { texte: "b.fr", lien: "https://b.fr/z" }, { texte: " ; fin" },

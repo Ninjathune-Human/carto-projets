@@ -25,4 +25,9 @@ test("dispositions_regroupees", () => {
   assert.match(dispositionType("peb-d"), /isolation acoustique renforcée \(C\. urb\., art\. L\. 112-12\)$/);
   assert.match(dispositionType("argiles-moyenne"), /\(loi ELAN, art\. 68\)$/);
   assert.match(dispositionType("zps"), /\(C\. env\., art\. L\. 414-4\)$/);
+  // Pas d'obligation ajoutée au texte de la fiche : étude d'impact seulement si le projet en doit une,
+  // logements nouveaux seuls visés en zone de bruit fort, balisage des seuls obstacles désignés.
+  assert.match(dispositionType("znieff2"), /sera pris en compte, le cas échéant, dans l'étude d'impact du projet$/);
+  assert.match(dispositionType("peb-a"), /^Aucun logement nouveau ne sera créé, hors exceptions prévues par le texte, .*\(zone de bruit fort ; C\. urb\., art\. L\. 112-10\)$/);
+  assert.match(dispositionType("t4"), /^Les obstacles désignés par l'aviation civile seront balisés$/);
 });
