@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote } from "../note.js";
+import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
@@ -79,7 +79,7 @@ test("plan_note", () => {
   const ctxTexte = ctx.map(texte).join("\n");
   assert.match(ctxTexte, /Client : à compléter/);
   assert.match(ctxTexte, /Programme : à compléter/);
-  assert.match(ctxTexte, /Parcelles : LA 51 \(745 m²\), LA 52 \(747 m²\)/);
+  assert.match(ctxTexte, /^Parcelles : Nice, section LA n° 51 \(745 m²\), 52 \(747 m²\)\.$/m);
   assert.match(ctxTexte, /Contenance cadastrale totale : 1\s492 m²/u);
   assert.deepEqual(ctx.filter((b) => b.type === "vue").map((b) => b.cle), ["situation", "emprise"]);
   assert.equal(ctx[ctx.findIndex((b) => b.cle === "situation") + 1].type, "legende");
@@ -94,7 +94,7 @@ test("plan_note", () => {
   assert.match(dispositions[0], /\.$/);
   assert.ok(!faits.items.some((f) => f.includes(dispositions[0].slice(0, 30))), "pas de répétition entre n.1 et n.2");
   assert.match(inond.map(texte).join("\n"), /Submersion marine : rien à signaler/);
-  assert.match(inond.map(texte).join("\n"), /^Réserve : Indicatif/m, "une réserve n'est pas présentée comme un document de référence");
+  assert.match(inond.map(texte).join("\n"), /^Donnée indicative, à confirmer auprès du gestionnaire de la servitude\.$/m, "une réserve n'est pas présentée comme un document de référence");
 
   // Urbanisme : zone, règlement, prescription ; dispositions terminées par « ; » sauf la dernière.
   const urba = blocs.slice(blocs.findIndex((b) => b.texte === "1 – Urbanisme"), blocs.findIndex((b) => b.texte === "2 – Biodiversité et milieux naturels"));
@@ -167,7 +167,7 @@ test("plan_note_reglements", () => {
     zonePpri("ppri-bleue", "B", "AUTRE"), zonePpri("ppri-bleue", "B5")]));
   const inond = section(blocs, "3 – Risque inondation", "4 – Risque sismique");
   const textes = inond.map(texte).join("\n");
-  assert.match(textes, /^Plan de prévention des risques d'inondation d'essai, approuvé le 1er janvier 2020\. Règlement : https:\/\/exemple\.fr\/ppri\.pdf\. Le règlement fait seul foi\.$/m);
+  assert.match(textes, /^Plan de prévention des risques d'inondation d'essai, approuvé le 1er janvier 2020\. Règlement : \[exemple\.fr\]\(https:\/\/exemple\.fr\/ppri\.pdf\)\. Le règlement fait seul foi\.$/m);
   assert.match(textes, /Zone B6 : aléa modéré, constructible sous conditions/);
   const tableaux = inond.filter((b) => b.type === "tableau");
   assert.deepEqual(tableaux.map((b) => b.entetes.length), [3, 3]);
@@ -177,7 +177,7 @@ test("plan_note_reglements", () => {
   assert.match(textes, /Zone bleue du PPR inondation, B\b/, "document sans fiche : texte actuel");
   const n2 = inond.filter((b) => b.type === "puces").at(-1).items;
   assert.ok(n2.some((t) => /calé.*\(art\. 4\)( ;|\.)$/.test(t)), "obligations de la fiche en n.2");
-  assert.ok(n2.some((t) => /Règlement du plan selon la zone/.test(t)), "contrainte actuelle des zones sans fiche");
+  assert.ok(n2.some((t) => /^Le projet respectera le règlement du plan applicable à sa zone/.test(t)), "disposition générale des zones sans fiche");
   assert.equal(new Set(n2).size, n2.length);
   // Ordre : en-tête du document, puis sens, puis tableaux.
   const i = (pred) => inond.findIndex(pred);
@@ -232,10 +232,11 @@ test("plan_note_adresses_lisibles", () => {
     synthese: syntheseEnjeux(resultat), cadastre: resultat.cadastre, date: new Date(2026, 11, 6),
   });
   const tout = blocs.map(texte).join("\n");
-  assert.match(tout, /plu-métropolitain\/UEl\.pdf/);
-  assert.match(tout, /espèces protégées/);
-  assert.match(tout, /PAC débordement VAR CAP 3000/, "lien du porter-à-connaissance (vraie fiche) lisible");
-  assert.doesNotMatch(tout, /%[0-9A-F]{2}/i, "aucun caractère encodé dans le texte");
+  // Liens « [hôte](adresse encodée) » : le texte visible est l'hôte, la cible est une adresse valide.
+  assert.match(tout, /\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu-m%C3%A9tropolitain\/UEl\.pdf\)/);
+  assert.match(tout, /fiche : \[exemple\.fr\]\(https:\/\/exemple\.fr\/esp%C3%A8ces%20prot%C3%A9g%C3%A9es\)/);
+  assert.match(tout, /Cahier de recommandations : \[www2\.nice\.fr\]\(https:\/\/www2\.nice\.fr\/[^)\s]*PAC%20d%C3%A9bordement%20VAR%20CAP%203000[^)\s]*\)/, "lien du porter-à-connaissance (vraie fiche)");
+  assert.doesNotMatch(tout.replace(/\]\([^)]*\)/g, "]"), /%[0-9A-F]{2}|https?:/i, "ni caractère encodé ni adresse dans le texte visible");
 });
 
 test("plan_note_aerien_a_verifier", () => {
@@ -256,4 +257,90 @@ test("plan_note_aerien_a_verifier", () => {
   assert.match(tout, /Servitudes \(à vérifier\)/);
   assert.match(tout, /La hauteur des constructions et des grues sera vérifiée auprès de la DGAC/);
   assert.ok(!vuesNote(syntheseEnjeux(resultat)).some((v) => v.cle === "aerien"), "pas de vue d'une carte vide");
+});
+
+// Lot B : rédaction. Faits nettoyés, liens, regroupements, réserves.
+const entreesNote = (resultat, etude = {}) => ({
+  etude: { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]], ...etude },
+  reglages: { nom: "", agence: "", adresse: "", telephone: "", courriel: "", logo: "" },
+  synthese: syntheseEnjeux(resultat), cadastre: resultat.cadastre, date: new Date(2026, 11, 6), reglement,
+});
+
+test("plan_note_faits_nettoyes", () => {
+  const resultat = resultatEssai();
+  resultat.radio = { elements: [{ type: "pt1", numero: "", nom: "rte de Grenoble décret du 08 octobre 2008", detail: "Zone de garde et de 500m" }] };
+  resultat.continuite = { elements: [{ type: "reservoir-coeur", numero: "", nom: "Vallée du Var", detail: "Milieu dominant : aquatique", proche: true }] };
+  const tout = planNote(entreesNote(resultat)).map(texte).join("\n");
+  assert.match(tout, /\(PT1\), rte de Grenoble décret du 8 octobre 2008 \(Zone de garde et de 500 m\)/);
+  assert.match(tout, /Vallée du Var \(à moins de 1 km ; Milieu dominant : aquatique\)/, "une seule parenthèse");
+});
+
+test("plan_note_plum_regroupe", () => {
+  const resultat = resultatEssai();
+  const u = "https://exemple.fr/plu";
+  resultat.plum = {
+    zones: [{ code: "UEl", libelle: "Zone UE : équipements d'intérêt collectif et services publics", url: u }, { code: "UPa", libelle: "Zone UP : zones de projets", url: u }],
+    prescriptions: ["Périmètre de l'OIN", "Périmètre de mixité sociale"],
+  };
+  let urba = section(planNote(entreesNote(resultat)), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
+  let tout = urba.map(texte).join("\n");
+  assert.match(tout, /Zone UEl \(équipements d'intérêt collectif et services publics\)( \||$)/m, "libellé sans « Zone UE : », sans lien répété");
+  assert.equal(tout.split(u).length - 1, 1, "lien du règlement écrit une fois");
+  assert.match(tout, /^Référence : Plan local d'urbanisme métropolitain.*\(\[exemple\.fr\]\(https:\/\/exemple\.fr\/plu\)\)\.$/m);
+  assert.deepEqual(urba.filter((b) => b.type === "puces").at(-1).items, [
+    "Le projet devra respecter le règlement des zones UEl et UPa du PLUm ;",
+    "Le projet devra prendre en compte les 2 prescriptions du PLUm relevées au 1.1.",
+  ]);
+  // Adresses distinctes : chacune auprès de sa zone ; une seule prescription : nommée.
+  resultat.plum.zones[1].url = "https://exemple.fr/autre";
+  resultat.plum.prescriptions = ["Périmètre de l'OIN"];
+  urba = section(planNote(entreesNote(resultat)), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
+  tout = urba.map(texte).join("\n");
+  assert.match(tout, /Zone UPa \(zones de projets\) ; règlement : \[exemple\.fr\]\(https:\/\/exemple\.fr\/autre\)/);
+  assert.match(tout, /Le projet devra prendre en compte la prescription « Périmètre de l'OIN » du PLUm\./);
+});
+
+test("plan_note_dispositions_au_futur", () => {
+  const resultat = resultatEssai();
+  resultat.captages = { elements: [{ type: "captage-rapproche", numero: "", nom: "Captage des Prairies", detail: "" }, { type: "captage-eloigne", numero: "", nom: "Captage des Prairies", detail: "" }] };
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB" }] };
+  const blocs = planNote(entreesNote(resultat));
+  const eau = blocs.slice(blocs.findIndex((b) => /– Ressource en eau$/.test(b.texte ?? "")));
+  assert.deepEqual(eau.filter((b) => b.type === "puces")[1].items, [
+    "Les travaux, activités, dépôts et constructions respecteront les interdictions et les prescriptions de l'arrêté de DUP du captage, selon le périmètre de protection concerné.",
+  ], "rapproché et éloigné : une seule disposition");
+  const tout = blocs.map(texte).join("\n");
+  assert.match(tout, /Les constructions recevront une isolation acoustique renforcée \(C\. urb\., art\. L\. 112-12\)\./);
+  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB\)/);
+  assert.doesNotMatch(tout, /Constructions admises, avec isolation/, "le texte court de la fiche ne sert plus de disposition");
+});
+
+test("plan_note_reserves", () => {
+  // Carte dont tous les éléments ont une fiche de règlement : pas de réserve ; sinon « Donnée indicative ».
+  const avecFiche = section(planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI")])), "3 – Risque inondation", "4 – Risque sismique").map(texte).join("\n");
+  assert.doesNotMatch(avecFiche, /Donnée indicative|Réserve/);
+  const mixte = section(planNote(entreesPpri([zonePpri("ppri-bleue", "B6", "ESSAI"), zonePpri("ppri-bleue", "B5")])), "3 – Risque inondation", "4 – Risque sismique").map(texte).join("\n");
+  assert.match(mixte, /^Donnée indicative, à confirmer auprès du gestionnaire de la servitude\.$/m);
+  const resultat = resultatEssai();
+  resultat.natura2000 = { elements: [{ type: "zps", numero: "FR9312025", nom: "Basse Vallée du Var", detail: "" }] };
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "" }] };
+  const tout = planNote(entreesNote(resultat)).map(texte).join("\n");
+  assert.match(tout, /^Donnée indicative : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes ; /m);
+  assert.match(tout, /^Réserve : PEB approuvé le 25 octobre 2019/m, "une réserve qui n'est pas « indicatif » garde son libellé");
+  assert.doesNotMatch(tout, /Indicatif/);
+});
+
+test("texte_parcelles", () => {
+  const nice = [{ code: "06088", nom: "Nice" }];
+  const p = (section, numero, contenance, commune = "06088") => ({ section, numero, contenance, commune });
+  const coupees = [22, 19, 51, 43, 41, 42, 20, 44, 40, 48, 47, 50, 46, 52].map((n) => p("OV", n, 100));
+  assert.equal(texteParcelles(coupees, nice, false), "Nice, section OV n° 19, 20, 22, 40 à 44, 46 à 48, 50 à 52");
+  assert.equal(texteParcelles([p("LA", 52, 747), p("LA", 51, 745), p("AB", "0007", 12, "06027")], nice, true),
+    "section AB n° 0007 (12 m²) ; Nice, section LA n° 51 (745 m²), 52 (747 m²)", "commune inconnue de l'étude : section seule");
+  assert.equal(texteParcelles([], nice, true), "");
+  // Emprise dessinée : parcelles « touchées », sans contenance.
+  const resultat = resultatEssai();
+  resultat.cadastre = { parcelles: coupees };
+  const ctx = planNote(entreesNote(resultat, { communes: nice })).map(texte).join("\n");
+  assert.match(ctx, /^Parcelles touchées par l'emprise : Nice, section OV n° 19, 20, 22, 40 à 44, 46 à 48, 50 à 52\.$/m);
 });

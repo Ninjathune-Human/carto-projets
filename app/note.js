@@ -7,6 +7,8 @@ import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
 import { enumeration, ficheReglement, tableauxDocument } from "./reglements.js";
+import { dispositionType } from "./dispositions.js";
+import { lienNote, hote } from "./typo.js";
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -82,11 +84,59 @@ const FORMAT_M2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const m2 = (s) => `${FORMAT_M2.format(Math.round(s))} m²`;
 const A_COMPLETER = "à compléter";
 
-/** Texte d'un élément lu : libellé, numéro, nom, « à moins de 1 km » ; null pour un type inconnu. */
+// Texte de donnée remis en forme : « 500m » → « 500 m », « 08 octobre » → « 8 octobre ».
+const MOIS = "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre";
+const nettoyer = (t) => t.replace(/(\d)(k?m)\b/g, "$1 $2").replace(new RegExp(`\\b0(\\d) (${MOIS})\\b`, "g"), "$1 $2");
+// Première lettre en minuscule, sauf sigle (« ZNIEFF »).
+const minuscule = (t) => (/^\p{Lu}\p{Ll}/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+// Lien de la note, sous le nom de son hôte (lisible à l'impression).
+const lien = (adresse) => lienNote(hote(adresse), adresse);
+
+/**
+ * Texte d'un élément lu : libellé, numéro, nom, puis entre parenthèses « à moins de 1 km » et son détail ;
+ * null pour un type inconnu.
+ */
 export function texteElement(e) {
   const t = texteType(e.type);
   if (!t) return null;
-  return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${e.nom}` : "") + (e.proche ? " (à moins de 1 km)" : "");
+  const precisions = [e.proche ? "à moins de 1 km" : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
+  return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${nettoyer(e.nom)}` : "")
+    + (precisions.length ? ` (${precisions.join(" ; ")})` : "");
+}
+
+// Numéros triés, suites de trois ou plus en « 40 à 44 ».
+function suites(numeros) {
+  const textes = [];
+  for (let i = 0; i < numeros.length;) {
+    let j = i;
+    while (j + 1 < numeros.length && numeros[j + 1] === numeros[j] + 1) j++;
+    if (j - i >= 2) textes.push(`${numeros[i]} à ${numeros[j]}`); else textes.push(...numeros.slice(i, j + 1).map(String));
+    i = j + 1;
+  }
+  return textes;
+}
+
+/**
+ * Parcelles par commune et section, numéros triés : « Nice, section OV n° 19, 20, 40 à 44 » ; avec leur
+ * contenance si `avecContenance` (parcelles choisies), en suites sinon (parcelles touchées par une emprise
+ * dessinée, dont la contenance entière ne dit rien de l'emprise). `communes` : [{ code, nom }] de l'étude.
+ */
+export function texteParcelles(parcelles, communes, avecContenance) {
+  const groupes = new Map();
+  for (const p of parcelles) {
+    const commune = communes.find((c) => c.code && c.code === p.commune)?.nom ?? "";
+    const cle = `${commune}\u0000${p.section}`;
+    groupes.set(cle, [...(groupes.get(cle) ?? []), p]);
+  }
+  return [...groupes].sort(([a], [b]) => a.localeCompare(b, "fr")).map(([cle, liste]) => {
+    const [commune, section] = cle.split("\u0000");
+    liste.sort((a, b) => Number(a.numero) - Number(b.numero));
+    const entiers = liste.every((p) => typeof p.numero === "number" && Number.isInteger(p.numero));
+    const numeros = avecContenance || !entiers
+      ? liste.map((p) => `${p.numero}${avecContenance && typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : ""}`)
+      : suites(liste.map((p) => p.numero));
+    return `${commune ? `${commune}, ` : ""}section ${section} n° ${numeros.join(", ")}`;
+  }).join(" ; ");
 }
 
 // Liste ponctuée : « ; » à la fin de chaque puce, « . » à la dernière.
@@ -104,9 +154,6 @@ const ENJEUX_A_COMPLETER = [
   ["Mémoire du site", ["Démolition ou réhabilitation", "Diagnostic ressources et réemploi des matériaux"]],
 ];
 
-// Adresse lisible dans le texte de la note : caractères encodés (%C3%A9, %20…) rendus en clair.
-const lisible = (url) => { try { return decodeURI(url); } catch { return url; } };
-
 // Phrase terminée par un seul point.
 const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
 
@@ -123,7 +170,7 @@ function documentsDesElements(elements, reglement) {
     if (!d.codes.includes(e.nom)) d.codes.push(e.nom);
   }
   const blocs = [...documents.values()].map(({ fiche, codes }) => ({
-    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${lisible(fiche.lien)}`),
+    entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle ?? "Règlement"} : ${lien(fiche.lien)}`),
       phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
     sens: codes.map((c) => `Zone ${c} : ${fiche.zones[c].sens}`),
     tableaux: tableauxDocument(fiche, codes),
@@ -149,25 +196,37 @@ function obligationsDesZones(fiche, codes) {
 }
 
 // Faits (n.1), dispositions (n.2), document de référence ou réserve d'une carte relevée, et documents des
-// zones qui ont une fiche de règlement (en-tête, sens, tableaux, obligations).
-function faitsEtDispositions(c, reglement) {
+// zones qui ont une fiche de règlement (en-tête, sens, tableaux, obligations). `n` : numéro de la section.
+function faitsEtDispositions(c, reglement, n) {
   const r = c.resultat;
   if (r.zones) {
+    // Règlement du PLUm : cité une fois, dans la référence, quand toutes les zones partagent la même adresse.
+    const adresses = new Set(r.zones.map((z) => z.url ?? ""));
+    const commune = adresses.size === 1 ? [...adresses][0] : "";
+    const libelle = (z) => minuscule(z.libelle.replace(/^Zone\s+\S+\s*:\s*/i, ""));
     const faits = [
-      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` : ${z.libelle}` : ""}${z.url ? ` ; règlement : ${lisible(z.url)}` : ""}`),
+      ...r.zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
       ...r.prescriptions.map((p) => `Prescription : ${p}`),
     ];
-    const dispositions = [
-      ...r.zones.map((z) => `Le projet devra respecter le règlement de la zone ${z.code} du PLUm`),
-      ...r.prescriptions.map((p) => `Le projet devra prendre en compte la prescription « ${p} » du PLUm`),
-    ];
-    return { faits, dispositions, documents: [], reference: "Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques." };
+    const codes = r.zones.map((z) => z.code);
+    const dispositions = [];
+    if (codes.length) dispositions.push(`Le projet devra respecter le règlement ${codes.length > 1 ? "des zones" : "de la zone"} ${enumeration(codes)} du PLUm`);
+    if (r.prescriptions.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${r.prescriptions[0]} » du PLUm`);
+    if (r.prescriptions.length > 1) dispositions.push(`Le projet devra prendre en compte les ${r.prescriptions.length} prescriptions du PLUm relevées au ${n}.1`);
+    return {
+      faits, dispositions, documents: [],
+      reference: `Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques${commune ? ` (${lien(commune)})` : ""}.`,
+    };
   }
   const { documents, restants } = documentsDesElements(r.elements, reglement);
   const connus = restants.filter((e) => texteType(e.type));
-  const faits = connus.flatMap((e) => [texteElement(e) + (e.detail ? ` (${e.detail})` : "") + (e.url ? ` ; fiche : ${lisible(e.url)}` : "")]);
-  const dispositions = [...documents.flatMap((d) => d.obligations), ...connus.map((e) => texteType(e.type).contrainte)];
-  return { faits, dispositions, documents, reference: CALQUE[c.id].mention ? `Réserve : ${CALQUE[c.id].mention}` : "" };
+  const faits = connus.map((e) => texteElement(e) + (e.url ? ` ; fiche : ${lien(e.url)}` : ""));
+  const dispositions = [...documents.flatMap((d) => d.obligations), ...connus.map((e) => dispositionType(e.type) ?? texteType(e.type).contrainte)];
+  // Réserve de la donnée : sans objet quand tous les éléments renvoient à leur règlement, cité plus haut.
+  const mention = CALQUE[c.id].mention;
+  const reserve = !mention || (documents.length && !connus.length) ? ""
+    : /^Indicatif/.test(mention) ? mention.replace(/^Indicatif/, "Donnée indicative") : `Réserve : ${mention}`;
+  return { faits, dispositions, documents, reference: reserve };
 }
 
 /**
@@ -221,12 +280,13 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
 
   // Contexte
   const parcelles = etude.parcelles.length ? etude.parcelles : (cadastre?.parcelles ?? []);
-  const references = parcelles.map((p) => `${p.section} ${p.numero}${typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : ""}`);
+  const choisies = etude.parcelles.length > 0;
+  const references = texteParcelles(parcelles, etude.communes, choisies);
   blocs.push({ type: "titre1", texte: "Contexte" });
   blocs.push({ type: "paragraphe", texte: `Client : ${etude.client.trim() || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Adresse : ${lieu || A_COMPLETER}.` });
   blocs.push({ type: "paragraphe", texte: `Programme : ${etude.programme.trim().replace(/[\s.;:]+$/, "") || A_COMPLETER}.` });
-  blocs.push({ type: "paragraphe", texte: `Parcelles : ${references.length ? references.join(", ") : A_COMPLETER}.` });
+  blocs.push({ type: "paragraphe", texte: `${choisies || !references ? "Parcelles" : "Parcelles touchées par l'emprise"} : ${references || A_COMPLETER}.` });
   blocs.push({
     type: "paragraphe",
     texte: etude.mode === "parcelles"
@@ -242,7 +302,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
     blocs.push({ type: "titre2", texte: `${n}.1 Étude réglementaire` });
     const dispositions = [];
     for (const c of enjeu.cartes.filter((x) => x.etat === "releve")) {
-      const { faits, dispositions: d, documents, reference } = faitsEtDispositions(c, reglement);
+      const { faits, dispositions: d, documents, reference } = faitsEtDispositions(c, reglement, n);
       blocs.push({ type: "paragraphe", texte: `${c.nom} :`, fort: true });
       blocs.push(...vue(c.id));
       if (faits.length) blocs.push({ type: "puces", items: faits });
