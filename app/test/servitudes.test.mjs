@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
+  CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
   classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique,
 } from "../servitudes.js";
 import { CONTRAINTES } from "../patrimoine.js";
@@ -11,7 +11,7 @@ const el = (type, numero, nom, detail = "") => ({ type, numero, nom, detail });
 
 test("contraintes_servitudes", () => {
   assert.deepEqual(Object.keys(CONTRAINTES_SERVITUDES), ["ligne-aerienne", "ligne-souterraine", "ligne",
-    "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4",
+    "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4", "t1",
     "captage-rapproche", "captage-eloigne", "captage",
     "ppri-rouge", "ppri-bleue", "ppri", "pac-digues-var", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
     "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt", "pprsismique"]);
@@ -46,7 +46,7 @@ test("classer_captages", () => {
 });
 
 test("resultats_absents_ou_sans_attributs", () => {
-  for (const f of [classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
+  for (const f of [classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
     classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique]) {
     assert.deepEqual(f(undefined), []);
     assert.doesNotThrow(() => f([null, { layerId: 30 }, { layerId: 23 }, { layerId: 25 }, { layerId: 2 }, { layerId: 3 }, { layerId: 4 }, { layerId: 6 }, { layerId: 7 }, { layerId: 10 },
@@ -161,4 +161,15 @@ test("classer_ppr_sismique", () => {
     zone(10, "0", "B0", "NI_SISM_2019"), zone(6, "B1", "B1", "NI_IF_2019"),
   ]), [doc(el("pprsismique", "", "B2"), "NI_SISM_2019"), doc(el("pprsismique", "", "B0"), "NI_SISM_2019")]);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pprsismique.libelle, "Zone du PPR sismique");
+});
+
+// Servitude T1 du Géoportail de l'urbanisme : une zone de protection pour tout le département.
+test("classer_voies_ferrees_gpu", () => {
+  const z = { layerId: "assiette_sup_s", attributes: { typeass: "Zone de protection" } };
+  assert.deepEqual(classerVoiesFerreesGpu([z]), [el("t1", "", "")]);
+  assert.deepEqual(classerVoiesFerreesGpu([z, z, { layerId: "assiette_sup_s" }]), [el("t1", "", "")], "polygones de la même servitude : un élément");
+  assert.deepEqual(classerVoiesFerreesGpu([{ layerId: "generateur_sup_l", attributes: {} }, null]), []);
+  assert.deepEqual(classerVoiesFerreesGpu(undefined), []);
+  assert.equal(CONTRAINTES_SERVITUDES.t1.libelle, "Servitude de protection du domaine public ferroviaire (T1)");
+  assert.match(CONTRAINTES_SERVITUDES.t1.contrainte, /^Distances minimales à l'emprise de la voie ferrée/);
 });

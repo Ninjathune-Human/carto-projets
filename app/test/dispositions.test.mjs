@@ -35,6 +35,10 @@ test("dispositions_regroupees", () => {
   assert.match(dispositionType("radon-3"), /R\. 1333-33\) ; des dispositions constructives limitant l'entrée du radon sont recommandées/);
   assert.match(dispositionType("casias"), /^Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site/);
   assert.match(dispositionType("icpe-autorisation"), /des installations classées relevées/);
+  // Voies ferrées : les seules distances et obligations que portent les articles cités.
+  assert.equal(dispositionType("t1"), "Les constructions respecteront les distances minimales à la voie ferrée (2 m de son emprise, 3 m d'un ouvrage d'art souterrain, "
+    + "6 m d'un ouvrage d'art aérien ; C. transp., art. L. 2231-4 et R. 2231-4), les terrassements, excavations et fondations celles des articles L. 2231-5 et R. 2231-5 ; "
+    + "SNCF Réseau sera informé du projet dans les cas prévus par l'article L. 2231-7");
   // Carte de bruit non opposable : prise en compte dans la conception, renvoi au classement sonore des voies
   // (seul texte qui fixe un isolement), étude acoustique conseillée au-dessus d'une valeur limite.
   assert.equal(dispositionType("bruit-route"), dispositionType("bruit-fer"), "un texte pour les voies");

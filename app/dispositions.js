@@ -45,6 +45,7 @@ export const DISPOSITIONS = {
   "zone-gaz": "Le projet fera l'objet d'une demande de renseignements auprès de l'exploitant ; les zones d'effets (I1) peuvent interdire certains ERP et IGH",
   "t5": "La hauteur des constructions, des plantations et des obstacles respectera le plan de servitudes aéronautiques ; l'avis de l'aviation civile sera recueilli",
   "t4": "Les obstacles désignés par l'aviation civile seront balisés",
+  "t1": "Les constructions respecteront les distances minimales à la voie ferrée (2 m de son emprise, 3 m d'un ouvrage d'art souterrain, 6 m d'un ouvrage d'art aérien ; C. transp., art. L. 2231-4 et R. 2231-4), les terrassements, excavations et fondations celles des articles L. 2231-5 et R. 2231-5 ; SNCF Réseau sera informé du projet dans les cas prévus par l'article L. 2231-7",
   "captage-rapproche": CAPTAGE, "captage-eloigne": CAPTAGE, "captage": CAPTAGE,
   "ppri-rouge": PPR, "ppri-bleue": PPR, "ppri": PPR, "vallon": PPR,
   "pac-digues-var": "Le projet respectera les prescriptions du cahier de recommandations joint au porter-à-connaissance de l'État, à confirmer auprès de la DDTM",
