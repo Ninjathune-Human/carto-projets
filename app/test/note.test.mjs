@@ -674,3 +674,66 @@ test("plan_note_voies_ferrees_et_solaire", () => {
   assert.doesNotMatch(tout, /hors ligne des Chemins de fer de Provence/, "carte relevée : la mention suffit");
   assert.match(tout, /Les constructions respecteront les distances minimales à la voie ferrée \(2 m de son emprise/);
 });
+
+// Règlement des zones du PLUm : une zone qui a sa fiche reçoit un tableau des dispositions et ses obligations
+// en n.2, à la place de « Le projet devra respecter le règlement de la zone ».
+test("plan_note_reglement_plum", () => {
+  const resultat = resultatEssai();
+  const z = (code, libelle, aire) => ({ code, libelle, url: null, date: null, aire });
+  resultat.plum = {
+    zones: [z("UBe", "Zone UB : quartiers urbains denses", 16), z("UPh", "Zone UP : zones de projets", 384)],
+    prescriptions: [prescription(19, "Marge de recul en bordure de voie"), prescription(53, "Périmètre de mixité sociale")],
+  };
+  const cagnes = [{ code: "06027", nom: "Cagnes-sur-Mer" }];
+  const urbanisme = (r, communes) => section(planNote(entreesNote(r, { communes })), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
+  let urba = urbanisme(resultat, cagnes);
+  let tout = urba.map(texte).join("\n");
+  // n.1 : les zones et leur part, puis le règlement (document, lien, réserve) et un tableau, zones par part décroissante.
+  assert.match(tout, /Zone UPh \(zones de projets\), 96 % de l'emprise/);
+  assert.match(tout, /^Règlement du plan local d'urbanisme métropolitain \(PLUm\) de la Métropole Nice Côte d'Azur, approuvé le 25 octobre 2019, .*27 juillet 2026 \(ligne 5 du tramway\)\. Règlement écrit : \[nicecotedazur\.org\]\(https:\/\/www\.nicecotedazur\.org\/services\/urbanisme\/plum\/plu-metropolitain-en-vigueur\/\)\. Le règlement fait seul foi/m);
+  const [tableau, ...autres] = urba.filter((b) => b.type === "tableau");
+  assert.equal(autres.length, 0);
+  assert.equal(tableau.titre, "Principales dispositions réglementaires des zones UPh et UBe du PLUm");
+  assert.deepEqual(tableau.entetes.slice(2), ["Dispositions particulières (zone UPh)", "Dispositions particulières (zone UBe)"]);
+  const ligne = (sujet) => tableau.lignes.find((l) => l[0] === sujet);
+  assert.match(ligne("Hauteur")[2], /^15 m au plus.*À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
+  assert.match(ligne("Hauteur")[3], /À Cagnes-sur-Mer : bâtiments en R\+4/);
+  assert.doesNotMatch(tout, /spécificités locales/);
+  // Le tableau suit les faits et précède la référence.
+  const i = (p) => urba.findIndex(p);
+  assert.ok(i((b) => b.type === "puces" && /Zone UPh/.test(texte(b))) < i((b) => b.type === "tableau"));
+  assert.ok(i((b) => b.type === "tableau") < i((b) => /^Référence : Plan local d'urbanisme/.test(b.texte ?? "")));
+  // n.2 : les obligations des fiches (communes aux deux zones une fois, propres précédées de leur zone), puis
+  // les prescriptions ; la phrase générale a disparu.
+  const n2 = urba.filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(!n2.some((t) => /devra respecter le règlement/.test(t)), n2.join("\n"));
+  assert.equal(n2.filter((t) => /10 m au moins de la limite du domaine public autoroutier concédé/.test(t)).length, 1);
+  assert.ok(n2.some((t) => /^Zone UBe : les bâtiments seront en R\+4, attiques en retrait admis au-delà \(art\. 2\.1\.2\) ;$/.test(t)));
+  assert.ok(n2.some((t) => /^Zone UPh : la hauteur des constructions ne dépassera pas 15 m/.test(t)));
+  assert.equal(n2.at(-1), "Le projet devra prendre en compte les prescriptions du PLUm relevées au 1.1.");
+  // Hors de Cagnes-sur-Mer : règles de la sous-zone seules, et la réserve le dit ; communes inconnues : de même.
+  for (const [communes, reserve] of [[[{ code: "06088", nom: "Nice" }], /^Les spécificités locales de Nice ne sont pas reprises : voir les articles cités du règlement\.$/m],
+    [[], /^Les spécificités locales de la commune ne sont pas reprises : voir les articles cités du règlement\.$/m]]) {
+    urba = urbanisme(resultat, communes);
+    tout = urba.map(texte).join("\n");
+    assert.match(tout, reserve);
+    // La réserve suit les chiffres en n.2 : première des obligations du PLUm.
+    const lieu = communes.length ? "de Nice" : "de la commune";
+    assert.equal(urba.filter((b) => b.type === "puces").at(-1).items[0], `Les spécificités locales ${lieu}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent ;`);
+    assert.doesNotMatch(tout, /Cagnes/);
+    assert.equal(urba.filter((b) => b.type === "tableau")[0].lignes.find((l) => l[0] === "Hauteur")[2], "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)");
+  }
+  // Une zone à fiche et une zone sans fiche : tableau pour la première, phrase générale pour la seconde seule.
+  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 300), z("UFb7", "Zone UF : zones pavillonnaires", 100)];
+  urba = urbanisme(resultat, cagnes);
+  assert.equal(urba.filter((b) => b.type === "tableau")[0].titre, "Principales dispositions réglementaires de la zone UPh du PLUm");
+  const mixte = urba.filter((b) => b.type === "puces").at(-1).items;
+  assert.ok(mixte.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"), mixte.join("\n"));
+  assert.ok(mixte.some((t) => /^La hauteur des constructions ne dépassera pas 15 m/.test(t)), "une seule zone à fiche : obligations sans préfixe");
+  assert.match(urba.map(texte).join("\n"), /Zone UFb7 \(zones pavillonnaires\), 25 % de l'emprise/, "la zone sans fiche reste dans la note");
+  // Aucune zone à fiche : la note d'avant.
+  resultat.plum.zones = [z("UFb7", "Zone UF : zones pavillonnaires", 400)];
+  urba = urbanisme(resultat, cagnes);
+  assert.ok(!urba.some((b) => b.type === "tableau"));
+  assert.ok(urba.filter((b) => b.type === "puces").at(-1).items.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"));
+});

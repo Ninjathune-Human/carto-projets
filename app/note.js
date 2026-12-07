@@ -7,7 +7,7 @@ import { CALQUES } from "./calques.js";
 import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
-import { enumeration, ficheReglement, tableauxDocument } from "./reglements.js";
+import { enumeration, ficheReglement, tableauxDocument, ficheZonesPlum } from "./reglements.js";
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
@@ -318,8 +318,9 @@ function resumePrescriptions(prescriptions, report, seules) {
 
 // Faits (n.1), faits courts (resume, pour la synthèse et le constat), dispositions générales (n.2), document de
 // référence ou réserve d'une carte relevée, et documents des zones qui ont une fiche de règlement (en-tête,
-// sens, tableaux, obligations). `n` : numéro de la section ; `surface` : celle de l'emprise, en m².
-function faitsEtDispositions(c, reglement, n, surface) {
+// sens, tableaux, obligations). `n` : numéro de la section ; `surface` : celle de l'emprise, en m² ;
+// `communes` : celles de l'étude ([{ code, nom }]), pour les spécificités locales du règlement du PLUm.
+function faitsEtDispositions(c, reglement, n, surface, communes = []) {
   const r = c.resultat;
   if (r.zones) {
     // Règlement du PLUm : cité une fois, dans la référence, quand toutes les zones partagent la même adresse.
@@ -334,8 +335,22 @@ function faitsEtDispositions(c, reglement, n, surface) {
       ...faitsPrescriptions(prescriptions, surface),
     ];
     const codes = zones.map((z) => z.code);
+    // Zones qui ont leur fiche de règlement : tableau des dispositions et obligations, comme pour un PPR ;
+    // les autres gardent la phrase générale.
+    const { fiche, codes: avecFiche, sansSpecificites } = ficheZonesPlum(codes, communes);
+    const sansFiche = codes.filter((code) => !avecFiche.includes(code));
+    // Spécificités locales non reprises (commune hors des fiches, ou inconnue) : le tableau ne donne que la règle
+    // de la sous-zone, qu'elles peuvent durcir ou assouplir. La réserve suit le tableau et ouvre les obligations.
+    const ailleurs = sansSpecificites === null ? "de la commune" : sansSpecificites.length ? `de ${enumeration(sansSpecificites)}` : "";
+    const documents = !fiche ? [] : [{
+      entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle} : ${lien(fiche.lien)}`), phrase(fiche.reserve)].join(" "),
+      nomCourt: fiche.nomCourt, sens: [], tableaux: tableauxDocument(fiche, avecFiche),
+      obligations: [...(ailleurs ? [`Les spécificités locales ${ailleurs}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent`] : []),
+        ...obligationsDesZones(fiche, avecFiche)],
+      reserve: ailleurs ? `Les spécificités locales ${ailleurs} ne sont pas reprises : voir les articles cités du règlement.` : "",
+    }];
     const dispositions = [];
-    if (codes.length) dispositions.push(`Le projet devra respecter le règlement ${codes.length > 1 ? "des zones" : "de la zone"} ${enumeration(codes)} du PLUm`);
+    if (sansFiche.length) dispositions.push(`Le projet devra respecter le règlement ${sansFiche.length > 1 ? "des zones" : "de la zone"} ${enumeration(sansFiche)} du PLUm`);
     // Un périmètre d'information (opération d'intérêt national) ne prescrit rien ; un report renvoie à son document.
     const aPrendre = c.report ? [] : prescriptions.filter((p) => !estInformation(p));
     if (aPrendre.length === 1) dispositions.push(`Le projet devra prendre en compte la prescription « ${aPrendre[0].nom} »${aPrendre[0].code ? ` (${texteRepere(aPrendre[0].code)})` : ""} du PLUm`);
@@ -349,7 +364,7 @@ function faitsEtDispositions(c, reglement, n, surface) {
     if (codes.length) resume.push(...resumeZones(zones, "PLUm"));
     resume.push(...resumePrescriptions(prescriptions, Boolean(c.report), !codes.length));
     return {
-      faits, resume, dispositions, documents: [],
+      faits, resume, dispositions, documents,
       reference: `Référence : Plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur, règlement et documents graphiques${commune ? ` (${lien(commune)})` : ""}${validation([...r.zones, ...prescriptions])}.`,
     };
   }
@@ -389,7 +404,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   const releves = synthese.filter((e) => e.cartes.some((c) => c.etat === "releve" || c.etat === "a-verifier"));
   // Cartes relevées de chaque enjeu détaillé, lues une fois : la synthèse et les sections en partent.
   const lues = new Map(releves.map((enjeu, i) => [enjeu.id,
-    enjeu.cartes.filter((c) => c.etat === "releve").map((c) => ({ carte: c, ...faitsEtDispositions(c, reglement, i + 1, surface) }))]));
+    enjeu.cartes.filter((c) => c.etat === "releve").map((c) => ({ carte: c, ...faitsEtDispositions(c, reglement, i + 1, surface, etude.communes) }))]));
   // Faits courts d'un enjeu : ceux de ses cartes relevées, puis ses cartes à vérifier.
   const resumeEnjeu = (enjeu, aVerifier = true) => [
     ...lues.get(enjeu.id).flatMap((l) => l.resume),
@@ -473,8 +488,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       if (faits.length) blocs.push({ type: "puces", items: faits });
       for (const doc of documents) {
         blocs.push({ type: "paragraphe", texte: doc.entete });
-        blocs.push({ type: "puces", items: doc.sens });
+        if (doc.sens.length) blocs.push({ type: "puces", items: doc.sens });
         for (const t of doc.tableaux) blocs.push({ type: "tableau", ...t });
+        if (doc.reserve) blocs.push({ type: "paragraphe", texte: doc.reserve });
         if (doc.obligations.length) parDocument.push({ titre: doc.nomCourt, items: doc.obligations });
       }
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
