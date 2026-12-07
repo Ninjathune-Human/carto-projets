@@ -353,6 +353,8 @@ test("texte_parcelles", () => {
   assert.equal(texteParcelles(coupees, nice, false), "Nice, section OV n° 19, 20, 22, 40 à 44, 46 à 48, 50 à 52");
   assert.equal(texteParcelles([p("LA", 52, 747), p("LA", 51, 745), p("AB", "0007", 12, "06027")], nice, true),
     "section AB n° 0007 (12 m²) ; Nice, section LA n° 51 (745 m²), 52 (747 m²)", "commune inconnue de l'étude : section seule");
+  assert.equal(texteParcelles([p("OV", 19, 1), p("OB", 445, 1), p("OB", 222, 1), p("AB", 7, 1, "06027")], [...nice, { code: "06027", nom: "Cagnes-sur-Mer" }], false),
+    "Cagnes-sur-Mer, section AB n° 7 ; Nice, section OB n° 222, 445 ; section OV n° 19", "la commune n'est écrite qu'une fois");
   assert.equal(texteParcelles([], nice, true), "");
   // Emprise dessinée : parcelles « touchées », sans contenance.
   const resultat = resultatEssai();

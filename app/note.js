@@ -119,7 +119,7 @@ function suites(numeros) {
 }
 
 /**
- * Parcelles par commune et section, numéros triés : « Nice, section OV n° 19, 20, 40 à 44 » ; avec leur
+ * Parcelles par commune et section, numéros triés : « Nice, section OB n° 222 ; section OV n° 19, 20, 40 à 44 » ; avec leur
  * contenance si `avecContenance` (parcelles choisies), en suites sinon (parcelles touchées par une emprise
  * dessinée, dont la contenance entière ne dit rien de l'emprise). `communes` : [{ code, nom }] de l'étude.
  */
@@ -130,14 +130,17 @@ export function texteParcelles(parcelles, communes, avecContenance) {
     const cle = `${commune}\u0000${p.section}`;
     groupes.set(cle, [...(groupes.get(cle) ?? []), p]);
   }
+  let precedente = "";
   return [...groupes].sort(([a], [b]) => a.localeCompare(b, "fr")).map(([cle, liste]) => {
     const [commune, section] = cle.split("\u0000");
+    const nouvelle = commune && commune !== precedente; // la commune n'est écrite qu'à sa première section
+    precedente = commune;
     liste.sort((a, b) => Number(a.numero) - Number(b.numero));
     const entiers = liste.every((p) => typeof p.numero === "number" && Number.isInteger(p.numero));
     const numeros = avecContenance || !entiers
       ? liste.map((p) => `${p.numero}${avecContenance && typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : ""}`)
       : suites(liste.map((p) => p.numero));
-    return `${commune ? `${commune}, ` : ""}section ${section} n° ${numeros.join(", ")}`;
+    return `${nouvelle ? `${commune}, ` : ""}section ${section} n° ${numeros.join(", ")}`;
   }).join(" ; ");
 }
 
