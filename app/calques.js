@@ -53,8 +53,11 @@ const RENDU_SITES = {
 const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
 const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
 const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
-// Zone de protection des voies ferrées (T1) : hachures grises.
-const RENDU_VOIES_FERREES = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [70, 70, 70, 0.7], contour: [70, 70, 70, 0.9], largeur: 1 }) };
+// Zone de protection des voies ferrées (T1) : trame croisée noire, contour épais selon l'échelle (la trame
+// la distingue du contour noir de l'emprise d'une étude).
+const NOIR = [0, 0, 0, 1];
+const RENDU_VOIES_FERREES = { type: "simple", symbol: trame({ style: "diagonal-cross", couleur: NOIR, contour: NOIR, largeur: 2 }) };
+const PALIERS_VOIES_FERREES = [[2000, 4], [10000, 3], [50000, 2], [250000, 1]];
 const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4);
 // Lignes : largeur remplacée par les paliers ; type inconnu dessiné comme une ligne aérienne.
 const trait = (style, color) => ({ type: "simple-line", style, color, width: 1.5 });
@@ -222,7 +225,7 @@ export const CALQUES = [
     { gpu: "generateur_sup_l", filtre: "suptype='i4'", champs: ["type"], rendu: RENDU_LIGNES, paliers: PALIERS_LIGNES, surfacique: false },
   ], classerElectriciteGpu, "Aucune servitude électrique", MENTION_SERVITUDE),
   carteGpu("voiesferrees", "Voies ferrées", "Servitudes", [
-    { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES },
+    { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES, paliers: PALIERS_VOIES_FERREES, surfacique: true },
   ], classerVoiesFerreesGpu, "Hors de la zone de protection des voies ferrées (T1)",
   "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence",
   "hors ligne des Chemins de fer de Provence"),
