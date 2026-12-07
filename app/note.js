@@ -124,14 +124,15 @@ const proximite = (e, direction = true) => (typeof e.distance === "number"
 
 /**
  * Texte d'un élément lu : libellé, numéro, nom, puis entre parenthèses sa proximité (élément seulement
- * proche), son détail et sa part de l'emprise de `surface` m² (élément mesuré) ; null pour un type inconnu.
+ * proche) et son détail, enfin sa part de l'emprise de `surface` m² (élément mesuré) ; null pour un type inconnu.
  */
 export function texteElement(e, surface = 0) {
   const t = texteType(e.type);
   if (!t) return null;
-  const precisions = [e.proche ? proximite(e) : "", e.detail ? nettoyer(e.detail) : "", e.proche ? "" : textePart(partDe(e.aire, surface))].filter(Boolean);
+  const precisions = [e.proche ? proximite(e) : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
+  const part = e.proche ? "" : textePart(partDe(e.aire, surface));
   return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${nettoyer(e.nom)}` : "")
-    + (precisions.length ? ` (${precisions.join(" ; ")})` : "");
+    + (precisions.length ? ` (${precisions.join(" ; ")})` : "") + (part ? `, ${part}` : "");
 }
 
 // Numéros triés, suites de trois ou plus en « 40 à 44 ».
@@ -255,16 +256,16 @@ function obligationsDesZones(fiche, codes) {
 function resumeElements(elements, surface) {
   const groupes = new Map();
   for (const e of elements) {
-    const etat = e.proche ? "proche" : enLimite(partDe(e.aire, surface)) ? "limite" : "";
-    const cle = `${texteType(e.type).libelle}\u0000${etat}`;
-    const g = groupes.get(cle) ?? { noms: [], distances: [] };
+    const cle = `${texteType(e.type).libelle}\u0000${e.proche ? "proche" : ""}`;
+    const g = groupes.get(cle) ?? { noms: [], distances: [], limites: [] };
     if (e.nom && !g.noms.includes(nettoyer(e.nom))) g.noms.push(nettoyer(e.nom));
     g.distances.push(e.distance);
+    g.limites.push(enLimite(partDe(e.aire, surface)));
     groupes.set(cle, g);
   }
-  return [...groupes].map(([cle, { noms, distances }]) => {
+  return [...groupes].map(([cle, { noms, distances, limites }]) => {
     const [libelle, etat] = cle.split("\u0000");
-    const suite = etat === "limite" ? " (en limite)" : etat !== "proche" ? ""
+    const suite = etat !== "proche" ? (limites.every(Boolean) ? ", en limite" : "")
       : ` (${distances.every((d) => typeof d === "number") ? texteDistance(Math.min(...distances)) : "à moins de 1 km"})`;
     return minuscule(libelle) + (noms.length ? `, ${enumeration(noms)}` : "") + suite;
   });

@@ -401,7 +401,9 @@ test("plan_note_parts_de_l_emprise", () => {
   resultat.ppri = { elements: [{ ...zonePpri("ppri-rouge", "R1", "ESSAI"), aire: 2, distance: 0 }, { ...zonePpri("ppri-bleue", "B6", "ESSAI"), aire: 396, distance: 0 }] };
   resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB", aire: 400, distance: 0 }] };
   resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true, aire: 0, distance: 123, vers: [-100, 3] }] };
-  resultat.gaz = { elements: [{ type: "canalisation-gaz", numero: "", nom: "", detail: "", aire: undefined, distance: 0 }] };
+  resultat.gaz = { elements: [{ type: "canalisation-gaz", numero: "", nom: "", detail: "", aire: undefined, distance: 0 }, { type: "zone-gaz", numero: "", nom: "", detail: "", aire: 1, distance: 0 }] };
+  resultat.radio = { elements: [{ type: "pt1", numero: "", nom: "rte de Grenoble", detail: "Zone de garde et de 500m", aire: 1, distance: 0 },
+    { type: "pt1", numero: "", nom: "rte de Grenoble", detail: "Zone de garde et de 1500m", aire: 400, distance: 0 }] };
   const p = (numero, prise, contenance) => ({ section: "OV", numero, commune: "06088", contenance, prise });
   resultat.cadastre = { parcelles: [p(51, 300, 900), p(20, 0.5, 80), p(47, 98, 98), p(19, 2, 500)] };
   const blocs = planNote(entreesNote(resultat, { communes: [{ code: "06088", nom: "Nice" }] }));
@@ -415,7 +417,10 @@ test("plan_note_parts_de_l_emprise", () => {
   assert.match(tout, /Zone UEl \(équipements\), 75 % de l'emprise \| Zone UPa \(zones de projets\), 25 % de l'emprise \| Zone UEk \(équipements\), en limite de l'emprise \|/);
   assert.match(tout, /Le projet devra respecter le règlement des zones UEl, UPa et UEk du PLUm/);
   assert.match(tout, /Zone B6 \(99 % de l'emprise\) : aléa modéré, constructible sous conditions \| Zone R1 \(en limite de l'emprise\) : aléa fort, inconstructible/);
-  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB ; 100 % de l'emprise\)/);
+  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB\), 100 % de l'emprise/, "part après la parenthèse du détail");
+  assert.match(tout, /Zone tampon d'une canalisation de gaz \(I3\), en limite de l'emprise/, "pas de double parenthèse");
+  // Même libellé et même nom, l'un en limite, l'autre non : une seule mention en synthèse, sans « en limite ».
+  assert.equal(synth.find((t) => /^Servitudes/.test(t)), "Servitudes : protection radioélectrique contre les perturbations (PT1), rte de Grenoble ; canalisation de gaz (I3) ; zone tampon d'une canalisation de gaz (I3), en limite ; aérien à vérifier.");
   assert.match(tout, /ZNIEFF de type 2 n°\s930020162, Le Var \(à 120 m à l'ouest\)/u);
   assert.match(tout, /Canalisation de gaz \(I3\)( \||$)/m, "élément linéaire : pas de part");
   // La zone en limite garde ses obligations, après celles des autres.
