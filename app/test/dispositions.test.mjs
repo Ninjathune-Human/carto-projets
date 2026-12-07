@@ -5,11 +5,12 @@ import { CONTRAINTES } from "../patrimoine.js";
 import { CONTRAINTES_SERVITUDES } from "../servitudes.js";
 import { CONTRAINTES_RISQUES } from "../risques.js";
 import { CONTRAINTES_NATURE } from "../nature.js";
+import { CONTRAINTES_POLLUTIONS } from "../pollutions.js";
 
 // Chaque type de contrainte a sa disposition pour la note : une phrase au futur, sans point final (la
 // note ponctue ses listes).
 test("dispositions_de_tous_les_types", () => {
-  const types = [CONTRAINTES, CONTRAINTES_SERVITUDES, CONTRAINTES_RISQUES, CONTRAINTES_NATURE].flatMap(Object.keys);
+  const types = [CONTRAINTES, CONTRAINTES_SERVITUDES, CONTRAINTES_RISQUES, CONTRAINTES_NATURE, CONTRAINTES_POLLUTIONS].flatMap(Object.keys);
   assert.deepEqual(Object.keys(DISPOSITIONS).sort(), [...types].sort(), "ni type oublié, ni type inconnu");
   for (const t of types) {
     const d = dispositionType(t);
@@ -25,6 +26,10 @@ test("dispositions_regroupees", () => {
   assert.match(dispositionType("peb-d"), /isolation acoustique renforcée \(C\. urb\., art\. L\. 112-12\)$/);
   assert.match(dispositionType("argiles-moyenne"), /\(loi ELAN, art\. 68\)$/);
   assert.match(dispositionType("zps"), /\(C\. env\., art\. L\. 414-4\)$/);
+  // Secteur d'information sur les sols : l'obligation ne vaut que pour un terrain du secteur (il peut n'être que voisin).
+  assert.match(dispositionType("sis"), /^Sur un terrain compris dans le secteur d'information sur les sols, .*\(C\. env\., art\. L\. 556-2\)$/);
+  assert.match(dispositionType("radon-3"), /\(CSP, art\. D\. 1333-32 et R\. 1333-33\)/);
+  assert.match(dispositionType("radon-2"), /^L'entrée du radon dans les bâtiments sera limitée/);
   // Pas d'obligation ajoutée au texte de la fiche : étude d'impact seulement si le projet en doit une,
   // logements nouveaux seuls visés en zone de bruit fort, balisage des seuls obstacles désignés.
   assert.match(dispositionType("znieff2"), /sera pris en compte, le cas échéant, dans l'étude d'impact du projet$/);
