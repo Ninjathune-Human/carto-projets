@@ -532,3 +532,31 @@ test("lire_point_pollutions", async () => {
   const classer = (j) => j.data.map((d) => ({ type: `radon-${d.classe_potentiel}` }));
   assert.deepEqual(await lireParCommunes(manque, "radon", [POINT, versL93(7.19, 43.68)], classer, 1000), { erreur: true });
 });
+
+// Lot G2 : cartes de bruit de la Métropole, un identify sur les deux rasters de la source (Lden, Ln).
+test("lire_point_bruit", async () => {
+  const BRUIT = CALQUES.find((c) => c.id === "bruitroute").services[0].url;
+  const niveaux = (lden, ln) => (adresse) => {
+    const [a, b] = new URL(adresse).searchParams.get("layers").replace("all:", "").split(",").map(Number);
+    return { results: [{ layerId: a, attributes: { "Classify.Pixel Value": lden } }, { layerId: b, attributes: { "Classify.Pixel Value": ln } }] };
+  };
+  const appels = [];
+  const fetchBruit = (corps, attente = 0) => async (adresse) => {
+    appels.push(adresse);
+    if (attente) await new Promise((tenir) => setTimeout(tenir, attente));
+    return { ok: true, status: 200, json: async () => (adresse.includes("Cartographie_Bruit") ? corps(adresse) : { results: [] }) };
+  };
+  const r = await lirePoint({ point: POINT, calques: ["bruitroute", "bruitfer", "bruitindustrie"], fetch: fetchBruit(niveaux("68.819000", "57,346001")) });
+  assert.deepEqual(appels.sort(), [[1, 3], [6, 8], [17, 19]].map((couches) => requeteIdentify(BRUIT, POINT, couches)).sort());
+  assert.deepEqual(r.bruitroute, { elements: [{ type: "bruit-route-limite", numero: "", nom: "", detail: "Lden 68,8 dB(A), Ln 57,3 dB(A) ; valeurs limites 68 et 62 dB(A)" }] });
+  assert.deepEqual(r.bruitfer.elements.map((e) => e.type), ["bruit-fer"]);
+  assert.deepEqual(r.bruitindustrie.elements.map((e) => e.type), ["bruit-industrie"]);
+  // Sous les seuils : rien ; en mer (« NoData ») ou hors de la carte (aucun résultat) : injoignable, jamais « rien ».
+  assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(niveaux("36,791000", "22,943001")) })).bruitroute, { elements: [] });
+  assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(niveaux("NoData", "NoData")) })).bruitroute, { erreur: true });
+  assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(() => ({ results: [] })) })).bruitroute, { erreur: true });
+  // Délai propre au service de bruit (40 s) : une réponse plus lente que le délai commun est encore lue,
+  // quand le PLUm, lui, est abandonné.
+  const lent = await lirePoint({ point: POINT, calques: ["plum", "bruitfer"], fetch: fetchBruit(niveaux("58.764999", "47.856998"), 80), delai: 20 });
+  assert.deepEqual([lent.plum, lent.bruitfer.elements?.map((e) => e.type)], [{ erreur: true }, ["bruit-fer"]]);
+});

@@ -5,7 +5,7 @@
 
 import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
 import {
-  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes, listeComplete,
+  CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes, listeComplete, requeteIdentify,
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
@@ -310,7 +310,8 @@ function plusForte(listes) {
  * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
  * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
  * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte, mesurés
- * quand ils portent une géométrie (mesurerRecenses) ; radon lu par communes (lireParCommunes).
+ * quand ils portent une géométrie (mesurerRecenses) ; radon lu par communes (lireParCommunes). Cartes de
+ * bruit (service `echantillon`) : un identify par point de pointsEchantillon, le plus fort niveau retenu.
  * `mesurer(géométrie Lambert 93)` → { aire?, distance?, vers? } par rapport à l'emprise (carte.creerMesureur) :
  * les lectures demandent alors les géométries, et chaque élément, chaque zone du PLUm (aire) et chaque
  * parcelle (prise) portent leur mesure ; une mesure en échec laisse l'élément sans mesure.
@@ -331,6 +332,12 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
   function lireCarte(c, anneaux) {
     const s = c.services[0];
     if (s.commune) return lireParCommunes(fetchFn, s.api, pointsEchantillon(anneaux), c.classer, delai, signal);
+    if (s.echantillon) {
+      // Raster (cartes de bruit) : un identify par point, sous le délai propre du service ; le classement
+      // retient le plus fort niveau des résultats réunis.
+      return Promise.all(pointsEchantillon(anneaux).map((p) => lireService(fetchFn, requeteIdentify(s.url, p, s.couches), lireResults, s.delai ?? delai, signal)))
+        .then((lus) => elementsOuErreur(lus, (l) => c.classer(l.flat())));
+    }
     if (s.api && s.rayon) {
       const rayon = Math.ceil(rayonEmprise(anneaux, centre) + s.rayon);
       return lire(requeteGeorisques({ api: s.api, rayon }, centre), (j) => ({ elements: mesurerRecenses(c.classer(listeComplete(j)), mesurer, s.rayon) }), corpsGeorisques);

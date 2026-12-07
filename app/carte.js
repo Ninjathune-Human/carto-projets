@@ -428,7 +428,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       });
       // seules : image limitée aux sous-couches de la carte ; le SDK liste ses sous-couches de bas en
       // haut, couches de haut en bas (dans l'ordre inverse, la demande reste un simple layers=show).
-      const sousCouches = service.seules ? { sublayers: [...service.couches].reverse().map((id) => ({ id })) } : {};
+      const sousCouches = service.seules ? { sublayers: [...(service.dessinees ?? service.couches)].reverse().map((id) => ({ id })) } : {};
       return [new MapImageLayer({ url: service.url, ...credit, ...sousCouches }), ...traits];
     });
   }

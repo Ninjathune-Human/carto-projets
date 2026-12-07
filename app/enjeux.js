@@ -15,7 +15,7 @@ export const ENJEUX = [
   { id: "incendie", intitule: "Risques incendie et technologique", cartes: ["pprif", "pprt", "icpe"] },
   { id: "servitudes", intitule: "Servitudes", cartes: ["aerien", "radio", "gaz", "electricite"] },
   { id: "patrimoine", intitule: "Patrimoine", cartes: ["monuments", "sites", "spr"] },
-  { id: "nuisances", intitule: "Pollutions et nuisances", cartes: ["solspollues", "peb"] },
+  { id: "nuisances", intitule: "Pollutions et nuisances", cartes: ["solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"] },
 ];
 
 const NOMS = Object.fromEntries(CALQUES.map((c) => [c.id, c.nom]));
