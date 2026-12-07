@@ -250,7 +250,7 @@ test("lire_emprise_mesuree", async () => {
   const ppri = Object.fromEntries(r.ppri.elements.map((e) => [e.nom, [e.aire, e.distance]]));
   assert.deepEqual(ppri, { B: [undefined, 0], R: [5, 0] }, "une entité B sans géométrie : aire de B inconnue, jamais une somme partielle");
   assert.deepEqual(r.plum.zones.map((z) => [z.code, z.aire]), [["UEl", 5000]]);
-  assert.deepEqual(r.plum.prescriptions, ["Marge de recul"]);
+  assert.deepEqual(r.plum.prescriptions, [{ couche: 19, nom: "Marge de recul", code: "", details: [], date: null }]);
   assert.deepEqual(r.cadastre.parcelles.map((p) => [p.numero, p.prise]), [[135, 120]]);
   assert.deepEqual(r.znieff.elements.map((e) => [e.nom, e.proche ?? false, e.aire, e.distance, e.vers]),
     [["Vallon A", false, 50, 0, undefined], ["Vallon B", true, 0, 120, [-100, 0]]], "élément proche : distance et direction");

@@ -80,11 +80,11 @@ test("fiche_lecture", () => {
 test("fiche_complete", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({
-    plum: { zones: [{ code: "UB", libelle: "Zone urbaine", url: "https://exemple.org/ub.pdf" }], prescriptions: ["Emplacement réservé"] },
+    plum: { zones: [{ code: "UB", libelle: "Zone urbaine", url: "https://exemple.org/ub.pdf" }], prescriptions: [{ couche: 5, nom: "Emplacement réservé", code: "V090", details: ["Voie nouvelle"], date: null }] },
     cadastre: PARCELLE,
   });
   const t = texteTotal(c);
-  for (const s of ["Au point touché", "Zone", "UB", "Zone urbaine", "Prescriptions", "Emplacement réservé", "Parcelle", "section LA n° 51", "745 m²"]) {
+  for (const s of ["Au point touché", "Zone", "UB", "Zone urbaine", "Prescriptions", "Emplacement réservé (V090) : «\u00a0Voie nouvelle\u00a0»", "Parcelle", "section LA n° 51", "745 m²"]) {
     assert.ok(t.includes(s), `${s} : ${t}`);
   }
   assert.ok(!/null/i.test(t), t);
