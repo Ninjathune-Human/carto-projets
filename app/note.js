@@ -238,6 +238,14 @@ function documentsDesElements(elements, reglement, surface) {
   return { documents: blocs, restants };
 }
 
+// Lignes d'un tableau de règles (une zone du PLUm, ou ses dispositions générales) : les sujets réglés, dans
+// l'ordre du règlement ; chaque règle en parties (la sous-zone, puis chaque commune), chaque partie en éléments,
+// coupés aux points-virgules, majuscule en tête. `parties` : sujet → [{ lieu, texte }].
+function lignesRegles(sujets, parties) {
+  const elements = (t) => t.split(" ; ").map((e) => e.charAt(0).toUpperCase() + e.slice(1));
+  return sujets.filter((s) => parties[s]).map((s) => ({ sujet: s, parties: parties[s].map((p) => ({ lieu: p.lieu, items: elements(p.texte) })) }));
+}
+
 // Obligations des zones touchées d'un document : celles communes à toutes ces zones une fois, sans préfixe ;
 // les autres préfixées « Zone X : » quand plusieurs zones sont touchées.
 function obligationsDesZones(fiche, codes) {
@@ -335,8 +343,9 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
       ...faitsPrescriptions(prescriptions, surface),
     ];
     const codes = zones.map((z) => z.code);
-    // Zones qui ont leur fiche de règlement : tableau des dispositions et obligations, comme pour un PPR ;
-    // les autres gardent la phrase générale.
+    // Zones qui ont leur fiche de règlement : un tableau de règles par zone (sujet, règle sur toute la largeur),
+    // la plus étendue d'abord, puis les dispositions générales du règlement, et les obligations en n.2 ; les
+    // autres zones gardent la phrase générale.
     const { fiche, codes: avecFiche, sansSpecificites } = ficheZonesPlum(codes, communes);
     const sansFiche = codes.filter((code) => !avecFiche.includes(code));
     // Spécificités locales non reprises (commune hors des fiches, ou inconnue) : le tableau ne donne que la règle
@@ -344,7 +353,15 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
     const ailleurs = sansSpecificites === null ? "de la commune" : sansSpecificites.length ? `de ${enumeration(sansSpecificites)}` : "";
     const documents = !fiche ? [] : [{
       entete: [phrase(`${fiche.nom}, ${fiche.approbation}`), phrase(`${fiche.lienLibelle} : ${lien(fiche.lien)}`), phrase(fiche.reserve)].join(" "),
-      nomCourt: fiche.nomCourt, sens: [], tableaux: tableauxDocument(fiche, avecFiche),
+      nomCourt: fiche.nomCourt, sens: [], tableaux: [],
+      regles: [
+        ...zones.filter((z) => avecFiche.includes(z.code)).map((z) => ({
+          titre: `Zone ${z.code}${z.libelle ? ` – ${libelle(z)}` : ""}${z.part != null ? ` (${textePart(z.part)})` : ""}`,
+          lignes: lignesRegles(fiche.sujets, fiche.zones[z.code].parties),
+        })),
+        { titre: "Toutes zones – dispositions générales du règlement",
+          lignes: lignesRegles(fiche.sujets, Object.fromEntries(Object.entries(fiche.familles.g.dispositions).map(([s, t]) => [s, [{ lieu: null, texte: t }]]))) },
+      ],
       obligations: [...(ailleurs ? [`Les spécificités locales ${ailleurs}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent`] : []),
         ...obligationsDesZones(fiche, avecFiche)],
       reserve: ailleurs ? `Les spécificités locales ${ailleurs} ne sont pas reprises : voir les articles cités du règlement.` : "",
@@ -490,6 +507,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
         blocs.push({ type: "paragraphe", texte: doc.entete });
         if (doc.sens.length) blocs.push({ type: "puces", items: doc.sens });
         for (const t of doc.tableaux) blocs.push({ type: "tableau", ...t });
+        for (const t of doc.regles ?? []) blocs.push({ type: "regles", ...t });
         if (doc.reserve) blocs.push({ type: "paragraphe", texte: doc.reserve });
         if (doc.obligations.length) parDocument.push({ titre: doc.nomCourt, items: doc.obligations });
       }

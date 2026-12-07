@@ -81,3 +81,35 @@ test("docx_tableau_lignes_secables", async () => {
   assert.equal(lignes[0].tableHeader, true);
   assert.ok(lignes.every((l) => !l.cantSplit), "aucune ligne insécable");
 });
+
+// Règles d'une zone : un tableau à deux colonnes dont la première ligne, répétée en haut de chaque page, porte le
+// titre de la zone sur toute la largeur ; puis une ligne par sujet, le sujet en gras sur fond gris, la règle sur
+// le reste de la largeur, un élément par paragraphe, le lieu d'une spécificité en gras.
+test("docx_regles_par_zone", async () => {
+  const bloc = { type: "regles", titre: "Zone UPh – zones de projets (96 % de l'emprise)", lignes: [
+    { sujet: "Hauteur", parties: [{ lieu: null, items: ["15 m au plus (art. 2.1.2)"] }, { lieu: "Cagnes-sur-Mer", items: ["30 m admis sur 10 % de la zone", "Un niveau de plus (art. 2.1.2)"] }] },
+    { sujet: "Emprise au sol", parties: [{ lieu: null, items: ["Non réglementée (art. 2.1.1)"] }] },
+  ] };
+  const document = await composerDocx([...BLOCS, bloc], { plum: null }, docx);
+  const enfants = document.args[0].sections[0].children;
+  const titre = `Zone UPh – zones de projets (96${I}% de l’emprise)`;
+  const table = enfants.find((e) => e.classe === "Table" && textes(e).includes(titre));
+  assert.ok(table, "tableau de la zone");
+  assert.ok(!enfants.some((e) => e.classe === "Paragraph" && textes(e).includes(titre)), "le titre est dans le tableau, pas au-dessus");
+  const [tete, ...lignes] = de(construits(table), "TableRow").map((r) => r.args[0]);
+  // Titre : une cellule sur les deux colonnes, en gras, répétée en haut de page (une liaison « paragraphe solidaire »
+  // au-dessus du tableau empêchait LibreOffice de couper les lignes en bas de page).
+  assert.equal(tete.tableHeader, true);
+  assert.equal(tete.children.length, 1);
+  assert.equal(tete.children[0].args[0].columnSpan, 2);
+  assert.deepEqual(de(construits(tete.children), "TextRun").map((r) => [r.args[0].text, r.args[0].bold]), [[titre, true]]);
+  assert.equal(lignes.length, 2, "une ligne par sujet");
+  assert.ok(lignes.every((l) => !l.tableHeader && !l.cantSplit));
+  const [sujet, regle] = lignes[0].children.map((c) => c.args[0]);
+  assert.ok(sujet.width.size * 3 < regle.width.size, "la règle prend l'essentiel de la largeur");
+  assert.equal(sujet.shading.fill, "EDEDEA");
+  assert.deepEqual(de(construits(sujet.children), "TextRun").map((r) => [r.args[0].text, r.args[0].bold]), [["Hauteur", true]]);
+  assert.deepEqual(de(construits(regle.children), "TextRun").map((r) => [r.args[0].text, Boolean(r.args[0].bold)]),
+    [[`15${I}m au plus (art.${I}2.1.2)`, false], ["À Cagnes-sur-Mer", true], [`30${I}m admis sur 10${I}% de la zone`, false], [`Un niveau de plus (art.${I}2.1.2)`, false]]);
+  assert.equal(regle.children.length, 4, "un paragraphe par élément");
+});

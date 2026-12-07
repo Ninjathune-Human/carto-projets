@@ -688,21 +688,36 @@ test("plan_note_reglement_plum", () => {
   const urbanisme = (r, communes) => section(planNote(entreesNote(r, { communes })), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
   let urba = urbanisme(resultat, cagnes);
   let tout = urba.map(texte).join("\n");
-  // n.1 : les zones et leur part, puis le règlement (document, lien, réserve) et un tableau, zones par part décroissante.
+  // n.1 : les zones et leur part, puis le règlement (document, lien, réserve) et un tableau de règles par zone,
+  // zones par part décroissante, les dispositions générales du règlement en dernier.
   assert.match(tout, /Zone UPh \(zones de projets\), 96 % de l'emprise/);
   assert.match(tout, /^Règlement du plan local d'urbanisme métropolitain \(PLUm\) de la Métropole Nice Côte d'Azur, approuvé le 25 octobre 2019, .*27 juillet 2026 \(ligne 5 du tramway\)\. Règlement écrit : \[nicecotedazur\.org\]\(https:\/\/www\.nicecotedazur\.org\/services\/urbanisme\/plum\/plu-metropolitain-en-vigueur\/\)\. Le règlement fait seul foi/m);
-  const [tableau, ...autres] = urba.filter((b) => b.type === "tableau");
-  assert.equal(autres.length, 0);
-  assert.equal(tableau.titre, "Principales dispositions réglementaires des zones UPh et UBe du PLUm");
-  assert.deepEqual(tableau.entetes.slice(2), ["Dispositions particulières (zone UPh)", "Dispositions particulières (zone UBe)"]);
-  const ligne = (sujet) => tableau.lignes.find((l) => l[0] === sujet);
-  assert.match(ligne("Hauteur")[2], /^15 m au plus.*À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
-  assert.match(ligne("Hauteur")[3], /À Cagnes-sur-Mer : bâtiments en R\+4/);
+  assert.ok(!urba.some((b) => b.type === "tableau"));
+  const regles = urba.filter((b) => b.type === "regles");
+  assert.deepEqual(regles.map((b) => b.titre), ["Zone UPh – zones de projets (96 % de l'emprise)", "Zone UBe – quartiers urbains denses (4 % de l'emprise)",
+    "Toutes zones – dispositions générales du règlement"]);
+  const ligne = (bloc, sujet) => bloc.lignes.find((l) => l.sujet === sujet);
+  // Une règle : ses éléments un à un (coupés aux points-virgules, majuscule en tête), puis ceux de la commune à part.
+  const [zone, locale, ...reste] = ligne(regles[0], "Hauteur").parties;
+  assert.deepEqual(zone, { lieu: null, items: ["15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)"] });
+  assert.equal(locale.lieu, "Cagnes-sur-Mer");
+  assert.equal(locale.items.length, 5);
+  assert.equal(locale.items[0], "30 m admis sur 10 % au plus de l'emprise de la zone");
+  assert.equal(locale.items[3], "Éléments architecturaux non habitables exclus du calcul");
+  assert.equal(locale.items.at(-1), "Raccord à un pignon limitrophe existant admis sans dépasser sa hauteur (art. 2.1.2)");
+  assert.equal(reste.length, 0);
+  assert.equal(ligne(regles[0], "Destinations admises sous conditions").parties[0].items[1], "Installations classées liées à la vie quotidienne, sans incommodité anormale pour le voisinage");
+  assert.equal(ligne(regles[1], "Hauteur").parties[1].items[0], "Bâtiments en R+4");
+  // Sujets dans l'ordre du règlement, sans ligne vide ; dispositions générales : leurs trois sujets.
+  assert.deepEqual(regles[0].lignes.map((l) => l.sujet), ["Destinations interdites", "Destinations admises sous conditions", "Mixité sociale et fonctionnelle", "Emprise au sol", "Hauteur",
+    "Implantation par rapport aux voies", "Implantation par rapport aux limites séparatives", "Aspect extérieur", "Espaces verts et abords", "Stationnement", "Performance énergétique"]);
+  assert.deepEqual(regles[2].lignes.map((l) => l.sujet), ["Stationnement", "Performance énergétique", "Équipements d'intérêt collectif et services publics"]);
+  assert.match(ligne(regles[2], "Stationnement").parties[0].items.at(-1), /^Hors corridor : .*\(dispositions générales, art\. 15\.1\)$/);
   assert.doesNotMatch(tout, /spécificités locales/);
-  // Le tableau suit les faits et précède la référence.
+  // Les tableaux suivent les faits et précèdent la référence.
   const i = (p) => urba.findIndex(p);
-  assert.ok(i((b) => b.type === "puces" && /Zone UPh/.test(texte(b))) < i((b) => b.type === "tableau"));
-  assert.ok(i((b) => b.type === "tableau") < i((b) => /^Référence : Plan local d'urbanisme/.test(b.texte ?? "")));
+  assert.ok(i((b) => b.type === "puces" && /Zone UPh/.test(texte(b))) < i((b) => b.type === "regles"));
+  assert.ok(urba.findLastIndex((b) => b.type === "regles") < i((b) => /^Référence : Plan local d'urbanisme/.test(b.texte ?? "")));
   // n.2 : les obligations des fiches (communes aux deux zones une fois, propres précédées de leur zone), puis
   // les prescriptions ; la phrase générale a disparu.
   const n2 = urba.filter((b) => b.type === "puces").at(-1).items;
@@ -720,13 +735,14 @@ test("plan_note_reglement_plum", () => {
     // La réserve suit les chiffres en n.2 : première des obligations du PLUm.
     const lieu = communes.length ? "de Nice" : "de la commune";
     assert.equal(urba.filter((b) => b.type === "puces").at(-1).items[0], `Les spécificités locales ${lieu}, non reprises ici, seront vérifiées aux articles cités du règlement : elles peuvent modifier les règles qui suivent ;`);
-    assert.doesNotMatch(tout, /Cagnes/);
-    assert.equal(urba.filter((b) => b.type === "tableau")[0].lignes.find((l) => l[0] === "Hauteur")[2], "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)");
+    assert.doesNotMatch(tout + JSON.stringify(urba.filter((b) => b.type === "regles")), /Cagnes/);
+    assert.deepEqual(urba.find((b) => b.type === "regles").lignes.find((l) => l.sujet === "Hauteur").parties, [{ lieu: null, items: ["15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)"] }]);
+    assert.ok(!urba.find((b) => b.type === "regles").lignes.some((l) => l.sujet === "Performance énergétique"), "sujet que seule une commune non reprise règle : pas de ligne");
   }
   // Une zone à fiche et une zone sans fiche : tableau pour la première, phrase générale pour la seconde seule.
   resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 300), z("UFb7", "Zone UF : zones pavillonnaires", 100)];
   urba = urbanisme(resultat, cagnes);
-  assert.equal(urba.filter((b) => b.type === "tableau")[0].titre, "Principales dispositions réglementaires de la zone UPh du PLUm");
+  assert.deepEqual(urba.filter((b) => b.type === "regles").map((b) => b.titre), ["Zone UPh – zones de projets (75 % de l'emprise)", "Toutes zones – dispositions générales du règlement"]);
   const mixte = urba.filter((b) => b.type === "puces").at(-1).items;
   assert.ok(mixte.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"), mixte.join("\n"));
   assert.ok(mixte.some((t) => /^La hauteur des constructions ne dépassera pas 15 m/.test(t)), "une seule zone à fiche : obligations sans préfixe");
@@ -734,6 +750,9 @@ test("plan_note_reglement_plum", () => {
   // Aucune zone à fiche : la note d'avant.
   resultat.plum.zones = [z("UFb7", "Zone UF : zones pavillonnaires", 400)];
   urba = urbanisme(resultat, cagnes);
-  assert.ok(!urba.some((b) => b.type === "tableau"));
+  assert.ok(!urba.some((b) => b.type === "tableau" || b.type === "regles"));
   assert.ok(urba.filter((b) => b.type === "puces").at(-1).items.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"));
+  // Zone sans libellé ni part mesurée : titre réduit au code.
+  resultat.plum.zones = [{ code: "UPh", libelle: "", url: null, date: null }];
+  assert.equal(urbanisme(resultat, cagnes).find((b) => b.type === "regles").titre, "Zone UPh");
 });

@@ -367,14 +367,23 @@ test("reglement_plum_fidele", () => {
   assert.ok(communes.some((x) => /référentiel BDM/.test(x)));
 });
 
-test("reglement_plum_tableau", () => {
-  const { fiche, codes } = ficheZonesPlum(["UPh", "UBe"], [CAGNES]);
-  const [t, ...autres] = tableauxDocument(fiche, codes);
-  assert.equal(autres.length, 0);
-  assert.equal(t.titre, "Principales dispositions réglementaires des zones UPh et UBe du PLUm");
-  assert.deepEqual(t.entetes, ["Sujet", "Dispositions générales (toutes zones)", "Dispositions particulières (zone UPh)", "Dispositions particulières (zone UBe)"]);
-  assert.deepEqual(t.lignes.map((l) => l[0]), REGLEMENT_PLUM.sujets);
-  // Une seule zone : une colonne de zone.
-  const seule = ficheZonesPlum(["UBe"], [CAGNES]);
-  assert.deepEqual(tableauxDocument(seule.fiche, seule.codes)[0].entetes, ["Sujet", "Dispositions générales (toutes zones)", "Dispositions particulières (zone UBe)"]);
+test("reglement_plum_parties", () => {
+  // Chaque règle garde ses parties : la règle de la sous-zone (lieu null), puis celle de chaque commune de l'étude.
+  const { fiche } = ficheZonesPlum(["UPh", "UBe"], [CAGNES]);
+  const [zone, locale, ...reste] = fiche.zones.UPh.parties.Hauteur;
+  assert.deepEqual(zone, { lieu: null, texte: "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)" });
+  assert.equal(locale.lieu, "Cagnes-sur-Mer");
+  assert.match(locale.texte, /^30 m admis sur 10 % au plus de l'emprise de la zone ; .*\(art\. 2\.1\.2\)$/);
+  assert.equal(reste.length, 0);
+  // Sujet que seule la commune règle : une partie ; sujet sans règle propre à la zone : absent.
+  assert.deepEqual(fiche.zones.UPh.parties["Performance énergétique"].map((p) => p.lieu), ["Cagnes-sur-Mer"]);
+  assert.equal(fiche.zones.UPh.parties["Équipements d'intérêt collectif et services publics"], undefined);
+  // Mêmes sujets que les dispositions réunies, dont le texte reste celui des parties mises bout à bout.
+  for (const code of ["UPh", "UBe"]) {
+    const z = fiche.zones[code];
+    assert.deepEqual(Object.keys(z.parties), Object.keys(z.dispositions));
+    for (const [s, parties] of Object.entries(z.parties)) assert.equal(parties.map((p) => (p.lieu ? `À ${p.lieu} : ${p.texte}` : p.texte)).join(". "), z.dispositions[s], `${code} ${s}`);
+  }
+  // Autre commune : la règle de la sous-zone seule.
+  assert.deepEqual(ficheZonesPlum(["UPh"], [NICE]).fiche.zones.UPh.parties.Hauteur, [zone]);
 });
