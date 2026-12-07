@@ -544,6 +544,12 @@ function quandAffichee(signal) {
   });
 }
 
+// Mesureur de l'emprise (parts, distances) pour la note ; null si la carte ne peut pas le fournir : lecture
+// sans mesure. La lecture du panneau, qui n'affiche pas les mesures, ne demande pas les géométries.
+function mesureur(emprise) {
+  try { return carte?.creerMesureur(emprise) ?? null; } catch { return null; }
+}
+
 function telecharger(blob, nom) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
@@ -580,6 +586,7 @@ async function produireNote(id) {
     } catch { /* proximité non lue : cartes concernées injoignables */ }
     const resultat = await lireEmprise({
       emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), signal: controle.signal,
+      mesurer: mesureur(emprise),
     });
     arreter();
     const synthese = syntheseEnjeux(resultat);
@@ -611,7 +618,7 @@ async function produireNote(id) {
     const date = new Date();
     const docx = await chargerDocx();
     arreter();
-    const blob = await composerDocx(planNote({ etude: instantane, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date }), images, docx);
+    const blob = await composerDocx(planNote({ etude: instantane, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date, altitude: resultat.altitude }), images, docx);
     arreter();
     telecharger(blob, nomFichierNote(instantane, date));
     if (presente(e)) {

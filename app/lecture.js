@@ -101,11 +101,11 @@ export async function corpsGeorisques(reponse) {
  * Zones = couche 25, sans doublon ; prescriptions = noms des autres couches, sans doublon, par layerId.
  * Lève si la réponse porte une erreur ArcGIS ou n'a pas de liste results.
  */
-export function lirePlum(json) {
+export function lirePlum(json, mesurer = null) {
   if (!json || json.error) throw new Error("réponse PLUm en erreur");
   if (!Array.isArray(json.results)) throw new Error("réponse PLUm sans results");
   const zones = [];
-  const vus = new Set();
+  const vus = new Map();      // code et libellé -> zone
   const autres = new Map();   // nom -> plus petit layerId
   for (const r of json.results) {
     if (r.layerId === COUCHE_ZONAGE) {
@@ -113,10 +113,19 @@ export function lirePlum(json) {
       const code = texte(a.LIBELLE);
       const libelle = texte(a.LIBELONG);
       const cle = `${code}\u0000${libelle}`;
-      if (vus.has(cle)) continue;
-      vus.add(cle);
+      // Zone en plusieurs polygones : une seule zone, ses aires communes avec l'emprise sommées ; un polygone
+      // non mesuré rend l'aire de la zone inconnue (une somme partielle la dirait « en limite » à tort).
+      const mesure = mesurer && r.geometry ? mesureSure(mesurer, r.geometry).aire : undefined;
+      const aire = Number.isFinite(mesure) ? mesure : undefined;
+      if (vus.has(cle)) {
+        const zone = vus.get(cle);
+        if (mesurer) zone.aire = typeof zone.aire === "number" && typeof aire === "number" ? zone.aire + aire : undefined;
+        continue;
+      }
       const fichier = texte(a.URLFIC);
-      zones.push({ code, libelle, url: /^https?:\/\//.test(fichier) ? fichier : null });
+      const zone = { code, libelle, url: /^https?:\/\//.test(fichier) ? fichier : null, ...(mesurer ? { aire } : {}) };
+      vus.set(cle, zone);
+      zones.push(zone);
     } else {
       const nom = texte(r.layerName);
       if (nom && !(autres.has(nom) && autres.get(nom) <= r.layerId)) autres.set(nom, r.layerId);
@@ -197,8 +206,32 @@ export function lireParcelleGeo(json) {
 }
 
 /** Parcelles coupées (anneaux vides). Lève si la réponse est en erreur. */
-export function lireParcellesCoupees(json) {
-  return entitesParcelles(json).map((e) => parcelleDe(e, [])).filter(Boolean);
+export function lireParcellesCoupees(json, mesurer = null) {
+  return entitesParcelles(json).map((e) => {
+    const p = parcelleDe(e, []);
+    // Surface prise par l'emprise sur la parcelle, quand la lecture est mesurée.
+    const prise = mesurer && e.geometry ? mesureSure(mesurer, e.geometry).aire : undefined;
+    return p && mesurer ? { ...p, prise: Number.isFinite(prise) ? prise : undefined } : p;
+  }).filter(Boolean);
+}
+
+/** Mesure d'une géométrie par `mesurer` ; {} si la mesure échoue (géométrie invalide) : la lecture continue. */
+export function mesureSure(mesurer, geometrie) {
+  try { return mesurer(geometrie) ?? {}; } catch { return {}; }
+}
+
+// Géométrie GeoJSON (Lambert 93) sous la forme ArcGIS : { rings } (anneaux retournés : contour dans le sens
+// horaire), { paths } ou { x, y } ; null pour un autre type.
+function geometrieEsri(g) {
+  const c = g?.coordinates;
+  if (!Array.isArray(c)) return null;
+  const retourner = (anneaux) => anneaux.map((a) => [...a].reverse());
+  if (g.type === "Polygon") return { rings: retourner(c) };
+  if (g.type === "MultiPolygon") return { rings: c.flatMap(retourner) };
+  if (g.type === "LineString") return { paths: [c] };
+  if (g.type === "MultiLineString") return { paths: c };
+  if (g.type === "Point") return { x: c[0], y: c[1] };
+  return null;
 }
 
 /** Nom de la commune au code INSEE (geo.api.gouv.fr) ; le code en cas d'échec. */
@@ -214,12 +247,15 @@ export async function nomCommune(fetchFn, code) {
 }
 
 /**
- * Entités GeoJSON d'une couche du GPU remises sous la forme d'un identify : [{ layerId: couche, attributes }].
- * Lève si la réponse n'a pas de liste features.
+ * Entités GeoJSON d'une couche du GPU remises sous la forme d'un identify : [{ layerId: couche, attributes,
+ * geometry? }] (géométrie en Lambert 93, quand la requête l'a demandée). Lève si la réponse n'a pas de liste features.
  */
 export function lireGpu(json, couche) {
   if (!json || !Array.isArray(json.features)) throw new Error("réponse GPU sans features");
-  return json.features.map((f) => ({ layerId: couche, attributes: (f && f.properties) || {} }));
+  return json.features.map((f) => {
+    const geometry = geometrieEsri(f?.geometry);
+    return { layerId: couche, attributes: (f && f.properties) || {}, ...(geometry ? { geometry } : {}) };
+  });
 }
 
 /**
