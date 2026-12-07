@@ -555,8 +555,8 @@ test("lire_point_bruit", async () => {
   assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(niveaux("36,791000", "22,943001")) })).bruitroute, { elements: [] });
   assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(niveaux("NoData", "NoData")) })).bruitroute, { erreur: true });
   assert.deepEqual((await lirePoint({ point: POINT, calques: ["bruitroute"], fetch: fetchBruit(() => ({ results: [] })) })).bruitroute, { erreur: true });
-  // Délai propre au service de bruit (40 s) : une réponse plus lente que le délai commun est encore lue,
-  // quand le PLUm, lui, est abandonné.
+  // Au point, le délai commun vaut aussi pour le bruit : la fiche n'attend pas 40 s une réponse lente du
+  // service (le délai propre aux cartes de bruit ne sert qu'à la lecture d'une emprise).
   const lent = await lirePoint({ point: POINT, calques: ["plum", "bruitfer"], fetch: fetchBruit(niveaux("58.764999", "47.856998"), 80), delai: 20 });
-  assert.deepEqual([lent.plum, lent.bruitfer.elements?.map((e) => e.type)], [{ erreur: true }, ["bruit-fer"]]);
+  assert.deepEqual([lent.plum, lent.bruitfer], [{ erreur: true }, { erreur: true }]);
 });

@@ -647,7 +647,7 @@ test("plan_note_bruit", () => {
   assert.match(tout, /Bruit routier au-dessus de la valeur limite \(Lden 68,8 dB\(A\), Ln 57,3 dB\(A\) ; valeurs limites 68 et 62 dB\(A\)\)/);
   assert.match(tout, /Bruit industriel \(Lden 59,1 dB\(A\), Ln 48,4 dB\(A\)\)/);
   // Carte non opposable : la note le dit, renvoie au classement sonore et ne prête à la carte aucune obligation.
-  assert.match(tout, /Donnée indicative : carte de bruit stratégique de la Métropole Nice Côte d'Azur \(novembre 2022\), non opposable/);
+  assert.match(tout, /Donnée indicative : carte de bruit stratégique de la Métropole Nice Côte d'Azur \(novembre 2022\), non opposable ; niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets/);
   assert.match(tout, /le classement sonore des voies \(arrêté préfectoral ; C\. env\., art\. L\. 571-10\) sera consulté .* ; une étude acoustique est conseillée/);
   assert.match(tout, /Le bruit des activités industrielles sera pris en compte dans l'implantation des bâtiments et l'isolement des façades/);
   // La voie ferrée, sous les seuils, n'a pas de ligne : sa carte est dite sans contrainte relevée.

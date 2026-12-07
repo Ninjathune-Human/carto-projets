@@ -25,12 +25,16 @@ test("bruit_au_point", () => {
 test("bruit_seuils", () => {
   const type = (source, lden, ln) => classerBruit(source)([r(SOURCES_BRUIT[source].lden, lden), r(SOURCES_BRUIT[source].ln, ln)]).map((e) => e.type);
   // Signalé à partir de 55 dB(A) en Lden ou de 50 en Ln (arrêté du 4 avril 2006, art. 4).
-  assert.deepEqual(type("route", "54.99", "49.99"), []);
   assert.deepEqual(type("route", "55", "10"), ["bruit-route"]);
   assert.deepEqual(type("route", "40", "50"), ["bruit-route"]);
   // Valeur limite dépassée, strictement (art. 7) : route 68 / 62, voie ferrée 73 / 65, industrie 71 / 60.
   assert.deepEqual(type("route", "68", "62"), ["bruit-route"]);
-  assert.deepEqual(type("route", "68.01", "50"), ["bruit-route-limite"]);
+  assert.deepEqual(type("route", "68.1", "50"), ["bruit-route-limite"]);
+  // Comparaison au dixième, comme l'affichage : « Lden 68,0 dB(A) » n'est jamais dit au-dessus de 68,
+  // « Lden 55,0 dB(A) » est toujours signalé.
+  assert.deepEqual(type("route", "68.04", "50"), ["bruit-route"]);
+  assert.deepEqual(classerBruit("route")([r(1, "54.96"), r(3, "40")]), [el("bruit-route", "Lden 55,0 dB(A), Ln 40,0 dB(A)")]);
+  assert.deepEqual(type("route", "54.94", "49.94"), []);
   assert.deepEqual(type("route", "60", "62.5"), ["bruit-route-limite"]);
   assert.deepEqual(type("fer", "73", "65"), ["bruit-fer"]);
   assert.deepEqual(type("fer", "73.5", "40"), ["bruit-fer-limite"]);
@@ -50,6 +54,9 @@ test("bruit_sur_plusieurs_points", () => {
   // Un seul des deux indicateurs lisible : il est donné seul.
   assert.deepEqual(classerBruit("route")([r(1, "61"), r(3, "NoData")]), [el("bruit-route", "Lden 61,0 dB(A)")]);
   assert.deepEqual(classerBruit("route")([r(3, "63")]), [el("bruit-route-limite", "Ln 63,0 dB(A) ; valeurs limites 68 et 62 dB(A)")]);
+  // Un indicateur faible, l'autre illisible : « rien » affirmerait un niveau qui n'a pas été lu.
+  assert.throws(() => classerBruit("route")([r(1, "40"), r(3, "NoData")]), /niveau/);
+  assert.throws(() => classerBruit("route")([r(3, "30")]), /niveau/);
 });
 
 test("bruit_illisible", () => {
@@ -66,7 +73,7 @@ test("textes_bruit", () => {
   assert.equal(texteType("bruit-fer").libelle, "Bruit ferroviaire");
   assert.equal(texteType("bruit-industrie").libelle, "Bruit industriel");
   // La carte de bruit est un document d'information : aucun texte ne lui prête une obligation.
-  for (const [t, { contrainte }] of Object.entries(CONTRAINTES_BRUIT)) assert.match(contrainte, /non opposable/, t);
+  for (const [t, { contrainte }] of Object.entries(CONTRAINTES_BRUIT)) assert.match(contrainte, /^(Carte de bruit indicative|Valeur limite dépassée sur la carte de bruit, indicative)\./, t);
   assert.match(texteType("bruit-route").contrainte, /classement sonore des voies \(arrêté préfectoral\)/);
   assert.doesNotMatch(texteType("bruit-industrie").contrainte, /classement sonore/);
 });

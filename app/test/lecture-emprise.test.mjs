@@ -399,14 +399,20 @@ test("lire_emprise_bruit", async () => {
   const NIVEAUX = [["50", "45"], ["66.2", "40"], ["61,5", "51"], ["NoData", "NoData"], ["55", "44"]];
   const bruit = (reponse) => {
     const appels = [];
+    const enCours = {};
     const f = async (adresse, options) => {
       if (!adresse.includes("Cartographie_Bruit")) return base(adresse, options);
       appels.push(adresse);
       const u = new URL(adresse).searchParams;
       const i = points.findIndex(([x, y]) => u.get("geometry") === `${x},${y}`);
-      return reponse(i, u.get("layers").replace("all:", "").split(",").map(Number), adresse);
+      const couches = u.get("layers");
+      enCours[couches] = (enCours[couches] ?? 0) + 1;
+      f.ensemble = Math.max(f.ensemble, enCours[couches]);
+      await new Promise((tenir) => setTimeout(tenir, 2));
+      try { return await reponse(i, couches.replace("all:", "").split(",").map(Number), adresse); } finally { enCours[couches]--; }
     };
     f.appels = appels;
+    f.ensemble = 0;
     return f;
   };
   const niveaux = (i, [a, b]) => json({ results: [{ layerId: a, attributes: { "Classify.Pixel Value": NIVEAUX[i][0] } }, { layerId: b, attributes: { "Classify.Pixel Value": NIVEAUX[i][1] } }] });
@@ -415,6 +421,9 @@ test("lire_emprise_bruit", async () => {
   assert.equal(points.length, 5);
   assert.deepEqual(f.appels.filter((a) => a.includes("all%3A1%2C3")).sort(), points.map((p) => requeteIdentify(BRUIT, p, [1, 3])).sort(), "un identify par point, sur les deux rasters de la source");
   assert.equal(f.appels.length, 15);
+  // Un point après l'autre pour chaque carte : le serveur de la Métropole ne sert que six requêtes à la fois,
+  // des lectures de bruit lentes lancées ensemble feraient attendre, donc échouer, les autres cartes.
+  assert.equal(f.ensemble, 1);
   assert.deepEqual(r.bruitroute, { elements: [{ type: "bruit-route", numero: "", nom: "", detail: "Lden 66,2 dB(A), Ln 51,0 dB(A)" }] });
   assert.deepEqual(r.bruitfer.elements.map((e) => e.type), ["bruit-fer"]);
   assert.deepEqual(r.bruitindustrie.elements.map((e) => e.type), ["bruit-industrie"]);
@@ -422,6 +431,9 @@ test("lire_emprise_bruit", async () => {
   const troue = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, delai: 1000,
     fetch: bruit((i, couches, adresse) => (couches[0] === 6 && i === 2 ? json({}, 500) : niveaux(i, couches, adresse))) });
   assert.deepEqual([troue.bruitfer, troue.bruitroute.elements.length, troue.bruitindustrie.elements.length], [{ erreur: true }, 1, 1]);
+  const echec = bruit((i, couches, adresse) => (couches[0] === 6 && i === 2 ? json({}, 500) : niveaux(i, couches, adresse)));
+  await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, delai: 1000, fetch: echec });
+  assert.equal(echec.appels.filter((a) => a.includes("all%3A6%2C8")).length, 3, "lecture arrêtée au premier point en échec");
   // Aucun niveau lisible à aucun point : injoignable, jamais « rien ».
   const mer = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, delai: 1000, fetch: bruit((i, couches) => json({ results: couches.map((layerId) => ({ layerId, attributes: { "Classify.Pixel Value": "NoData" } })) })) });
   assert.deepEqual([mer.bruitroute, mer.bruitfer, mer.bruitindustrie], [{ erreur: true }, { erreur: true }, { erreur: true }]);

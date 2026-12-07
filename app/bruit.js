@@ -16,8 +16,8 @@ export const SOURCES_BRUIT = {
 // Niveaux à partir desquels les cartes de bruit tracent leurs isophones (arrêté du 4 avril 2006, art. 4).
 const SEUILS = [55, 50];
 
-const INDICATIVE = "Carte de bruit indicative, non opposable.";
-const LIMITE = "Valeur limite dépassée sur la carte de bruit, indicative et non opposable.";
+const INDICATIVE = "Carte de bruit indicative.";
+const LIMITE = "Valeur limite dépassée sur la carte de bruit, indicative.";
 const CLASSEMENT = " Isolement des façades : voir le classement sonore des voies (arrêté préfectoral).";
 
 /** Types de bruit : libellé affiché et contrainte, dans l'ordre d'affichage. */
@@ -32,18 +32,20 @@ export const CONTRAINTES_BRUIT = {
 
 const FORMAT = new Intl.NumberFormat("fr", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// Niveau en dB(A) d'un résultat d'identify (« 68.819000 » ou « 62,366001 ») ; null s'il est absent ou
-// illisible (« NoData » en mer).
+// Niveau en dB(A) d'un résultat d'identify (« 68.819000 » ou « 62,366001 »), arrondi au dixième comme il
+// est affiché (un « 68,0 » n'est ainsi jamais dit au-dessus de 68) ; null s'il est absent ou illisible
+// (« NoData » en mer).
 function niveau(resultat) {
   const brut = String(resultat?.attributes?.["Classify.Pixel Value"] ?? "").trim().replace(",", ".");
-  return brut && Number.isFinite(Number(brut)) ? Number(brut) : null;
+  return brut && Number.isFinite(Number(brut)) ? Math.round(Number(brut) * 10) / 10 : null;
 }
 
 /**
  * Classement des résultats d'identify d'une source (« route », « fer », « industrie ») : résultats d'un
  * point, ou de plusieurs points réunis (emprise), dont le niveau le plus fort de chaque indicateur est
  * retenu. Rien sous 55 dB(A) en Lden et 50 en Ln ; sinon un élément, « au-dessus de la valeur limite »
- * quand l'une est dépassée. Lève si aucun niveau n'est lisible : la carte ne peut alors rien dire.
+ * quand l'une est dépassée. Lève si aucun niveau n'est lisible, ou si l'un manque quand l'autre est sous
+ * son seuil : la carte ne peut alors pas dire « rien ».
  */
 export function classerBruit(source) {
   const { lden, ln, limites } = SOURCES_BRUIT[source];
@@ -52,7 +54,10 @@ export function classerBruit(source) {
       .reduce((max, n) => (n != null && (max == null || n > max) ? n : max), null);
     const niveaux = [plusFort(lden), plusFort(ln)];
     if (niveaux.every((n) => n == null)) throw new Error("aucun niveau de bruit lu");
-    if (!niveaux.some((n, i) => n != null && n >= SEUILS[i])) return [];
+    if (!niveaux.some((n, i) => n != null && n >= SEUILS[i])) {
+      if (niveaux.some((n) => n == null)) throw new Error("un niveau de bruit non lu");
+      return [];
+    }
     const depasse = niveaux.some((n, i) => n != null && n > limites[i]);
     const lus = ["Lden", "Ln"].map((nom, i) => (niveaux[i] == null ? "" : `${nom} ${FORMAT.format(niveaux[i])} dB(A)`)).filter(Boolean).join(", ");
     return [{

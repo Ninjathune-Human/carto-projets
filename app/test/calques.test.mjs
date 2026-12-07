@@ -11,6 +11,7 @@ import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
+import { texteType } from "../fiche.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -196,8 +197,9 @@ test("cartes_bruit", () => {
     assert.deepEqual(c.services, [{ url: BRUIT, couches, dessinees: [couches[0]], seules: true, echantillon: true, delai: 40000 }]);
     assert.equal(c.vide, `Bruit ${adjectif} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`);
     assert.equal(c.mention, "Indicatif : carte de bruit stratégique de la Métropole Nice Côte d'Azur (novembre 2022), non opposable ; "
-      + "niveaux calculés à 4 m du sol, les plus forts lus au centre et aux sommets d'une emprise");
+      + "niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets");
     assert.deepEqual(c.classer([niveau(couches[0], "60"), niveau(couches[1], "40")]).map((e) => e.type), [`bruit-${source}`]);
+    assert.doesNotMatch(texteType(`bruit-${source}`).contrainte + texteType(`bruit-${source}-limite`).contrainte, /non opposable/, "dit une fois, par la mention de la carte");
   }
   // Rasters opaques : sous toutes les autres cartes.
   assert.deepEqual(ORDRE_CARTE.slice(0, 4), ["bruitroute", "bruitfer", "bruitindustrie", "cadastre"]);

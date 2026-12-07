@@ -333,10 +333,18 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
     const s = c.services[0];
     if (s.commune) return lireParCommunes(fetchFn, s.api, pointsEchantillon(anneaux), c.classer, delai, signal);
     if (s.echantillon) {
-      // Raster (cartes de bruit) : un identify par point, sous le délai propre du service ; le classement
-      // retient le plus fort niveau des résultats réunis.
-      return Promise.all(pointsEchantillon(anneaux).map((p) => lireService(fetchFn, requeteIdentify(s.url, p, s.couches), lireResults, s.delai ?? delai, signal)))
-        .then((lus) => elementsOuErreur(lus, (l) => c.classer(l.flat())));
+      // Raster (cartes de bruit) : un identify par point, sous le délai propre du service, un point après
+      // l'autre (le serveur ne sert que six requêtes à la fois : des lectures lentes lancées ensemble
+      // feraient attendre les autres cartes) ; le classement retient le plus fort niveau des résultats réunis.
+      return (async () => {
+        const lus = [];
+        for (const p of pointsEchantillon(anneaux)) {
+          const r = await lireService(fetchFn, requeteIdentify(s.url, p, s.couches), lireResults, s.delai ?? delai, signal);
+          if (!Array.isArray(r)) return { erreur: true };
+          lus.push(...r);
+        }
+        return { elements: c.classer(lus) };
+      })();
     }
     if (s.api && s.rayon) {
       const rayon = Math.ceil(rayonEmprise(anneaux, centre) + s.rayon);

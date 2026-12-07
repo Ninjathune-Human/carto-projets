@@ -110,7 +110,8 @@ const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
 
 // Carte de bruit de la Métropole : les deux rasters de la source sont lus (Lden, Ln), seul le Lden est
 // dessiné (opaque) ; l'emprise est lue par points (echantillon), un identify sur un polygone ne rendant
-// qu'un pixel ; le service répond parfois en 25 s, d'où son délai propre.
+// qu'un pixel ; le service répond parfois en 25 s, d'où son délai propre pour la lecture d'une emprise
+// (au point, la fiche garde le délai commun).
 const DELAI_BRUIT_MS = 40000;
 const carteBruit = (id, nom, source) => {
   const { lden, ln } = SOURCES_BRUIT[source];
@@ -120,7 +121,7 @@ const carteBruit = (id, nom, source) => {
     opacite: 0.8, attribution: ATTRIBUTION, classer: classerBruit(source),
     vide: `${nom} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`,
     mention: "Indicatif : carte de bruit stratégique de la Métropole Nice Côte d'Azur (novembre 2022), non opposable ; "
-      + "niveaux calculés à 4 m du sol, les plus forts lus au centre et aux sommets d'une emprise",
+      + "niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets",
   };
 };
 

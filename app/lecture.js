@@ -388,11 +388,8 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     if (!Array.isArray(j.results)) throw new Error("réponse sans results");
     return j.results;
   };
-  const delaiCommun = delai;
   for (const c of CALQUES) {
     if (!c.classer || !calques.includes(c.id)) continue;
-    // Un service lent (cartes de bruit) porte son propre délai.
-    const delai = c.services[0].delai ?? delaiCommun;
     let lecture;
     if (c.services[0].commune) {
       lecture = lireParCommunes(fetchFn, c.services[0].api, [point], c.classer, delai, signal);
