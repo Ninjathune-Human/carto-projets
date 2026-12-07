@@ -135,6 +135,7 @@ function renduContour(echelleMin) {
  *   dessin en pointillé avec ses sommets, le premier cerclé en modification ; sans argument : efface ;
  * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
  * - elargirAnneaux(anneaux, distance) : emprise élargie de `distance` m, un seul polygone ;
+ * - creerMesureur(anneaux) : mesurer(géométrie) → { aire?, distance?, vers? } par rapport à l'emprise ;
  * - creerCapture() : carte cachée de 1 600 × 1 000 px pour les vues de la note, { capturer({ fond, calque,
  *   anneaux, cadre, echelle, signal }) -> JPEG (Uint8Array) ou null, detruire() } ;
  * - versEcran([x, y]) : position à l'écran en pixels, ou null ;
@@ -168,6 +169,11 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       "@arcgis/core/layers/BaseDynamicLayer.js",
       "@arcgis/core/geometry/operators/unionOperator.js",
       "@arcgis/core/geometry/operators/bufferOperator.js",
+      "@arcgis/core/geometry/operators/intersectionOperator.js",
+      "@arcgis/core/geometry/operators/areaOperator.js",
+      "@arcgis/core/geometry/operators/distanceOperator.js",
+      "@arcgis/core/geometry/operators/proximityOperator.js",
+      "@arcgis/core/geometry/operators/simplifyOperator.js",
     ]);
   } catch (e) {
     onMessage("sdk", `SDK ArcGIS injoignable (${e?.message ?? e}) : carte indisponible`, true);
@@ -176,6 +182,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const [
     EsriMap, MapView, Basemap, Graphic, GraphicsLayer, FeatureLayer, GeoJSONLayer,
     Polygon, Polyline, Point, Extent, WMTSLayer, MapImageLayer, GroupLayer, Layer, BaseLayerViewGL2D, TileInfo, BaseDynamicLayer, unionOperator, bufferOperator,
+    intersectionOperator, areaOperator, distanceOperator, proximityOperator, simplifyOperator,
   ] = modules;
 
   const carte = new EsriMap();
@@ -572,6 +579,32 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return tampon?.rings ?? [];
   }
 
+  // Mesureur d'une emprise (anneaux Lambert 93) : mesurer({ rings } | { paths } | { x, y }) rend, par rapport
+  // à elle, { aire } (m² communs, pour un polygone), { distance } (m, 0 si la géométrie la touche) et, à
+  // distance, { vers } (vecteur du centre de l'emprise au point le plus proche de la géométrie). Un polygone
+  // mal orienté ou qui se recoupe est d'abord simplifié.
+  function creerMesureur(anneaux) {
+    const simple = g => (simplifyOperator.isSimple(g) ? g : simplifyOperator.execute(g));
+    const emprise = simple(polygone(anneaux));
+    const centre = emprise.centroid ?? emprise.extent.center;
+    return (g) => {
+      const geometrie = g?.rings ? simple(polygone(g.rings))
+        : g?.paths ? new Polyline({ paths: g.paths, spatialReference: SR })
+          : typeof g?.x === "number" ? new Point({ x: g.x, y: g.y, spatialReference: SR }) : null;
+      if (!geometrie) return {};
+      const mesure = { distance: distanceOperator.execute(geometrie, emprise) };
+      if (g.rings) {
+        const commun = intersectionOperator.execute(geometrie, emprise);
+        mesure.aire = commun ? Math.abs(areaOperator.execute(commun)) : 0;
+      }
+      if (mesure.distance > 0) {
+        const proche = g.rings || g.paths ? proximityOperator.getNearestCoordinate(geometrie, centre).coordinate : geometrie;
+        mesure.vers = [proche.x - centre.x, proche.y - centre.y];
+      }
+      return mesure;
+    };
+  }
+
   // ------------------------------------------------------------ prise de vue (note d'enjeux)
   // Carte cachée hors de l'écran, de 1 600 × 1 000 px : la carte de l'écran ne bouge pas. Calques chargés
   // comme à l'écran (préparations, ajustements des rendus). Pour chaque vue, la carte est d'abord cadrée,
@@ -744,7 +777,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   return {
-    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, versEcran,
+    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, creerMesureur, versEcran,
     creerCapture,
     modules: { Layer, BaseLayerViewGL2D, TileInfo },
   };

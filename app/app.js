@@ -513,7 +513,7 @@ async function lireEtude(id) {
       if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
     } catch { /* proximité non lue : les cartes concernées sont alors injoignables, jamais « rien » */ }
     resultat = await lireEmprise({
-      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
+      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), mesurer: mesureur(emprise),
     });
   } catch {
     // Erreur imprévue : la lecture est retirée, le bouton redevient actif.
@@ -542,6 +542,11 @@ function quandAffichee(signal) {
     signal?.addEventListener("abort", annuler);
     vu();
   });
+}
+
+// Mesureur de l'emprise (parts, distances) ; null si la carte ne peut pas le fournir : lecture sans mesure.
+function mesureur(emprise) {
+  try { return carte?.creerMesureur(emprise) ?? null; } catch { return null; }
 }
 
 function telecharger(blob, nom) {
@@ -580,6 +585,7 @@ async function produireNote(id) {
     } catch { /* proximité non lue : cartes concernées injoignables */ }
     const resultat = await lireEmprise({
       emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), signal: controle.signal,
+      mesurer: mesureur(emprise),
     });
     arreter();
     const synthese = syntheseEnjeux(resultat);
