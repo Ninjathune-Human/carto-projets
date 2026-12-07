@@ -112,6 +112,9 @@ test("textes_des_types", () => {
     assert.ok(t.libelle && /\.$/.test(t.contrainte), type);
     assert.equal(texteType(type), t, `${type} connu de la fiche`);
   }
+  // Les sites et sols pollués portent un lien vers leur fiche, que la fiche du point affiche sous ce libellé.
+  assert.deepEqual(Object.entries(CONTRAINTES_POLLUTIONS).filter(([, t]) => t.lien).map(([type, t]) => [type, t.lien]),
+    ["sis", "sup-sols", "site-pollue", "casias"].map((type) => [type, "Fiche Géorisques"]));
   assert.match(CONTRAINTES_POLLUTIONS.sis.contrainte, /L\. 556-2/);
   assert.match(CONTRAINTES_POLLUTIONS["radon-3"].contrainte, /R\. 1333-33/);
 });

@@ -7,6 +7,7 @@ import { versL93 } from "./l93.js";
 
 const SEVESO = "Zones d'effets possibles autour de l'établissement : à vérifier auprès de la DREAL (plan de prévention des risques technologiques ou porter-à-connaissance).";
 const ICPE = "Dangers et nuisances possibles (bruit, trafic, rejets) : à prendre en compte dans le projet.";
+const FICHE = "Fiche Géorisques";
 
 /** Types d'élément : libellé affiché et contrainte, dans l'ordre d'affichage. */
 export const CONTRAINTES_POLLUTIONS = {
@@ -17,15 +18,18 @@ export const CONTRAINTES_POLLUTIONS = {
   "sis": {
     libelle: "Secteur d'information sur les sols (SIS)",
     contrainte: "Sur un terrain du secteur : étude de sols, et attestation d'un bureau d'études certifié jointe à la demande de permis (code de l'environnement, L. 556-2).",
+    lien: FICHE,
   },
-  "sup-sols": { libelle: "Servitude d'utilité publique liée à la pollution des sols", contrainte: "Restrictions d'usage fixées par l'arrêté de servitude." },
+  "sup-sols": { libelle: "Servitude d'utilité publique liée à la pollution des sols", contrainte: "Restrictions d'usage fixées par l'arrêté de servitude.", lien: FICHE },
   "site-pollue": {
     libelle: "Site pollué ou potentiellement pollué suivi par l'administration",
     contrainte: "Pollution connue de l'administration : état des sols à vérifier sur la fiche du site.",
+    lien: FICHE,
   },
   "casias": {
     libelle: "Ancien site industriel ou activité de service (CASIAS)",
     contrainte: "Pollution possible des sols : diagnostic conseillé avant tout changement d'usage.",
+    lien: FICHE,
   },
   "radon-3": {
     libelle: "Potentiel radon significatif (catégorie 3)",
