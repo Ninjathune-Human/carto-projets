@@ -654,3 +654,23 @@ test("plan_note_bruit", () => {
   assert.doesNotMatch(tout, /Bruit ferroviaire \(/);
   assert.match(tout, /Sans contrainte relevée : .*Bruit ferroviaire/);
 });
+
+test("plan_note_voies_ferrees_et_solaire", () => {
+  const resultat = Object.fromEntries(CALQUES.filter((c) => c.classer || c.id === "plum").map((c) => [c.id, { elements: [] }]));
+  const vide = planNote(entreesNote(resultat)).map(texte).join("\n");
+  // La donnée ne couvre pas la ligne des Chemins de fer de Provence : « rien » garde cette réserve.
+  assert.match(vide, /Sans contrainte relevée : .*Voies ferrées \(hors ligne des Chemins de fer de Provence\)/);
+  const autre = { ...resultat, electricite: { elements: [{ type: "ligne-aerienne", numero: "", nom: "", detail: "" }] } };
+  assert.match(planNote(entreesNote(autre)).map(texte).join("\n"), /Autres cartes de l'enjeu\. .*Voies ferrées : rien à signaler \(hors ligne des Chemins de fer de Provence\)/);
+  // Potentiel solaire : calque seul, jamais une carte de la note ; un rappel dans l'enjeu Énergie.
+  assert.doesNotMatch(vide, /Sans contrainte relevée : .*Potentiel solaire/);
+  assert.match(vide, /Potentiel solaire des toitures \(carte de la Métropole, sans unité documentée\)/);
+  assert.doesNotMatch(vide, /Potentiel solaire[^\n]*(injoignable|à consulter directement)/);
+  resultat.voiesferrees = { elements: [{ type: "t1", numero: "", nom: "", detail: "", aire: 1500, distance: 0 }] };
+  const blocs = planNote(entreesNote(resultat));
+  const tout = blocs.map(texte).join("\n");
+  assert.deepEqual(blocs.find((b) => b.type === "puces").items, ["Servitudes : servitude de protection du domaine public ferroviaire (T1)."]);
+  assert.match(tout, /Donnée indicative, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF \(donnée du 15 juin 2023\), sans la ligne des Chemins de fer de Provence/);
+  assert.doesNotMatch(tout, /hors ligne des Chemins de fer de Provence/, "carte relevée : la mention suffit");
+  assert.match(tout, /Les constructions respecteront les distances minimales à la voie ferrée \(2 m de son emprise/);
+});

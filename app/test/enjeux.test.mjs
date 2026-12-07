@@ -10,7 +10,12 @@ test("enjeux", () => {
   ]);
   const cartes = ENJEUX.flatMap((e) => e.cartes);
   assert.equal(new Set(cartes).size, cartes.length, "une carte dans un seul enjeu");
-  assert.deepEqual([...cartes].sort(), CALQUES.filter((c) => c.id !== "cadastre").map((c) => c.id).sort());
+  // Toute carte lue est dans un enjeu ; le cadastre (contexte) et le potentiel solaire (calque seul) n'y sont pas.
+  assert.deepEqual([...cartes].sort(), CALQUES.filter((c) => c.id !== "cadastre" && c.id !== "solaire").map((c) => c.id).sort());
+  assert.deepEqual(ENJEUX.find((e) => e.id === "servitudes").cartes, ["aerien", "radio", "gaz", "electricite", "voiesferrees"]);
+  // La réserve d'une carte (donnée qui ne couvre pas tout) suit la carte dans la synthèse.
+  const lues = syntheseEnjeux(Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]))).flatMap((e) => e.cartes);
+  assert.deepEqual(lues.filter((c) => "reserve" in c).map((c) => [c.id, c.reserve]), [["voiesferrees", "hors ligne des Chemins de fer de Provence"]]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "sols").cartes, ["argiles", "cavites", "mvt", "pprmvt", "radon"]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "incendie").cartes, ["pprif", "pprt", "icpe"]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "nuisances").cartes, ["solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]);

@@ -1,5 +1,5 @@
 // Servitudes d'utilité publique : classement en éléments typés des entités du Géoportail de l'urbanisme
-// (électricité) et des résultats d'identify des services de la Métropole : servitudes (radio, gaz, aérien,
+// (électricité, voies ferrées) et des résultats d'identify des services de la Métropole : servitudes (radio, gaz, aérien,
 // captages) et zonages des PPR inondation, mouvements de terrain, incendies de forêt et technologique.
 // Module pur, sans ArcGIS ni réseau. app/lecture.js lit les services, app/fiche.js affiche le résultat.
 
@@ -37,6 +37,10 @@ export const CONTRAINTES_SERVITUDES = {
   "t4": {
     libelle: "Servitude aéronautique de balisage (T4)",
     contrainte: "Balisage des obstacles imposé par l'aviation civile.",
+  },
+  "t1": {
+    libelle: "Servitude de protection du domaine public ferroviaire (T1)",
+    contrainte: "Distances minimales à l'emprise de la voie ferrée pour les constructions (2 m), les terrassements et les excavations ; SNCF Réseau informé de certains projets.",
   },
   "captage-rapproche": {
     libelle: "Périmètre de protection rapprochée d'un captage (AS1)",
@@ -103,6 +107,11 @@ export function classerElectriciteGpu(resultats) {
   }
   const rangees = rangerElements(elements, ORDRE);
   return rangees.some((e) => e.type.startsWith("ligne")) ? rangees.filter((e) => e.type !== "zone-ligne") : rangees;
+}
+
+/** Voies ferrées du Géoportail de l'urbanisme : zone de protection de la servitude T1 (assiette_sup_s), un élément. */
+export function classerVoiesFerreesGpu(resultats) {
+  return rangerElements((resultats || []).filter((r) => r?.layerId === "assiette_sup_s").map(() => el("t1")), ORDRE);
 }
 
 /** Radio : PT1 (couche 30) et PT2 (couche 31). */

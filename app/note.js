@@ -189,7 +189,7 @@ const ENJEUX_A_COMPLETER = [
   ["Nappe et perméabilité", ["Études géotechniques et suivis piézométriques", "Niveaux de la nappe (m NGF) et perméabilité des sols"]],
   ["Sols et fondations", ["Sondages et étude géotechnique : stratigraphie, risque de liquéfaction", "Système de fondation envisagé"]],
   ["Mobilité et logistique", ["Étude de circulation", "Accès, desserte en transports en commun, stationnement", "Qualité de l'air aux abords des voies (AtmoSud)", "Classement sonore des voies (arrêté préfectoral)"]],
-  ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles"]],
+  ["Énergie", ["Exigences de la RE2020", "Énergies renouvelables et réseau de chaleur disponibles", "Potentiel solaire des toitures (carte de la Métropole, sans unité documentée)"]],
   ["Réseaux", ["Réseaux existants et postes de transformation (concessionnaires)", "Réseaux à dévoyer"]],
   ["Végétalisation", ["Pleine terre et coefficient de biotope du PLUm", "Désimperméabilisation, îlot de chaleur"]],
   ["Mémoire du site", ["Démolition ou réhabilitation", "Repérage de l'amiante avant démolition", "Diagnostic ressources et réemploi des matériaux"]],
@@ -395,9 +395,12 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
     ...lues.get(enjeu.id).flatMap((l) => l.resume),
     ...(aVerifier ? enjeu.cartes.filter((c) => c.etat === "a-verifier").map((c) => `${minuscule(c.nom)} à vérifier`) : []),
   ].join(" ; ");
-  // Noms des cartes d'un état ; une carte limitée à un territoire garde sa réserve (« donnée disponible à Nice seulement »).
-  const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat)
-    .map((c) => (c.couverture && etat === "rien" ? `${c.nom} (donnée disponible à ${c.couverture})` : c.nom)));
+  // Noms des cartes d'un état ; une carte limitée à un territoire, ou dont la donnée ne couvre pas tout, garde
+  // sa réserve (« donnée disponible à Nice seulement », « hors ligne des Chemins de fer de Provence »).
+  const cartesEtat = (etat) => synthese.flatMap((e) => e.cartes.filter((c) => c.etat === etat).map((c) => {
+    const reserve = c.couverture ? `donnée disponible à ${c.couverture}` : c.reserve;
+    return reserve && etat === "rien" ? `${c.nom} (${reserve})` : c.nom;
+  }));
 
   blocs.push({
     type: "garde", titre: "Note d'enjeux", nom, client: etude.client.trim(), lieu, date: dateTexte,
@@ -483,7 +486,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       blocs.push({ type: "paragraphe", texte: `Altitude du terrain : ${cotes} (IGN, RGE ALTI) ; la cote de référence se lit sur le plan de zonage du PPR.` });
     }
     const autres = enjeu.cartes.filter((x) => x.etat !== "releve").map((x) => `${x.nom} : ${x.etat === "a-verifier" ? x.remarque
-      : x.etat === "rien" ? "rien à signaler" : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
+      : x.etat === "rien" ? `rien à signaler${x.reserve ? ` (${x.reserve})` : ""}` : x.etat === "injoignable" ? "injoignable lors de la production" : "sans donnée sur ce site"}`);
     if (autres.length) blocs.push({ type: "paragraphe", texte: `${aRelever(enjeu) ? "Autres cartes" : "Cartes"} de l'enjeu. ${autres.join(" ; ")}.` });
     blocs.push({ type: "titre2", texte: `${n}.2 ${TITRE_DISPOSITIONS}` });
     if (parDocument.length > 1) {

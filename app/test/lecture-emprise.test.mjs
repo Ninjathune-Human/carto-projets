@@ -444,3 +444,15 @@ test("lire_emprise_bruit", async () => {
     fetch: bruit(async (i, couches) => { await new Promise((tenir) => setTimeout(tenir, 80)); return niveaux(i, couches); }) });
   assert.deepEqual(lent.bruitroute.elements.map((e) => e.type), ["bruit-route"]);
 });
+
+// Lot G3 : la servitude T1 est lue sur l'emprise par le Géoportail de l'urbanisme ; le calque du potentiel
+// solaire, sans lecture, n'est pas dans le résultat (ni « rien », ni injoignable).
+test("lire_emprise_voies_ferrees", async () => {
+  const base = fetchEmprise();
+  const f = async (adresse, options) => (adresse.includes("data.geopf.fr/wfs") && decodeURIComponent(adresse).includes("suptype='t1'")
+    ? json({ features: [{ type: "Feature", properties: { typeass: "Zone de protection" } }] }) : base(adresse, options));
+  const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000 });
+  assert.deepEqual(r.voiesferrees, { elements: [{ type: "t1", numero: "", nom: "", detail: "" }] });
+  assert.ok(!("solaire" in r));
+  assert.deepEqual((await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: fetchEmprise(), delai: 1000 })).voiesferrees, { elements: [] });
+});

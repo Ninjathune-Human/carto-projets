@@ -287,3 +287,13 @@ test("fiche_lien_element", () => {
   assert.equal(liens[0].target, "_blank");
   assert.equal(liens[0].rel, "noopener");
 });
+
+// Calque seul (potentiel solaire) : la fiche dit pourquoi rien n'est lu, sous le nom de la carte.
+test("fiche_calque_seul", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ solaire: {} });
+  const t = texteTotal(c);
+  assert.ok(t.includes("Potentiel solaire des toitures"), t);
+  assert.ok(t.includes("la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue"), t);
+  assert.ok(!/injoignable|undefined|null/i.test(t), t);
+});

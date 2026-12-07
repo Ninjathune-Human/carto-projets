@@ -7,7 +7,7 @@
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
 import {
-  classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
+  classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
 import { SOURCES_BRUIT, classerBruit } from "./bruit.js";
@@ -22,6 +22,7 @@ const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
 const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
 const BRUIT = SERVEUR + "heberge2/rest/services/Bruit/Cartographie_Bruit/MapServer"; // cartes de bruit stratégiques (rasters)
+const SOLAIRE = SERVEUR + "heberge2/rest/services/Environnement/Potentiel_Solaire/MapServer"; // points des toitures, sans unité documentée
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
@@ -52,6 +53,8 @@ const RENDU_SITES = {
 const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
 const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
 const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
+// Zone de protection des voies ferrées (T1) : hachures grises.
+const RENDU_VOIES_FERREES = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [70, 70, 70, 0.7], contour: [70, 70, 70, 0.9], largeur: 1 }) };
 const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4);
 // Lignes : largeur remplacée par les paliers ; type inconnu dessiné comme une ligne aérienne.
 const trait = (style, color) => ({ type: "simple-line", style, color, width: 1.5 });
@@ -126,8 +129,8 @@ const carteBruit = (id, nom, source) => {
 };
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
-const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
-  id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention,
+const carteGpu = (id, nom, groupe, services, classer, vide, mention, reserve) => ({
+  id, nom, groupe, services, opacite: 0.8, attribution: "Géoportail de l'urbanisme", classer, vide, mention, ...(reserve ? { reserve } : {}),
 });
 
 // Carte de l'inventaire du patrimoine naturel (PatriNat, flux WFS du GPU) : comme une carte du GPU.
@@ -192,13 +195,18 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  * - classer(results) : éléments { type, numero, nom, detail, url? } d'un identify sur services[0], ou des
  *   entités du GPU remises sous la même forme ({ layerId: type WFS, attributes }) ; pour Géorisques,
  *   classer(json) reçoit la réponse de l'API (null si elle est vide) ; absent pour les cartes lues
- *   autrement (PLUm, cadastre) ;
- * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments ;
- * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT).
+ *   autrement (PLUm, cadastre) ou jamais lues (potentiel solaire, calque seul) ;
+ * - vide : texte de la fiche sans élément ; mention : réserve affichée sous les éléments (pour un calque
+ *   seul : ce que la fiche du point dit à la place d'une lecture) ;
+ * - couverture : territoire couvert par une carte qui ne couvre pas toute la Métropole (NICE_SEULEMENT) ;
+ * - reserve : ce que la donnée ne couvre pas, rappelé quand la carte ne relève rien (voies ferrées).
  */
 export const CALQUES = [
   { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
+  // Calque seul : dessiné, jamais lu (ni unité ni méthode documentées) ; sa mention le dit dans la fiche du point.
+  { id: "solaire", nom: "Potentiel solaire des toitures", groupe: "Urbanisme", services: [{ url: SOLAIRE }], opacite: 0.8, attribution: ATTRIBUTION,
+    mention: "Carte à lire à l'écran, du vert (valeurs les plus basses) au rouge (les plus hautes) : la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue" },
   carteGpu("monuments", "Monuments historiques", "Patrimoine", [
     { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
     { gpu: "generateur_sup_s", filtre: "suptype='ac1'", champs: ["type", "nomsuplitt"], rendu: RENDU_MONUMENTS,
@@ -213,6 +221,11 @@ export const CALQUES = [
     { gpu: "assiette_sup_s", filtre: "suptype='i4'", champs: ["typeass"], rendu: RENDU_ZONES_LIGNES },
     { gpu: "generateur_sup_l", filtre: "suptype='i4'", champs: ["type"], rendu: RENDU_LIGNES, paliers: PALIERS_LIGNES, surfacique: false },
   ], classerElectriciteGpu, "Aucune servitude électrique", MENTION_SERVITUDE),
+  carteGpu("voiesferrees", "Voies ferrées", "Servitudes", [
+    { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES },
+  ], classerVoiesFerreesGpu, "Hors de la zone de protection des voies ferrées (T1)",
+  "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence",
+  "hors ligne des Chemins de fer de Provence"),
   carteLue("radio", "Radioélectricité", "Servitudes", SERV, [30, 31], classerRadio, "Aucune servitude radioélectrique", MENTION_SERVITUDE, {
     couverture: NICE_SEULEMENT,
     etiquettes: { 30: etiquettePt([230, 76, 0, 1]), 31: etiquettePt([74, 36, 255, 1]) },
@@ -320,9 +333,9 @@ export function typeWfs(gpu) {
   return gpu.includes(":") ? gpu : `wfs_sup:${gpu}`;
 }
 
-/** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas). */
-export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
-  "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
+/** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas ; potentiel solaire juste au-dessus du cadastre, dont le bâti le masquerait). */
+export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+  "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**
  * Index d'insertion du calque `id` parmi les calques déjà posés : nombre de calques de `affiches`

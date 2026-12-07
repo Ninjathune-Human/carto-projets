@@ -160,6 +160,7 @@ export function creerFiche(conteneur, { fermer }) {
         if (calque.id === "plum") blocs.push(...rubriquesPlum(lu));
         else if (calque.id === "cadastre") blocs.push(rubriqueParcelle(lu));
         else if (calque.classer) blocs.push(rubriqueCarte(calque, lu));
+        else if (calque.mention) blocs.push(rubrique(calque.nom, noeud("p", "fiche-ligne fiche-mention", calque.mention)));
       }
       montrer(...blocs);
     },
