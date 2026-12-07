@@ -13,7 +13,7 @@ test("enjeux", () => {
   assert.deepEqual([...cartes].sort(), CALQUES.filter((c) => c.id !== "cadastre").map((c) => c.id).sort());
   assert.deepEqual(ENJEUX.find((e) => e.id === "sols").cartes, ["argiles", "cavites", "mvt", "pprmvt", "radon"]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "incendie").cartes, ["pprif", "pprt", "icpe"]);
-  assert.deepEqual(ENJEUX.find((e) => e.id === "nuisances").cartes, ["solspollues", "peb"]);
+  assert.deepEqual(ENJEUX.find((e) => e.id === "nuisances").cartes, ["solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]);
   assert.deepEqual(ENJEUX.find((e) => e.id === "sismique").cartes, ["sismicite", "pprsismique"]);
 });
 

@@ -16,6 +16,10 @@ const TRAME = "Le projet prendra en compte la trame verte et bleue de la Métrop
 const ABF = "l'accord de l'ABF sera requis dans la plupart des cas";
 const SEVESO = "Les zones d'effets de l'établissement Seveso seront vérifiées auprès de la DREAL (plan de prévention des risques technologiques ou porter à connaissance)";
 const ICPE = "Les dangers et les nuisances des installations classées relevées (bruit, trafic, rejets) seront pris en compte dans la conception du projet";
+// Carte de bruit non opposable : seul le classement sonore des voies fixe un isolement.
+const BRUIT_VOIES = "Le bruit des voies sera pris en compte dans l'implantation des bâtiments et l'isolement des façades ; le classement sonore des voies (arrêté préfectoral ; C. env., art. L. 571-10) sera consulté pour l'isolement acoustique minimal des logements, des établissements d'enseignement et de santé et des hôtels";
+const BRUIT_INDUSTRIE = "Le bruit des activités industrielles sera pris en compte dans l'implantation des bâtiments et l'isolement des façades";
+const ETUDE_ACOUSTIQUE = " ; une étude acoustique est conseillée";
 const RADON = "des dispositions constructives limitant l'entrée du radon sont recommandées (étanchéité du plancher bas, ventilation)";
 
 /** Disposition par type de contrainte. */
@@ -69,6 +73,9 @@ export const DISPOSITIONS = {
   "casias": "Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site industriel ou de service, ou en change l'usage",
   "radon-3": `Le radon sera mesuré dans les établissements recevant du public concernés (CSP, art. D. 1333-32 et R. 1333-33) ; ${RADON}`,
   "radon-2": `${RADON[0].toUpperCase()}${RADON.slice(1)}`,
+  "bruit-route-limite": BRUIT_VOIES + ETUDE_ACOUSTIQUE, "bruit-route": BRUIT_VOIES,
+  "bruit-fer-limite": BRUIT_VOIES + ETUDE_ACOUSTIQUE, "bruit-fer": BRUIT_VOIES,
+  "bruit-industrie-limite": BRUIT_INDUSTRIE + ETUDE_ACOUSTIQUE, "bruit-industrie": BRUIT_INDUSTRIE,
   // Milieux naturels
   "zsc": INCIDENCES, "zps": INCIDENCES,
   "znieff1": INVENTAIRE, "znieff2": INVENTAIRE,

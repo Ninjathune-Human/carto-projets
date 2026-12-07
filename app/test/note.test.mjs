@@ -620,7 +620,9 @@ test("plan_note_pollutions", () => {
   assert.deepEqual(titres.slice(2), ["1 – Sols et autres risques naturels", "2 – Risques incendie et technologique", "3 – Pollutions et nuisances",
     "4 – Nappe et perméabilité", "5 – Sols et fondations", "6 – Mobilité et logistique", "7 – Énergie", "8 – Réseaux", "9 – Végétalisation", "10 – Mémoire du site", "Sources et réserves"]);
   assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Qualité de l'air aux abords des voies \(AtmoSud\)/);
-  assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Cartes de bruit et classement sonore des voies/, "rappel gardé tant que le bruit n'a pas sa carte");
+  // Le bruit a ses cartes (lot G2) ; le classement sonore des voies, que l'appli ne lit pas, reste un rappel.
+  assert.match(section(blocs, "6 – Mobilité et logistique", "7 – Énergie").map(texte).join("\n"), /Classement sonore des voies \(arrêté préfectoral\)/);
+  assert.doesNotMatch(tout, /Cartes de bruit et classement sonore/);
   // Objet non mesuré (localisation approchée, géométrie absente, lecture sans mesure) : jamais donné pour sur le terrain.
   resultat.icpe = { elements: [el("icpe-autorisation", "ESSO", { distance: 320, vers: [1, 0], proche: true }), el("icpe-autorisation", "MICHELIN", { detail: "ZI ; localisation approchée", nonMesure: true })] };
   resultat.solspollues = { elements: [...["A", "B", "C"].map((nom) => el("casias", nom, { nonMesure: true })), el("casias", "", { nonMesure: true }), el("casias", "", { detail: "autre", nonMesure: true })] };
@@ -632,4 +634,23 @@ test("plan_note_pollutions", () => {
   assert.match(flou.map(texte).join("\n"), /Installation classée soumise à autorisation, MICHELIN \(position non mesurée ; ZI ; localisation approchée\)/);
   assert.match(section(blocs, "10 – Mémoire du site", "Sources et réserves").map(texte).join("\n"), /Repérage de l'amiante avant démolition/);
   assert.ok(!/Diagnostic de pollution des sols, installations classées voisines/.test(tout));
+});
+
+test("plan_note_bruit", () => {
+  const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
+  const el = (type, detail) => ({ type, numero: "", nom: "", detail });
+  resultat.bruitroute = { elements: [el("bruit-route-limite", "Lden 68,8 dB(A), Ln 57,3 dB(A) ; valeurs limites 68 et 62 dB(A)")] };
+  resultat.bruitindustrie = { elements: [el("bruit-industrie", "Lden 59,1 dB(A), Ln 48,4 dB(A)")] };
+  const blocs = planNote(entreesNote(resultat));
+  const tout = blocs.map(texte).join("\n");
+  assert.deepEqual(blocs.find((b) => b.type === "puces").items, ["Pollutions et nuisances : bruit routier au-dessus de la valeur limite ; bruit industriel."]);
+  assert.match(tout, /Bruit routier au-dessus de la valeur limite \(Lden 68,8 dB\(A\), Ln 57,3 dB\(A\) ; valeurs limites 68 et 62 dB\(A\)\)/);
+  assert.match(tout, /Bruit industriel \(Lden 59,1 dB\(A\), Ln 48,4 dB\(A\)\)/);
+  // Carte non opposable : la note le dit, renvoie au classement sonore et ne prête à la carte aucune obligation.
+  assert.match(tout, /Donnée indicative : carte de bruit stratégique de la Métropole Nice Côte d'Azur \(novembre 2022\), non opposable ; niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets/);
+  assert.match(tout, /le classement sonore des voies \(arrêté préfectoral ; C\. env\., art\. L\. 571-10\) sera consulté .* ; une étude acoustique est conseillée/);
+  assert.match(tout, /Le bruit des activités industrielles sera pris en compte dans l'implantation des bâtiments et l'isolement des façades/);
+  // La voie ferrée, sous les seuils, n'a pas de ligne : sa carte est dite sans contrainte relevée.
+  assert.doesNotMatch(tout, /Bruit ferroviaire \(/);
+  assert.match(tout, /Sans contrainte relevée : .*Bruit ferroviaire/);
 });

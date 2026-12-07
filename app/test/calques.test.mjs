@@ -11,6 +11,7 @@ import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { classerElectriciteGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
+import { texteType } from "../fiche.js";
 
 // Stockage minimal façon localStorage.
 function stockage(valeurs = {}) {
@@ -24,7 +25,7 @@ function stockage(valeurs = {}) {
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "monuments", "sites", "spr", "electricite", "radio",
     "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique",
-    "solspollues", "peb", "natura2000", "znieff", "continuite"]);
+    "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb", "natura2000", "znieff", "continuite"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -54,7 +55,7 @@ test("calques_descriptions", () => {
   assert.equal(par.submersion.mention, "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes");
   assert.deepEqual(par.pprsismique.services, [{ url: PPR, couches: [10], seules: true }]);
   assert.deepEqual([par.pprsismique.nom, par.pprsismique.vide, par.pprsismique.classer], ["PPR sismique", "Aucune zone du PPR sismique", classerPprSismique]);
-  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 6);
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 9, "six cartes du service PPR, trois cartes de bruit");
   // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
     assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
@@ -84,7 +85,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 
@@ -146,7 +147,7 @@ test("groupes_calques", () => {
     ["Urbanisme", ["plum", "cadastre"]],
     ["Patrimoine", ["monuments", "sites", "spr"]],
     ["Servitudes", ["electricite", "radio", "gaz", "aerien", "captages"]],
-    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique", "solspollues", "peb"]],
+    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]],
     ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
   ]);
 });
@@ -182,6 +183,26 @@ test("cartes_georisques", () => {
     ["Sismicité", classerSismicite, "Zonage sismique non renseigné"],
   ]);
   for (const id of ids) assert.equal(par[id].mention, MENTION_GEORISQUES, id);
+});
+
+// Lot G2 : cartes de bruit stratégiques de la Métropole. Deux rasters lus par source (Lden, Ln), un seul
+// dessiné (Lden, opaque) ; lecture par points sur l'emprise ; délai propre (le service répond parfois en 25 s).
+test("cartes_bruit", () => {
+  const BRUIT = "https://cartes.nicecotedazur.org/heberge2/rest/services/Bruit/Cartographie_Bruit/MapServer";
+  const niveau = (layerId, v) => ({ layerId, attributes: { "Classify.Pixel Value": v } });
+  for (const [id, nom, source, couches, adjectif] of [["bruitroute", "Bruit routier", "route", [1, 3], "routier"],
+    ["bruitfer", "Bruit ferroviaire", "fer", [6, 8], "ferroviaire"], ["bruitindustrie", "Bruit industriel", "industrie", [17, 19], "industriel"]]) {
+    const c = CALQUES.find((x) => x.id === id);
+    assert.deepEqual([c.nom, c.groupe, c.attribution, c.opacite], [nom, "Risques et bruit", "Métropole Nice Côte d'Azur", 0.8]);
+    assert.deepEqual(c.services, [{ url: BRUIT, couches, dessinees: [couches[0]], seules: true, echantillon: true, delai: 40000 }]);
+    assert.equal(c.vide, `Bruit ${adjectif} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`);
+    assert.equal(c.mention, "Indicatif : carte de bruit stratégique de la Métropole Nice Côte d'Azur (novembre 2022), non opposable ; "
+      + "niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets");
+    assert.deepEqual(c.classer([niveau(couches[0], "60"), niveau(couches[1], "40")]).map((e) => e.type), [`bruit-${source}`]);
+    assert.doesNotMatch(texteType(`bruit-${source}`).contrainte + texteType(`bruit-${source}-limite`).contrainte, /non opposable/, "dit une fois, par la mention de la carte");
+  }
+  // Rasters opaques : sous toutes les autres cartes.
+  assert.deepEqual(ORDRE_CARTE.slice(0, 4), ["bruitroute", "bruitfer", "bruitindustrie", "cadastre"]);
 });
 
 // PEB de l'aéroport : sous-couche 3 du PLUm (en cache), dessinée par entités avec un rendu par zone.

@@ -6,11 +6,12 @@ import { CONTRAINTES_SERVITUDES } from "../servitudes.js";
 import { CONTRAINTES_RISQUES } from "../risques.js";
 import { CONTRAINTES_NATURE } from "../nature.js";
 import { CONTRAINTES_POLLUTIONS } from "../pollutions.js";
+import { CONTRAINTES_BRUIT } from "../bruit.js";
 
 // Chaque type de contrainte a sa disposition pour la note : une phrase au futur, sans point final (la
 // note ponctue ses listes).
 test("dispositions_de_tous_les_types", () => {
-  const types = [CONTRAINTES, CONTRAINTES_SERVITUDES, CONTRAINTES_RISQUES, CONTRAINTES_NATURE, CONTRAINTES_POLLUTIONS].flatMap(Object.keys);
+  const types = [CONTRAINTES, CONTRAINTES_SERVITUDES, CONTRAINTES_RISQUES, CONTRAINTES_NATURE, CONTRAINTES_POLLUTIONS, CONTRAINTES_BRUIT].flatMap(Object.keys);
   assert.deepEqual(Object.keys(DISPOSITIONS).sort(), [...types].sort(), "ni type oublié, ni type inconnu");
   for (const t of types) {
     const d = dispositionType(t);
@@ -34,6 +35,14 @@ test("dispositions_regroupees", () => {
   assert.match(dispositionType("radon-3"), /R\. 1333-33\) ; des dispositions constructives limitant l'entrée du radon sont recommandées/);
   assert.match(dispositionType("casias"), /^Un diagnostic de pollution des sols est conseillé si le projet touche l'ancien site/);
   assert.match(dispositionType("icpe-autorisation"), /des installations classées relevées/);
+  // Carte de bruit non opposable : prise en compte dans la conception, renvoi au classement sonore des voies
+  // (seul texte qui fixe un isolement), étude acoustique conseillée au-dessus d'une valeur limite.
+  assert.equal(dispositionType("bruit-route"), dispositionType("bruit-fer"), "un texte pour les voies");
+  assert.match(dispositionType("bruit-route"), /^Le bruit des voies sera pris en compte .* le classement sonore des voies \(arrêté préfectoral ; C\. env\., art\. L\. 571-10\) sera consulté/);
+  assert.equal(dispositionType("bruit-route-limite"), `${dispositionType("bruit-route")} ; une étude acoustique est conseillée`);
+  assert.equal(dispositionType("bruit-fer-limite"), dispositionType("bruit-route-limite"));
+  assert.doesNotMatch(dispositionType("bruit-industrie"), /classement sonore/);
+  assert.equal(dispositionType("bruit-industrie-limite"), `${dispositionType("bruit-industrie")} ; une étude acoustique est conseillée`);
   // Pas d'obligation ajoutée au texte de la fiche : étude d'impact seulement si le projet en doit une,
   // logements nouveaux seuls visés en zone de bruit fort, balisage des seuls obstacles désignés.
   assert.match(dispositionType("znieff2"), /sera pris en compte, le cas échéant, dans l'étude d'impact du projet$/);

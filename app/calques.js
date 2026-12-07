@@ -10,6 +10,7 @@ import {
   classerElectriciteGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
+import { SOURCES_BRUIT, classerBruit } from "./bruit.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "./pollutions.js";
 import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
 import { trame } from "./styles.js";
@@ -20,6 +21,7 @@ const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServ
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
 const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
+const BRUIT = SERVEUR + "heberge2/rest/services/Bruit/Cartographie_Bruit/MapServer"; // cartes de bruit stratégiques (rasters)
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
@@ -105,6 +107,23 @@ const carteLue = (id, nom, groupe, url, couches, classer, vide, mention,
     ...(etiquettes ? { etiquettes } : {}), ...(styles ? { styles } : {}), ...(proches ? { proches } : {}) }],
   opacite: 0.8, attribution, classer, vide, mention, ...(couverture ? { couverture } : {}),
 });
+
+// Carte de bruit de la Métropole : les deux rasters de la source sont lus (Lden, Ln), seul le Lden est
+// dessiné (opaque) ; l'emprise est lue par points (echantillon), un identify sur un polygone ne rendant
+// qu'un pixel ; le service répond parfois en 25 s, d'où son délai propre pour la lecture d'une emprise
+// (au point, la fiche garde le délai commun).
+const DELAI_BRUIT_MS = 40000;
+const carteBruit = (id, nom, source) => {
+  const { lden, ln } = SOURCES_BRUIT[source];
+  return {
+    id, nom, groupe: RISQUES,
+    services: [{ url: BRUIT, couches: [lden, ln], dessinees: [lden], seules: true, echantillon: true, delai: DELAI_BRUIT_MS }],
+    opacite: 0.8, attribution: ATTRIBUTION, classer: classerBruit(source),
+    vide: `${nom} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`,
+    mention: "Indicatif : carte de bruit stratégique de la Métropole Nice Côte d'Azur (novembre 2022), non opposable ; "
+      + "niveaux calculés à 4 m du sol ; sur une emprise, les plus forts lus au centre et aux sommets",
+  };
+};
 
 // Carte du GPU : une couche par service, lue au toucher par une requête par couche (voir app/lecture.js).
 const carteGpu = (id, nom, groupe, services, classer, vide, mention) => ({
@@ -231,6 +250,9 @@ export const CALQUES = [
   carteGeorisques("solspollues", "Sites et sols pollués",
     imageGeorisques("SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", [1000, 12000000]), "ssp", classerSolsPollues,
     "Aucun site ou sol pollué recensé à moins de 200 m", RAYON_SOLS_M),
+  carteBruit("bruitroute", "Bruit routier", "route"),
+  carteBruit("bruitfer", "Bruit ferroviaire", "fer"),
+  carteBruit("bruitindustrie", "Bruit industriel", "industrie"),
   // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
   carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
     "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
@@ -298,8 +320,8 @@ export function typeWfs(gpu) {
   return gpu.includes(":") ? gpu : `wfs_sup:${gpu}`;
 }
 
-/** Ordre de pose sur la carte, de bas en haut. */
-export const ORDRE_CARTE = ["cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+/** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas). */
+export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**
