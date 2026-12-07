@@ -119,8 +119,9 @@ export function texteDistance(d) {
 }
 
 // Proximité d'un élément seulement proche : sa distance mesurée (et sa direction), à défaut « à moins de 1 km ».
+// Sans direction quand le point le plus proche se confond avec le centre de l'emprise (emprise en U).
 const proximite = (e, direction = true) => (typeof e.distance === "number"
-  ? texteDistance(e.distance) + (direction && e.vers ? ` ${orientation(e.vers)}` : "") : "à moins de 1 km");
+  ? texteDistance(e.distance) + (direction && e.vers && Math.hypot(...e.vers) >= 1 ? ` ${orientation(e.vers)}` : "") : "à moins de 1 km");
 
 /**
  * Texte d'un élément lu : libellé, numéro, nom, puis entre parenthèses sa proximité (élément seulement
@@ -152,7 +153,8 @@ function suites(numeros) {
  * contenance si `avecContenance` (parcelles choisies), en suites sinon (parcelles touchées par une emprise
  * dessinée, dont la contenance entière ne dit rien de l'emprise) ; `avecContenance` = "prise" : surface prise
  * par l'emprise sur chacune (« 51 (300 m² sur 900 m²) », la contenance seule si la parcelle est prise en
- * entier). `communes` : [{ code, nom }] de l'étude.
+ * entier, à 5 % près : la surface de la géométrie s'écarte de la contenance cadastrale). `communes` :
+ * [{ code, nom }] de l'étude.
  */
 export function texteParcelles(parcelles, communes, avecContenance) {
   const groupes = new Map();
@@ -168,8 +170,8 @@ export function texteParcelles(parcelles, communes, avecContenance) {
     precedente = commune;
     liste.sort((a, b) => Number(a.numero) - Number(b.numero));
     const entiers = liste.every((p) => typeof p.numero === "number" && Number.isInteger(p.numero));
-    const entiere = (p) => typeof p.contenance !== "number" || p.prise >= 0.99 * p.contenance;
-    const surface = (p) => (avecContenance === "prise" ? ` (${m2(p.prise)}${entiere(p) ? "" : ` sur ${m2(p.contenance)}`})`
+    const prise = (p) => (typeof p.contenance !== "number" ? m2(p.prise) : p.prise >= 0.95 * p.contenance ? m2(p.contenance) : `${m2(p.prise)} sur ${m2(p.contenance)}`);
+    const surface = (p) => (avecContenance === "prise" ? ` (${prise(p)})`
       : avecContenance && typeof p.contenance === "number" ? ` (${m2(p.contenance)})` : "");
     const numeros = avecContenance || !entiers ? liste.map((p) => `${p.numero}${surface(p)}`) : suites(liste.map((p) => p.numero));
     return `${nouvelle ? `${commune}, ` : ""}section ${section} n° ${numeros.join(", ")}`;
@@ -397,7 +399,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   const NGF = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const cotes = typeof altitude?.min === "number" && typeof altitude?.max === "number"
     ? `${NGF.format(altitude.min) === NGF.format(altitude.max) ? NGF.format(altitude.min) : `${NGF.format(altitude.min)} à ${NGF.format(altitude.max)}`} m NGF` : "";
-  if (cotes) blocs.push({ type: "paragraphe", texte: `Altitude du terrain : ${cotes} (IGN, RGE ALTI ; centre et sommets de l'emprise).` });
+  if (cotes) blocs.push({ type: "paragraphe", texte: `Altitude du terrain : ${cotes} (IGN, RGE ALTI ; au centre et sur le contour de l'emprise).` });
   blocs.push(...vue("situation"), ...vue("emprise"));
 
   // Enjeux releves
@@ -461,7 +463,7 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
   blocs.push({ type: "titre1", texte: "Sources et réserves" });
   blocs.push({ type: "paragraphe", texte: `Note établie le ${dateTexte} à partir des données ouvertes consultées le ${dateTexte} : ${sources.join(", ")}.` });
   const mesuree = synthese.some((e) => e.cartes.some((c) => [...(c.resultat?.zones ?? []), ...(c.resultat?.elements ?? [])].some((x) => typeof x.aire === "number")));
-  if (mesuree) blocs.push({ type: "paragraphe", texte: "Les parts de l'emprise sont calculées sur les géométries des données consultées ; une zone dite « en limite » en couvre moins de 1 % et se vérifie sur le plan du document." });
+  if (mesuree) blocs.push({ type: "paragraphe", texte: "Les parts de l'emprise sont calculées sur les géométries des données consultées ; est dit « en limite » ce qui en couvre moins de 1 %, à vérifier sur le plan du document." });
   blocs.push({ type: "paragraphe", texte: "Ces données sont indicatives et ne sont pas opposables : seuls font foi les documents officiels (PLUm approuvé, règlements des PPR, arrêtés de servitude) et l'avis des services compétents." });
   return blocs;
 }

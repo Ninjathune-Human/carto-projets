@@ -592,7 +592,9 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         : g?.paths ? new Polyline({ paths: g.paths, spatialReference: SR })
           : typeof g?.x === "number" ? new Point({ x: g.x, y: g.y, spatialReference: SR }) : null;
       if (!geometrie) return {};
-      const mesure = { distance: distanceOperator.execute(geometrie, emprise) };
+      const distance = distanceOperator.execute(geometrie, emprise);
+      if (!Number.isFinite(distance)) return {}; // géométrie vide (anneau dégénéré après généralisation)
+      const mesure = { distance };
       if (g.rings) {
         const commun = intersectionOperator.execute(geometrie, emprise);
         mesure.aire = commun ? Math.abs(areaOperator.execute(commun)) : 0;

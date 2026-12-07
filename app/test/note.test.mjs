@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance } from "../note.js";
+import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance, texteElement } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
@@ -405,7 +405,7 @@ test("plan_note_parts_de_l_emprise", () => {
   resultat.radio = { elements: [{ type: "pt1", numero: "", nom: "rte de Grenoble", detail: "Zone de garde et de 500m", aire: 1, distance: 0 },
     { type: "pt1", numero: "", nom: "rte de Grenoble", detail: "Zone de garde et de 1500m", aire: 400, distance: 0 }] };
   const p = (numero, prise, contenance) => ({ section: "OV", numero, commune: "06088", contenance, prise });
-  resultat.cadastre = { parcelles: [p(51, 300, 900), p(20, 0.5, 80), p(47, 98, 98), p(19, 2, 500)] };
+  resultat.cadastre = { parcelles: [p(51, 300, 900), p(20, 0.5, 80), p(47, 95, 98), p(19, 2, 500)] };
   const blocs = planNote(entreesNote(resultat, { communes: [{ code: "06088", nom: "Nice" }] }));
   const tout = blocs.map(texte).join("\n");
   // Synthèse : zones classées par part, zones en limite à part, distance des éléments proches.
@@ -428,9 +428,12 @@ test("plan_note_parts_de_l_emprise", () => {
   assert.deepEqual(inond.filter((b) => b.type === "tableau").map((b) => b.entetes.at(-1)), ["Dispositions particulières (zone B6)", "Dispositions particulières (zone R1)"]);
   assert.deepEqual(inond.filter((b) => b.type === "puces").at(-1).items.map((t) => t.slice(0, 9)), ["Zone B6 :", "Zone R1 :"]);
   // Parcelles d'une emprise dessinée : surface prise, parcelles en limite à part.
-  assert.match(tout, /^Parcelles de l'emprise : Nice, section OV n° 47 \(98 m²\), 51 \(300 m² sur 900 m²\)\.$/m);
+  assert.match(tout, /^Parcelles de l'emprise : Nice, section OV n° 47 \(98 m²\), 51 \(300 m² sur 900 m²\)\.$/m,
+    "parcelle prise en entier (à 5 % près, écart entre géométrie et cadastre) : sa contenance seule");
   assert.match(tout, /^Parcelles en limite de l'emprise : Nice, section OV n° 19, 20\.$/m);
-  assert.match(tout, /Les parts de l'emprise sont calculées sur les géométries des données consultées ; une zone dite « en limite » en couvre moins de 1 %/);
+  assert.match(tout, /Les parts de l'emprise sont calculées sur les géométries des données consultées ; est dit « en limite » ce qui en couvre moins de 1 %, à vérifier sur le plan du document\./);
+  // Direction illisible (point le plus proche confondu avec le centre) : la distance seule.
+  assert.equal(texteElement({ type: "znieff2", numero: "", nom: "Le Var", detail: "", proche: true, distance: 123, vers: [0, 0] }), "ZNIEFF de type 2, Le Var (à 120 m)");
   // Sans mesure : la note d'avant, sans part ni phrase sur les parts.
   const sans = planNote(entreesNote(resultatEssai())).map(texte).join("\n");
   assert.doesNotMatch(sans, /de l'emprise \||en limite|parts de l'emprise/);
@@ -440,7 +443,7 @@ test("plan_note_altitude", () => {
   const resultat = resultatEssai();
   const avec = planNote({ ...entreesNote(resultat), altitude: { min: 6.27, max: 7 } });
   const tout = avec.map(texte).join("\n");
-  assert.match(tout, /^Altitude du terrain : 6,3 à 7,0 m NGF \(IGN, RGE ALTI ; centre et sommets de l'emprise\)\.$/m);
+  assert.match(tout, /^Altitude du terrain : 6,3 à 7,0 m NGF \(IGN, RGE ALTI ; au centre et sur le contour de l'emprise\)\.$/m);
   const inond = section(avec, "3 – Risque inondation", "4 – Risque sismique").map(texte).join("\n");
   assert.match(inond, /^Altitude du terrain : 6,3 à 7,0 m NGF \(IGN, RGE ALTI\) ; la cote de référence se lit sur le plan de zonage du PPR\.$/m);
   assert.match(planNote({ ...entreesNote(resultat), altitude: { min: 12.04, max: 12.04 } }).map(texte).join("\n"), /^Altitude du terrain : 12,0 m NGF \(/m);

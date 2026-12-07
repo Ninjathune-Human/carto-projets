@@ -245,20 +245,26 @@ export function elementsMesures(resultats, classer, mesurer) {
   if (!mesurer) return elements;
   const mesures = new Map();
   for (const r of resultats) {
-    if (!r?.geometry) continue;
-    const m = mesureSure(mesurer, r.geometry);
+    if (!r) continue;
+    const m = r.geometry ? mesureSure(mesurer, r.geometry) : {};
+    // Aire inconnue : entité sans géométrie, ou polygone que la mesure n'a pas su lire. Elle rend inconnue
+    // celle de tout l'élément : une somme partielle ferait dire « en limite » à tort.
+    const surfacique = !r.geometry || Boolean(r.geometry.rings);
     for (const e of classer([r])) {
       const k = cleMesure(e);
-      const a = mesures.get(k);
-      if (!a) { mesures.set(k, { ...m }); continue; }
-      if (typeof m.aire === "number") a.aire = (a.aire ?? 0) + m.aire;
-      if (typeof m.distance === "number" && !(a.distance <= m.distance)) { a.distance = m.distance; a.vers = m.vers; }
+      const a = mesures.get(k) ?? { aire: 0, surfaces: 0, inconnue: false };
+      if (surfacique) {
+        a.surfaces++;
+        if (Number.isFinite(m.aire)) a.aire += m.aire; else a.inconnue = true;
+      }
+      if (Number.isFinite(m.distance) && !(a.distance <= m.distance)) { a.distance = m.distance; a.vers = m.vers; }
+      mesures.set(k, a);
     }
   }
   return elements.map((e) => {
     const m = mesures.get(cleMesure(e));
     if (!m) return e;
-    return { ...e, aire: m.aire, distance: m.distance, ...(m.vers ? { vers: m.vers } : {}) };
+    return { ...e, aire: m.surfaces && !m.inconnue ? m.aire : undefined, distance: m.distance, ...(m.vers ? { vers: m.vers } : {}) };
   });
 }
 
@@ -289,6 +295,12 @@ function plusForte(listes) {
 export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, delai = DELAI_FOND_MS, mesurer = null }) {
   const geometrie = Boolean(mesurer);
   const lire = (requete, analyser, lireCorps) => lireService(fetchFn, requete, analyser, delai, signal, lireCorps);
+  // Lecture mesurée : si elle échoue avec les géométries (réponse trop lourde, service qui les refuse), elle
+  // est reprise sans elles ; la carte est alors lue sans mesure plutôt que dite injoignable.
+  const lireMesuree = async (lecture) => {
+    const r = await lecture(geometrie, mesurer);
+    return r?.erreur && geometrie ? lecture(false, null) : r;
+  };
   const elementsOuErreur = (lus, classer) => (lus.some((l) => l?.erreur) ? { erreur: true } : { elements: classer(lus) });
   const centre = centreAnneaux(emprise);
 
@@ -304,10 +316,10 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
         .then((lus) => elementsOuErreur(lus, plusForte));
     }
     if (c.services.every((x) => x.gpu)) {
-      return Promise.all(c.services.map((x) => lire(requeteGpuEmprise(x, anneaux, geometrie), (j) => lireGpu(j, x.gpu))))
-        .then((lus) => elementsOuErreur(lus, (l) => elementsMesures(l.flat(), c.classer, mesurer)));
+      return lireMesuree((avec, mesure) => Promise.all(c.services.map((x) => lire(requeteGpuEmprise(x, anneaux, avec), (j) => lireGpu(j, x.gpu))))
+        .then((lus) => elementsOuErreur(lus, (l) => elementsMesures(l.flat(), c.classer, mesure))));
     }
-    return lire(requeteIdentifyEmprise(s.url, anneaux, s.couches, geometrie), (j) => ({ elements: elementsMesures(lireResults(j), c.classer, mesurer) }));
+    return lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(s.url, anneaux, s.couches, avec), (j) => ({ elements: elementsMesures(lireResults(j), c.classer, mesure) })));
   }
 
   async function lireAvecProches(c) {
@@ -321,8 +333,8 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
 
   const resultat = {};
   const taches = [
-    lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, geometrie), (j) => lirePlum(j, mesurer)).then((r) => { resultat.plum = r; }),
-    lire(requeteParcellesEmprise(emprise, geometrie), (j) => ({ parcelles: lireParcellesCoupees(j, mesurer) })).then((r) => { resultat.cadastre = r; }),
+    lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, avec), (j) => lirePlum(j, mesure))).then((r) => { resultat.plum = r; }),
+    lireMesuree((avec, mesure) => lire(requeteParcellesEmprise(emprise, avec), (j) => ({ parcelles: lireParcellesCoupees(j, mesure) }))).then((r) => { resultat.cadastre = r; }),
     lire(requeteAltitude(pointsEchantillon(emprise)), lireAltitude).then((r) => { resultat.altitude = r; }),
   ];
   for (const c of CALQUES) {

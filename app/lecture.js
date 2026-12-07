@@ -113,11 +113,13 @@ export function lirePlum(json, mesurer = null) {
       const code = texte(a.LIBELLE);
       const libelle = texte(a.LIBELONG);
       const cle = `${code}\u0000${libelle}`;
-      // Zone en plusieurs polygones : une seule zone, ses aires communes avec l'emprise sommées.
-      const aire = mesurer && r.geometry ? mesureSure(mesurer, r.geometry).aire : undefined;
+      // Zone en plusieurs polygones : une seule zone, ses aires communes avec l'emprise sommées ; un polygone
+      // non mesuré rend l'aire de la zone inconnue (une somme partielle la dirait « en limite » à tort).
+      const mesure = mesurer && r.geometry ? mesureSure(mesurer, r.geometry).aire : undefined;
+      const aire = Number.isFinite(mesure) ? mesure : undefined;
       if (vus.has(cle)) {
         const zone = vus.get(cle);
-        if (typeof aire === "number") zone.aire = (zone.aire ?? 0) + aire;
+        if (mesurer) zone.aire = typeof zone.aire === "number" && typeof aire === "number" ? zone.aire + aire : undefined;
         continue;
       }
       const fichier = texte(a.URLFIC);
@@ -208,7 +210,8 @@ export function lireParcellesCoupees(json, mesurer = null) {
   return entitesParcelles(json).map((e) => {
     const p = parcelleDe(e, []);
     // Surface prise par l'emprise sur la parcelle, quand la lecture est mesurée.
-    return p && mesurer ? { ...p, prise: e.geometry ? mesureSure(mesurer, e.geometry).aire : undefined } : p;
+    const prise = mesurer && e.geometry ? mesureSure(mesurer, e.geometry).aire : undefined;
+    return p && mesurer ? { ...p, prise: Number.isFinite(prise) ? prise : undefined } : p;
   }).filter(Boolean);
 }
 

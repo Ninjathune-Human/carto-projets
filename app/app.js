@@ -513,7 +513,7 @@ async function lireEtude(id) {
       if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
     } catch { /* proximité non lue : les cartes concernées sont alors injoignables, jamais « rien » */ }
     resultat = await lireEmprise({
-      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), mesurer: mesureur(emprise),
+      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
     });
   } catch {
     // Erreur imprévue : la lecture est retirée, le bouton redevient actif.
@@ -544,7 +544,8 @@ function quandAffichee(signal) {
   });
 }
 
-// Mesureur de l'emprise (parts, distances) ; null si la carte ne peut pas le fournir : lecture sans mesure.
+// Mesureur de l'emprise (parts, distances) pour la note ; null si la carte ne peut pas le fournir : lecture
+// sans mesure. La lecture du panneau, qui n'affiche pas les mesures, ne demande pas les géométries.
 function mesureur(emprise) {
   try { return carte?.creerMesureur(emprise) ?? null; } catch { return null; }
 }
