@@ -408,7 +408,7 @@ test("plan_note_parts_de_l_emprise", () => {
   resultat.plum = { zones: [{ code: "UEk", libelle: "Zone UE : équipements", url: null, aire: 2 }, { code: "UEl", libelle: "Zone UE : équipements", url: null, aire: 300 },
     { code: "UPa", libelle: "Zone UP : zones de projets", url: null, aire: 100 }], prescriptions: [prescription(1, "Périmètre de l'OIN")] };
   resultat.ppri = { elements: [{ ...zonePpri("ppri-rouge", "R1", "ESSAI"), aire: 2, distance: 0 }, { ...zonePpri("ppri-bleue", "B6", "ESSAI"), aire: 396, distance: 0 }] };
-  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB", aire: 400, distance: 0 }] };
+  resultat.peb = { elements: [{ type: "peb-d", numero: "", nom: "", detail: "Lden 50-56 dB", aire: 20, distance: 0 }] };
   resultat.znieff = { elements: [{ type: "znieff2", numero: "930020162", nom: "Le Var", detail: "", proche: true, aire: 0, distance: 123, vers: [-100, 3] }] };
   resultat.gaz = { elements: [{ type: "canalisation-gaz", numero: "", nom: "", detail: "", aire: undefined, distance: 0 }, { type: "zone-gaz", numero: "", nom: "", detail: "", aire: 1, distance: 0 }] };
   resultat.radio = { elements: [{ type: "pt1", numero: "", nom: "rte de Grenoble", detail: "Zone de garde et de 500m", aire: 1, distance: 0 },
@@ -417,16 +417,17 @@ test("plan_note_parts_de_l_emprise", () => {
   resultat.cadastre = { parcelles: [p(51, 300, 900), p(20, 0.5, 80), p(47, 95, 98), p(19, 2, 500)] };
   const blocs = planNote(entreesNote(resultat, { communes: [{ code: "06088", nom: "Nice" }] }));
   const tout = blocs.map(texte).join("\n");
-  // Synthèse : zones classées par part, zones en limite à part, distance des éléments proches.
+  // Synthèse : zones classées par part, zones en limite à part, distance des éléments proches. La part d'une
+  // zone n'est écrite que sous 10 % de l'emprise : au-delà, elle n'apprend rien.
   const synth = blocs.find((b) => b.type === "puces").items;
-  assert.equal(synth[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; zone UEk en limite ; « Périmètre de l'OIN ».");
+  assert.equal(synth[0], "Urbanisme : zones UEl et UPa du PLUm ; zone UEk en limite ; « Périmètre de l'OIN ».");
   assert.equal(synth[1], "Biodiversité et milieux naturels : ZNIEFF de type 2, Le Var (à 120 m).");
-  assert.equal(synth[2], "Risque inondation : zone B6 (99 %) du PPRi d'essai ; zone R1 en limite.");
+  assert.equal(synth[2], "Risque inondation : zone B6 du PPRi d'essai ; zone R1 en limite.");
   // Faits : part de l'emprise, « en limite » sous 1 %, distance et direction d'un élément proche.
-  assert.match(tout, /Zone UEl \(équipements\), 75 % de l'emprise \| Zone UPa \(zones de projets\), 25 % de l'emprise \| Zone UEk \(équipements\), en limite de l'emprise \|/);
+  assert.match(tout, /Zone UEl \(équipements\) \| Zone UPa \(zones de projets\) \| Zone UEk \(équipements\), en limite de l'emprise \|/);
   assert.match(tout, /Le projet devra respecter le règlement des zones UEl, UPa et UEk du PLUm/);
-  assert.match(tout, /Zone B6 \(99 % de l'emprise\) : aléa modéré, constructible sous conditions \| Zone R1 \(en limite de l'emprise\) : aléa fort, inconstructible/);
-  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB\), 100 % de l'emprise/, "part après la parenthèse du détail");
+  assert.match(tout, /Zone B6 : aléa modéré, constructible sous conditions \| Zone R1 \(en limite de l'emprise\) : aléa fort, inconstructible/);
+  assert.match(tout, /Zone D du plan d'exposition au bruit \(Lden 50-56 dB\), 5 % de l'emprise/, "part après la parenthèse du détail");
   assert.match(tout, /Zone tampon d'une canalisation de gaz \(I3\), en limite de l'emprise/, "pas de double parenthèse");
   // Même libellé et même nom, l'un en limite, l'autre non : une seule mention en synthèse, sans « en limite ».
   assert.equal(synth.find((t) => /^Servitudes/.test(t)), "Servitudes : protection radioélectrique contre les perturbations (PT1), rte de Grenoble ; canalisation de gaz (I3) ; zone tampon d'une canalisation de gaz (I3), en limite ; aérien à vérifier.");
@@ -481,7 +482,7 @@ test("plan_note_plum_detaille", () => {
   const tout = blocs.map(texte).join("\n");
   // Synthèse : chaque prescription dans son enjeu, nommée ; report du PLUm faute de relevé de la carte dédiée.
   assert.deepEqual(blocs.find((b) => b.type === "puces").items, [
-    "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; « Périmètre de l'Opération d'Intérêt National », « Emplacement réservé voirie et équipement public » et « Marge de recul en bordure de voie ».",
+    "Urbanisme : zones UEl et UPa du PLUm ; « Périmètre de l'Opération d'Intérêt National », « Emplacement réservé voirie et équipement public » et « Marge de recul en bordure de voie ».",
     "Biodiversité et milieux naturels : « Espaces Boisés Classés » et « Espace Vert Identifié » au PLUm.",
     "Ressource en eau : « Zone de protection des nappes alluviales » au PLUm.",
     "Risque inondation : report du PLUm, « Risques modérés liés aux PPR » (PPRI-B).",
@@ -489,7 +490,7 @@ test("plan_note_plum_detaille", () => {
   // Urbanisme : repère, objet cité, part de l'emprise ; la disposition ne compte pas le périmètre d'information.
   const urba = section(blocs, "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
   assert.deepEqual(urba.filter((b) => b.type === "puces")[0].items, [
-    "Zone UEl (équipements), 75 % de l'emprise", "Zone UPa (zones de projets), 25 % de l'emprise",
+    "Zone UEl (équipements)", "Zone UPa (zones de projets)",
     "Périmètre de l'Opération d'Intérêt National, 100 % de l'emprise",
     "Emplacement réservé voirie et équipement public (V090) : «\u00a0ELARGISSEMENT DU BOULEVARD DU MERCANTOUR A 45 METRES\u00a0», 12 % de l'emprise",
     "Marge de recul en bordure de voie",
@@ -531,7 +532,7 @@ test("plan_note_plum_detaille", () => {
   // Plus de trois noms : leur nombre ; un périmètre d'information parmi elles est dit.
   resultat.plum.prescriptions = [p(1, "OIN"), p(5, "ER", { code: "V1" }), p(5, "ER", { code: "V2" }), p(15, "Limite d'implantation"), p(19, "Marge de recul"), p(53, "Mixité sociale")];
   autre = planNote(entreesNote(resultat));
-  assert.equal(autre.find((b) => b.type === "puces").items[0], "Urbanisme : zones UEl (75 %) et UPa (25 %) du PLUm ; 6 prescriptions ou informations.");
+  assert.equal(autre.find((b) => b.type === "puces").items[0], "Urbanisme : zones UEl et UPa du PLUm ; 6 prescriptions ou informations.");
   assert.match(autre.map(texte).join("\n"), /Le projet devra prendre en compte les prescriptions du PLUm relevées au 1\.1\./);
   assert.ok(!/Les intitulés des prescriptions du PLUm/.test(autre.map(texte).join("\n")), "aucun détail cité : pas de réserve sur les intitulés");
   resultat.plum.prescriptions = [74, 75, 76, 77].map((c) => p(c, `Protection ${c}`));
@@ -611,7 +612,7 @@ test("plan_note_pollutions", () => {
     "Pollutions et nuisances : secteur d'information sur les sols (SIS), Ecole Digue des Français ; ancien site industriel ou activité de service (CASIAS), 5 éléments (à 40 m).",
   ]);
   assert.match(tout, /Installation classée soumise à enregistrement, COTE D'AZUR HABITAT \(à 320 m au sud-est ; En exploitation avec titre ; 9 avenue de la Méditerranée, Nice\)/);
-  assert.match(tout, /Secteur d'information sur les sols \(SIS\), Ecole Digue des Français, 25 % de l'emprise ; fiche : \[fiches-risques\.brgm\.fr\]/);
+  assert.match(tout, /Secteur d'information sur les sols \(SIS\), Ecole Digue des Français ; fiche : \[fiches-risques\.brgm\.fr\]/);
   assert.match(tout, /Ancien site industriel ou activité de service \(CASIAS\), A \(à 40 m au nord\)/);
   assert.match(tout, /Sur un terrain compris dans le secteur d'information sur les sols, une étude de sols sera réalisée/);
   assert.match(tout, /Le radon sera mesuré dans les établissements recevant du public concernés \(CSP, art\. D\. 1333-32 et R\. 1333-33\)/);
@@ -690,11 +691,13 @@ test("plan_note_reglement_plum", () => {
   let tout = urba.map(texte).join("\n");
   // n.1 : les zones et leur part, puis le règlement (document, lien, réserve) et un tableau de règles par zone,
   // zones par part décroissante, les dispositions générales du règlement en dernier.
-  assert.match(tout, /Zone UPh \(zones de projets\), 96 % de l'emprise/);
+  // La part d'une zone n'est écrite que sous 10 % de l'emprise : faits, synthèse et titres des tableaux.
+  assert.deepEqual(urba.find((b) => b.type === "puces" && /Zone UPh/.test(texte(b))).items.slice(0, 2), ["Zone UPh (zones de projets)", "Zone UBe (quartiers urbains denses), 4 % de l'emprise"]);
+  assert.match(planNote(entreesNote(resultat, { communes: cagnes })).find((b) => b.type === "puces").items.join("\n"), /^Urbanisme : zones UPh et UBe \(4 %\) du PLUm/m);
   assert.match(tout, /^Règlement du plan local d'urbanisme métropolitain \(PLUm\) de la Métropole Nice Côte d'Azur, approuvé le 25 octobre 2019, .*27 juillet 2026 \(ligne 5 du tramway\)\. Règlement écrit : \[nicecotedazur\.org\]\(https:\/\/www\.nicecotedazur\.org\/services\/urbanisme\/plum\/plu-metropolitain-en-vigueur\/\)\. Le règlement fait seul foi/m);
   assert.ok(!urba.some((b) => b.type === "tableau"));
   const regles = urba.filter((b) => b.type === "regles");
-  assert.deepEqual(regles.map((b) => b.titre), ["Zone UPh – zones de projets (96 % de l'emprise)", "Zone UBe – quartiers urbains denses (4 % de l'emprise)",
+  assert.deepEqual(regles.map((b) => b.titre), ["Zone UPh – zones de projets", "Zone UBe – quartiers urbains denses (4 % de l'emprise)",
     "Toutes zones – dispositions générales du règlement"]);
   const ligne = (bloc, sujet) => bloc.lignes.find((l) => l.sujet === sujet);
   // Une règle : ses éléments un à un (coupés aux points-virgules, majuscule en tête), puis ceux de la commune à part.
@@ -742,11 +745,16 @@ test("plan_note_reglement_plum", () => {
   // Une zone à fiche et une zone sans fiche : tableau pour la première, phrase générale pour la seconde seule.
   resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 300), z("UFb7", "Zone UF : zones pavillonnaires", 100)];
   urba = urbanisme(resultat, cagnes);
-  assert.deepEqual(urba.filter((b) => b.type === "regles").map((b) => b.titre), ["Zone UPh – zones de projets (75 % de l'emprise)", "Toutes zones – dispositions générales du règlement"]);
+  assert.deepEqual(urba.filter((b) => b.type === "regles").map((b) => b.titre), ["Zone UPh – zones de projets", "Toutes zones – dispositions générales du règlement"]);
   const mixte = urba.filter((b) => b.type === "puces").at(-1).items;
   assert.ok(mixte.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"), mixte.join("\n"));
   assert.ok(mixte.some((t) => /^La hauteur des constructions ne dépassera pas 15 m/.test(t)), "une seule zone à fiche : obligations sans préfixe");
-  assert.match(urba.map(texte).join("\n"), /Zone UFb7 \(zones pavillonnaires\), 25 % de l'emprise/, "la zone sans fiche reste dans la note");
+  assert.match(urba.map(texte).join("\n"), /\| Zone UFb7 \(zones pavillonnaires\) \|/, "la zone sans fiche reste dans la note");
+  // Seuil : la part arrondie. 9 % s'écrit, 10 % non ; une prescription garde sa part, quelle qu'elle soit.
+  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 326), z("UBe", "Zone UB : quartiers urbains denses", 38), z("UFb7", "Zone UF : zones pavillonnaires", 36)];
+  resultat.plum.prescriptions = [{ ...prescription(53, "Périmètre de mixité sociale"), aire: 228 }];
+  assert.deepEqual(urbanisme(resultat, cagnes).find((b) => b.type === "puces" && /Zone UPh/.test(texte(b))).items,
+    ["Zone UPh (zones de projets)", "Zone UBe (quartiers urbains denses)", "Zone UFb7 (zones pavillonnaires), 9 % de l'emprise", "Périmètre de mixité sociale, 57 % de l'emprise"]);
   // Aucune zone à fiche : la note d'avant.
   resultat.plum.zones = [z("UFb7", "Zone UF : zones pavillonnaires", 400)];
   urba = urbanisme(resultat, cagnes);

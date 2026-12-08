@@ -103,6 +103,10 @@ const partDe = (aire, surface) => (typeof aire === "number" && surface > 0 ? Mat
 const enLimite = (part) => part != null && part < SEUIL_LIMITE;
 const pourcent = (part) => `${Math.round(part * 100)} %`;
 const textePart = (part) => (part == null ? "" : enLimite(part) ? "en limite de l'emprise" : `${pourcent(part)} de l'emprise`);
+// Part d'une zone ou d'un zonage : écrite seulement sous 10 % de l'emprise (part arrondie), où elle signale une
+// zone marginale ; au-delà, elle n'apprend rien au lecteur. Les prescriptions du PLUm gardent leur part.
+const petite = (part) => part != null && Math.round(part * 100) < 10;
+const textePartZone = (part) => (petite(part) ? textePart(part) : "");
 // Zones triées par part décroissante quand toutes sont mesurées (tri stable), sinon dans l'ordre reçu.
 const parPart = (zones) => (zones.every((z) => z.part != null) ? [...zones].sort((a, b) => b.part - a.part) : zones);
 
@@ -134,7 +138,7 @@ export function texteElement(e, surface = 0) {
   if (!t) return null;
   // Objet recensé resté sans mesure : sa position n'est pas affirmée (il n'est pas donné pour sur le terrain).
   const precisions = [e.proche ? proximite(e) : e.nonMesure ? "position non mesurée" : "", e.detail ? nettoyer(e.detail) : ""].filter(Boolean);
-  const part = e.proche ? "" : textePart(partDe(e.aire, surface));
+  const part = e.proche ? "" : textePartZone(partDe(e.aire, surface));
   return t.libelle + (e.numero ? ` n° ${e.numero}` : "") + (e.nom ? `, ${nettoyer(e.nom)}` : "")
     + (precisions.length ? ` (${precisions.join(" ; ")})` : "") + (part ? `, ${part}` : "");
 }
@@ -198,10 +202,10 @@ const ENJEUX_A_COMPLETER = [
 // Phrase terminée par un seul point.
 const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
 
-// Faits courts de zones (triées, { code, part }) : « zones B6 (71 %) et IGA (3 %) du PPRi », puis « zone R3 en
-// limite » ; sans mesure, « zones B6 et IGA du PPRi ».
+// Faits courts de zones (triées, { code, part }) : « zones B6 et IGA (3 %) du PPRi » (part écrite sous 10 %),
+// puis « zone R3 en limite » ; sans mesure, « zones B6 et IGA du PPRi ».
 function resumeZones(zones, de) {
-  const liste = (z, avecPart) => `${z.length > 1 ? "zones" : "zone"} ${enumeration(z.map((x) => (avecPart && x.part != null ? `${x.code} (${pourcent(x.part)})` : x.code)))}`;
+  const liste = (z, avecPart) => `${z.length > 1 ? "zones" : "zone"} ${enumeration(z.map((x) => (avecPart && petite(x.part) ? `${x.code} (${pourcent(x.part)})` : x.code)))}`;
   const limites = zones.filter((z) => enLimite(z.part));
   const autres = zones.filter((z) => !enLimite(z.part));
   if (!autres.length) return [`${liste(limites, false)} du ${de}, en limite`];
@@ -230,7 +234,7 @@ function documentsDesElements(elements, reglement, surface) {
         phrase(fiche.reserve ?? "Le règlement fait seul foi")].join(" "),
       nomCourt: fiche.nomCourt,
       resume: resumeZones(zones, fiche.nomCourt),
-      sens: zones.map((z) => `Zone ${z.code}${z.part != null ? ` (${textePart(z.part)})` : ""} : ${fiche.zones[z.code].sens}`),
+      sens: zones.map((z) => `Zone ${z.code}${petite(z.part) ? ` (${textePart(z.part)})` : ""} : ${fiche.zones[z.code].sens}`),
       tableaux: tableauxDocument(fiche, codes),
       obligations: obligationsDesZones(fiche, codes),
     };
@@ -339,7 +343,7 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
     // Prescriptions : repère et détails de la donnée, part de l'emprise des prescriptions surfaciques mesurées.
     const prescriptions = r.prescriptions ?? [];
     const faits = [
-      ...zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${z.part != null ? `, ${textePart(z.part)}` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
+      ...zones.map((z) => `Zone ${z.code}${z.libelle ? ` (${libelle(z)})` : ""}${petite(z.part) ? `, ${textePart(z.part)}` : ""}${z.url && !commune ? ` ; règlement : ${lien(z.url)}` : ""}`),
       ...faitsPrescriptions(prescriptions, surface),
     ];
     const codes = zones.map((z) => z.code);
@@ -356,7 +360,7 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
       nomCourt: fiche.nomCourt, sens: [], tableaux: [],
       regles: [
         ...zones.filter((z) => avecFiche.includes(z.code)).map((z) => ({
-          titre: `Zone ${z.code}${z.libelle ? ` – ${libelle(z)}` : ""}${z.part != null ? ` (${textePart(z.part)})` : ""}`,
+          titre: `Zone ${z.code}${z.libelle ? ` – ${libelle(z)}` : ""}${petite(z.part) ? ` (${textePart(z.part)})` : ""}`,
           lignes: lignesRegles(fiche.sujets, fiche.zones[z.code].parties),
         })),
         { titre: "Toutes zones – dispositions générales du règlement",
