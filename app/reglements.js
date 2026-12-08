@@ -102,7 +102,9 @@ export function tableauxDocument(fiche, codes) {
  * ([{ code, nom }]) de l'étude : mêmes champs qu'une fiche de PPR (tableauxDocument s'y applique), une seule
  * famille « toutes zones » portant les dispositions générales du règlement. Les spécificités locales d'une
  * commune connue de la zone suivent la règle de la sous-zone (« À Cagnes-sur-Mer : … ») ; ses obligations
- * s'ajoutent, précédées du nom de la commune si l'étude en compte plusieurs. Une commune saisie à la main n'a
+ * s'ajoutent, précédées du nom de la commune si l'étude en compte plusieurs. Chaque zone garde aussi les
+ * `parties` de chaque règle ([{ lieu, texte }] : la sous-zone, lieu null, puis chaque commune), pour la note,
+ * qui les présente séparément. Une commune saisie à la main n'a
  * pas de code INSEE : elle est reconnue à son nom, sans égard à la casse, aux accents ni aux traits d'union.
  * Rend { fiche (null si aucune zone n'a de fiche), codes (zones retenues, dans l'ordre demandé),
  * sansSpecificites (noms des communes de l'étude dont les spécificités ne sont pas reprises pour une zone
@@ -124,12 +126,16 @@ export function ficheZonesPlum(codes, communes = []) {
       else sans.add(c.nom);
     }
     const dispositions = {};
+    const parties = {};
     for (const s of document.sujets) {
-      const textes = [z.dispositions[s], ...locales.filter((l) => l.dispositions[s]).map((l) => `À ${l.nom} : ${l.dispositions[s]}`)].filter(Boolean);
-      if (textes.length) dispositions[s] = textes.join(". ");
+      const morceaux = [...(z.dispositions[s] ? [{ lieu: null, texte: z.dispositions[s] }] : []),
+        ...locales.filter((l) => l.dispositions[s]).map((l) => ({ lieu: l.nom, texte: l.dispositions[s] }))];
+      if (!morceaux.length) continue;
+      parties[s] = morceaux;
+      dispositions[s] = morceaux.map((m) => (m.lieu ? `À ${m.lieu} : ${m.texte}` : m.texte)).join(". ");
     }
     const prefixe = (l, o) => (communes.length > 1 ? `À ${l.nom} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o);
-    zones[code] = { famille: "g", sens: z.sens, dispositions, obligations: [...z.obligations, ...locales.flatMap((l) => l.obligations.map((o) => prefixe(l, o)))] };
+    zones[code] = { famille: "g", sens: z.sens, dispositions, parties, obligations: [...z.obligations, ...locales.flatMap((l) => l.obligations.map((o) => prefixe(l, o)))] };
   }
   return {
     fiche: { ...document, familles: { g: { libelle: "toutes zones", dispositions: generales } }, zones },

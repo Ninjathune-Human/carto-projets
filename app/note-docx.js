@@ -64,6 +64,39 @@ function tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType,
   });
 }
 
+// Règles d'une zone du PLUm : deux colonnes, le sujet (20 %, gras, fond gris clair) et la règle sur le reste de
+// la largeur, un paragraphe par élément ; le lieu d'une spécificité locale (« À Cagnes-sur-Mer ») en gras au-dessus
+// de ses éléments. Le titre de la zone est la première ligne du tableau, sur toute la largeur, répétée en haut de
+// chaque page : au-dessus du tableau et lié à lui, il empêchait LibreOffice de couper les lignes en bas de page.
+// Mêmes filets et même corps que le tableau des dispositions ; lignes sécables.
+function regles(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }) {
+  const sujet = Math.round(LARGEUR_UTILE_TWIPS * 0.2);
+  const largeurs = [sujet, LARGEUR_UTILE_TWIPS - sujet];
+  const filet = { style: BorderStyle.SINGLE, size: 4, color: "B5B5B0" };
+  const ligne = (t, gras, avant = 0) => new Paragraph({ spacing: { before: avant, after: 50 }, children: [new TextRun({ text: typographier(t), size: 20, ...(gras ? { bold: true } : {}) })] });
+  const cellule = (paragraphes, i) => new TableCell({
+    width: { size: largeurs[i], type: WidthType.DXA },
+    margins: { top: 70, bottom: 30, left: 100, right: 100 },
+    ...(i === 0 ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: "EDEDEA" } } : {}),
+    children: paragraphes,
+  });
+  return new Table({
+    width: { size: LARGEUR_UTILE_TWIPS, type: WidthType.DXA },
+    columnWidths: largeurs,
+    borders: { top: filet, bottom: filet, left: filet, right: filet, insideHorizontal: filet, insideVertical: filet },
+    rows: [
+      new TableRow({ tableHeader: true, children: [new TableCell({
+        columnSpan: 2, width: { size: LARGEUR_UTILE_TWIPS, type: WidthType.DXA }, margins: { top: 80, bottom: 60, left: 100, right: 100 },
+        children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: typographier(b.titre), size: 22, bold: true })] })],
+      })] }),
+      ...b.lignes.map((l) => new TableRow({ children: [
+        cellule([ligne(l.sujet, true)], 0),
+        cellule(l.parties.flatMap((p, k) => [...(p.lieu ? [ligne(`À ${p.lieu}`, true, k ? 80 : 0)] : []), ...p.items.map((t) => ligne(t, false))]), 1),
+      ] })),
+    ],
+  });
+}
+
 /**
  * .docx de la note : `blocs` de planNote, `images` (cle → JPEG en Uint8Array, ou null : « Vue
  * indisponible »), `docx` (module de chargerDocx). Rend une promesse de Blob.
@@ -126,6 +159,9 @@ export function composerDocx(blocs, images, docx) {
     } else if (b.type === "tableau") {
       enfants.push(new Paragraph({ text: typographier(b.titre), style: "Caption", keepNext: true }));
       enfants.push(tableau(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }));
+      enfants.push(new Paragraph({ text: "" }));
+    } else if (b.type === "regles") {
+      enfants.push(regles(b, { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType }));
       enfants.push(new Paragraph({ text: "" }));
     }
   }
