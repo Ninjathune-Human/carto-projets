@@ -376,6 +376,25 @@ test("reglement_plum_fidele_cagnes", () => {
   assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /eaux pluviales/.test(x)))).size, 1);
 });
 
+test("reglement_plum_obligations_cagnes_coherentes", () => {
+  // Dans la note, l'obligation de la zone et celle de la commune se suivent : une obligation chiffrée de zone sur un
+  // article que Cagnes-sur-Mer règle aussi dans ses obligations réserve la spécificité locale.
+  for (const [code, z] of Object.entries(REGLEMENT_PLUM.zones)) {
+    const k = z.communes["06027"];
+    if (!k) continue;
+    for (const art of ["2.1.2", "2.1.3.2"]) {
+      const re = new RegExp(`\\(art\\. ${art.replace(/\./g, "\\.")}\\)$`);
+      if (!k.obligations.some((o) => re.test(o))) continue;
+      for (const o of z.obligations.filter((x) => re.test(x) && /\d+ m\b/.test(x))) assert.match(o, /spécificité locale/, `${code} : ${o}`);
+    }
+  }
+  const o = (code) => ficheZonesPlum([code], [CAGNES]).fiche.zones[code].obligations.join("\n");
+  assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf spécificité locale ou hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m);
+  assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 12 m à l'égout \(art\. 2\.1\.2\)$/m);
+  // UCf : le recul de 22 m de l'axe de la pénétrante et la marge de 30 m entre les deux ronds-points vont ensemble.
+  assert.match(o("UCf"), /22 m au moins de l'axe de la pénétrante Cagnes-Vence, et à 30 m au moins de cet axe entre le rond-point du Drakkar et celui des gendarmes d'Ouvéa/);
+});
+
 test("reglement_plum_zones_et_communes", () => {
   // Zones sans fiche écartées ; l'ordre des codes demandés est gardé.
   const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFb7", "UPh"], [CAGNES]);

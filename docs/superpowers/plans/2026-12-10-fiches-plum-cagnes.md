@@ -2,7 +2,7 @@
 
 **But.** Donner une fiche (tableau des règles et obligations) à dix sous-zones du PLUm présentes à Cagnes-sur-Mer : UAc, UCf, UDc, UDf, UDh (tome 1), UPm1, UZa6, UZc, UZd1, 2AU (tome 3). Avec UPh et UBe, douze des trente-cinq zones de la commune ont alors leur fiche.
 
-**Hors du lot.** Les vingt-deux zones dont le tome n'est pas fourni (UE, UF, UL, UM, A et N) gardent la phrase générale « Le projet devra respecter le règlement de la zone … ». Seules les spécificités locales de Cagnes-sur-Mer sont reprises.
+**Hors du lot.** Les vingt-trois zones dont le tome n'est pas fourni (UE, UF, UL, UM, A et N) gardent la phrase générale « Le projet devra respecter le règlement de la zone … ». Seules les spécificités locales de Cagnes-sur-Mer sont reprises.
 
 **Source.** Règlement écrit en vigueur (modification simplifiée n° 3, mise en compatibilité du 27 juillet 2026), PDF fournis par l'utilisateur ; les extraits de texte restent hors du dépôt.
 
