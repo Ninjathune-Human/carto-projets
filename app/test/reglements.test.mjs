@@ -415,6 +415,17 @@ test("reglement_plum_fidele_cagnes", () => {
     // La hauteur frontale de Cagnes-sur-Mer s'ajoute aux 7 m à l'égout (« En outre »), elle ne les remplace pas.
     assert.match(d(code, "Hauteur"), /À Cagnes-sur-Mer : en outre, hauteur frontale limitée à 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/, code);
   }
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    // Les dépôts ne sont interdits que s'ils ne sont pas admis à l'article 1.2, comme les installations classées.
+    assert.match(z(code, "Destinations interdites"), / ; dépôts [^;]*, installations classées, sauf ce que l'article 1\.2 admet ; /, code);
+    assert.doesNotMatch(z(code, "Destinations interdites"), /carrières, dépôts/, code);
+    assert.match(z(code, "Destinations interdites"), /caravanes isolées/, code);
+    assert.ok(z(code, "Destinations interdites").length <= 900, code);
+  }
+  for (const code of ["UFb4", "UFb7"]) {
+    // Le texte ne dit pas si le recul de 3 m de Cagnes-sur-Mer vise les seules annexes : la règle le dit.
+    assert.match(d(code, "Implantation par rapport aux limites séparatives"), /recul de 3 m au moins[^;]*, le texte ne disant pas si ce recul vaut pour toute construction, au lieu des 5 m de la zone, ou pour les seules annexes ; /, code);
+  }
   // ULd et UMd, équipements sportifs et de loisirs, portuaires et balnéaires (tome 2, pages 460 à 465 et 499 à 505).
   assert.equal(z("ULd", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
   assert.match(z("ULd", "Hauteur"), /^9 m à l'égout, sauf hauteur précisée au plan de zonage/);
@@ -423,12 +434,20 @@ test("reglement_plum_fidele_cagnes", () => {
   assert.equal(z("UMd", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
   assert.equal(z("UMd", "Hauteur"), hauteur("6,5"));
   assert.match(z("UMd", "Implantation par rapport aux voies"), /10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement/);
+  // Dans toutes les zones, le règlement n'interdit les dépôts de matériaux et de ferraille que s'ils ne sont pas
+  // admis à l'article 1.2 : une fiche qui les cite parmi les interdits porte cette réserve avant la proposition suivante.
+  for (const code of ZONES_PLUM) {
+    const depots = z(code, "Destinations interdites").match(/dépôts (?:de matériaux|de ferraille|et déversements)(?:(?! ; |, affouillements).)*/);
+    if (depots) assert.match(depots[0], /article 1\.2/, `${code} : ${depots[0]}`);
+  }
+  // UPh : le stockage des véhicules hors d'usage est interdit sans réserve.
+  assert.match(z("UPh", "Destinations interdites"), /dépôts de matériaux et de ferraille que l'article 1\.2 n'admet pas, stockage de véhicules hors d'usage, /);
   // Les règles de Cagnes-sur-Mer ne valent pas ailleurs.
   assert.ok(!JSON.stringify(sansCagnes).includes("Cagnes-sur-Mer :"));
   // Obligations que plusieurs zones partagent : écrites à l'identique, pour être réunies dans la note.
   const partagees = (re) => ZONES_PLUM.filter((c) => fiche.zones[c].obligations.some((x) => re.test(x)));
   assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /référentiel BDM/.test(x)))).size, 1);
-  assert.ok(partagees(/référentiel BDM/).length >= 22);
+  assert.deepEqual(partagees(/référentiel BDM/), ZONES_PLUM.filter((c) => c !== "2AU"));
   assert.deepEqual(partagees(/eaux pluviales/), ZONES_PLUM);
   assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /eaux pluviales/.test(x)))).size, 1);
 });
@@ -454,6 +473,19 @@ test("reglement_plum_obligations_cagnes_coherentes", () => {
     assert.match(o(code), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m, code);
     assert.match(o(code), /^En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/m, code);
   }
+  // Tome 2 : obligations de zone et de Cagnes-sur-Mer qui se suivent dans la note.
+  assert.match(o("UEd"), /^50 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue, sauf spécificité locale ; 60 % de ces espaces verts seront en pleine terre \(art\. 2\.4\)$/m);
+  assert.match(o("UEd"), /^15 % au moins du terrain sera aménagé en espaces verts \(art\. 2\.4\)$/m);
+  assert.match(o("ULd"), /^La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale \(art\. 2\.1\.2\)$/m);
+  assert.match(o("ULd"), /^Les équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie ne dépasseront pas 12 m à l'égout \(art\. 2\.1\.2\)$/m);
+  assert.match(o("ULd"), /à 50 m au moins de celle de l'autoroute A8, sauf exception prévue par l'article ou spécificité locale \(art\. 2\.1\.3\.1\)$/m);
+  assert.match(o("UFb4"), /^Les constructions se tiendront à 10 m au moins de la limite du domaine public autoroutier concédé de l'A8 \(art\. 2\.1\.3\.1\)$/m);
+  for (const [code, m] of [["UEd", 5], ["UEq", 5], ["UFb4", 5], ["UFb7", 5], ["UFc1", 5], ["UFb2", 4], ["UEp", 4], ["ULd", 5], ["UMd", 5]])
+    assert.match(o(code), new RegExp(`^Les constructions s'implanteront à ${m} m au moins des limites séparatives`, "m"), code);
+  for (const code of ["UFb4", "UFb7"])
+    assert.match(o(code), /^Seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire pourront être implantées en limite séparative ; si ces conditions ne sont pas respectées, un recul de 3 m au moins sera obligatoire \(art\. 2\.1\.3\.2\)$/m, code);
+  for (const [code, part] of [["UFb4", 50], ["UFb7", 60], ["UFc1", 70]])
+    assert.match(o(code), new RegExp(`^${part} % au moins du terrain sera aménagé en espaces verts de pleine terre \\(art\\. 2\\.4\\)$`, "m"), code);
   // UCf : le recul de 22 m de l'axe de la pénétrante et la marge de 30 m entre les deux ronds-points vont ensemble.
   assert.match(o("UCf"), /22 m au moins de l'axe de la pénétrante Cagnes-Vence, et à 30 m au moins de cet axe entre le rond-point du Drakkar et celui des gendarmes d'Ouvéa/);
 });
