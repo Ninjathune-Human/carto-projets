@@ -1,9 +1,9 @@
 // Règlement écrit du PLUm de la Métropole Nice Côte d'Azur : fiches des sous-zones, rédigées à partir du
 // règlement en vigueur après la modification simplifiée n° 3 (11 juillet 2025) et la mise en compatibilité
 // de la ligne 5 du tramway (arrêté préfectoral du 27 juillet 2026) : dispositions générales, tome 1 (zones
-// UA à UD) et tome 3 (zones UP, US, UT, UZ, 1AU et 2AU). Modèle et usage : app/reglements.js.
-// Sous-zones à fiche : celles de Cagnes-sur-Mer que ces deux tomes couvrent. Les tomes des zones UE, UF, UL,
-// UM, A et N ne sont pas repris : leurs sous-zones n'ont pas de fiche.
+// UA à UD), tome 2 (zones UE, UF, UL et UM) et tome 3 (zones UP, US, UT, UZ, 1AU et 2AU). Modèle et usage :
+// app/reglements.js. Sous-zones à fiche : celles de Cagnes-sur-Mer que ces trois tomes couvrent. Le tome 4
+// (zones A et N) n'est pas repris : ses sous-zones n'ont pas de fiche.
 //
 // Chaque sous-zone a son chapitre (articles 1.1 à 3.2), dont chaque article peut finir par des
 // « spécificités locales » propres à une commune : une fiche porte donc les règles de la sous-zone et, par
@@ -598,6 +598,502 @@ const Z2AU = {
 };
 
 /** Règlement du PLUm : document, sujets, dispositions générales et sous-zones qui ont une fiche. */
+// Sous-zone UEa, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 21 à 35).
+const UEA = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEa)",
+  dispositions: {
+    "Destinations interdites": `Tout ce que l'article 1.2 n'admet pas ; affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur aux documents graphiques, sur 20 m à partir de la largeur actuelle ou future de la voie ; le long des vallons repérés au plan de zonage, toutes constructions et installations dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon, même couvert ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Habitation directement liée et nécessaire au gardiennage ; équipements d'intérêt collectif et services publics (administrations publiques, locaux techniques, équipements sportifs, autres équipements recevant du public, enseignement, santé et action sociale, salles d'art et de spectacles) ; installations classées sans nuisance pour le voisinage ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux liés à une opération autorisée ou au traitement des déchets ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Mixité sociale et fonctionnelle": MIXITE,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "15 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À l'alignement ou à 5 m au moins de la limite d'emprise publique des voies ; 22 m de l'axe des pénétrantes ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Sur une ou deux limites séparatives ; en cas de retrait, H/2 au moins avec 4 m au minimum, H étant la hauteur de la construction à l'égout ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-dessus de l'égout du toit ; climatiseurs invisibles des voies publiques ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m (5 m pour les équipements scolaires et de petite enfance) (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "15 % au moins du terrain en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % des espaces verts traités en pleine terre ; reculs sur voie aménagés en espaces paysagers, hors accès et constructions admis à l'article 2.1.3.1 ; arbres remarquables conservés, transplantés ou remplacés par deux arbres dont un de la même essence ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "La hauteur des constructions ne dépassera pas 15 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à l'alignement ou à 5 m au moins de la limite d'emprise publique des voies, et à 22 m de l'axe des pénétrantes (art. 2.1.3.1)",
+    "En cas de retrait par rapport aux limites séparatives, il sera de H/2 au moins avec 4 m au minimum, H étant la hauteur à l'égout (art. 2.1.3.2)",
+    "15 % au moins du terrain sera aménagé en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % des espaces verts seront traités en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux limites séparatives": `${RETRAIT_CAGNES} (art. 2.1.3.2)`,
+        "Aspect extérieur": ARTICLE_2_2_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+        "Performance énergétique": BDM_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UEc, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 44 à 51).
+const UEC = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEc)",
+  dispositions: {
+    "Destinations interdites": `Tous les usages, affectations des sols, activités, destinations et sous-destinations que l'article 1.2 n'admet pas ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics (locaux et bureaux recevant du public, locaux techniques et industriels des administrations publiques, équipements sportifs, autres équipements recevant du public) ; installations classées sans nuisance pour le voisinage et intégrées à l'environnement urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux liés à une opération autorisée ; dépôts de matériaux liés au traitement des déchets ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "50 % au plus (art. 2.1.1)",
+    "Hauteur": "12 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite d'emprise publique des voies ; à 22 m au moins de l'axe des pénétrantes ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À une distance au moins égale à H/2, avec 4 m au moins, H étant la hauteur de la construction à l'égout ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-delà de l'égout du toit ; climatiseurs non visibles des voies publiques ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m, celles des équipements scolaires et de petite enfance jusqu'à 5 m (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "15 % au moins du terrain en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 50 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 12 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies et à 22 m au moins de l'axe des pénétrantes (art. 2.1.3.1)",
+    "Les constructions s'implanteront à une distance des limites séparatives au moins égale à H/2, avec 4 m au moins (art. 2.1.3.2)",
+    "15 % au moins du terrain sera aménagé en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2.1)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UEd, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 52 à 62).
+const UED = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEd)",
+  dispositions: {
+    "Destinations interdites": `Tous les usages, affectations des sols, activités, destinations et sous-destinations que l'article 1.2 n'admet pas ; affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur, sur 20 m à partir de la largeur actuelle ou future de la voie ; le long des vallons repérés au plan de zonage, toutes constructions et installations dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon, même couvert ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics (bureaux et locaux techniques des administrations publiques, équipements sportifs, autres équipements recevant du public) ; installations classées sans nuisances pour le voisinage et intégrées à l'environnement urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux à l'air libre induits par des mouvements de sol autorisés ; dépôts de matériaux liés au service de traitement des déchets ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "30 % au plus (art. 2.1.1)",
+    "Hauteur": "12 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite d'emprise publique des voies ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-delà de l'égout du toit ; climatiseurs non visibles des voies publiques ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m, celles des équipements scolaires et de petite enfance jusqu'à 5 m (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "50 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre ; marges de recul en bordure de voie à dominante d'espace vert en pleine terre, sauf en bordure des viaducs ; reculs sur limite séparative en espaces verts ; arbres remarquables conservés, transplantés ou remplacés par deux arbres dont un de même essence ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 30 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 12 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "50 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue, sauf spécificité locale ; 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": `15 % au moins du terrain en espaces verts, que l'article 2.4 fixe à 50 % dans le reste de la zone ; ${DEMOLITION_CAGNES}`,
+      },
+      obligations: [
+        "15 % au moins du terrain sera aménagé en espaces verts (art. 2.4)",
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UEn, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 141 à 148).
+const UEN = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEn)",
+  dispositions: {
+    "Destinations interdites": `Tous les usages, affectations des sols, activités, destinations et sous-destinations que l'article 1.2 n'admet pas ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics (locaux et bureaux recevant du public ou locaux techniques et industriels des administrations publiques, équipements sportifs, autres équipements recevant du public) ; installations classées sans nuisances pour le voisinage ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux à l'air libre, affouillements et exhaussements liés à une opération autorisée ; dépôts de matériaux liés au traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "15 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À l'alignement ou à 5 m au moins de la limite d'emprise publique des voies ; 22 m au moins de l'axe des pénétrantes ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À une distance au moins égale à H/2 avec 4 m au minimum, H étant la hauteur à l'égout ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-delà de l'égout du toit, climatiseurs et paraboles interdits en façade ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m, de 5 m pour les équipements scolaires et de petite enfance (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "15 % au moins du terrain en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "La hauteur des constructions ne dépassera pas 15 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à l'alignement ou à 5 m au moins de la limite d'emprise publique des voies, et à 22 m au moins de l'axe des pénétrantes (art. 2.1.3.1)",
+    "Les constructions s'implanteront à une distance des limites séparatives au moins égale à H/2, avec 4 m au minimum, H étant la hauteur à l'égout (art. 2.1.3.2)",
+    "15 % au moins du terrain sera aménagé en espaces verts de pleine terre, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UEp, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 149 à 156).
+const UEP = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEp)",
+  dispositions: {
+    "Destinations interdites": `Tous les usages, affectations des sols, activités, destinations et sous-destinations que l'article 1.2 n'admet pas ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics (bureaux et locaux recevant du public ou techniques des administrations publiques, équipements sportifs, autres équipements recevant du public) ; installations classées sans nuisances pour le voisinage, intégrées au site ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux à l'air libre induits par des mouvements de sol et liés à une opération autorisée ; dépôts liés au traitement des déchets ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "15 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À l'alignement des emprises publiques des voies ; implantation libre sur un terrain de plus de 2000 m² ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 4 m au moins des limites séparatives ; implantation libre sur un terrain de plus de 2000 m² ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-delà de l'égout ; climatiseurs non visibles des voies publiques ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m, de 5 m pour les équipements scolaires et de petite enfance (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "Dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "La hauteur des constructions ne dépassera pas 15 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale (art. 2.1.2)",
+    "Les constructions s'implanteront à l'alignement des emprises publiques des voies, sauf exception prévue par l'article (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 4 m au moins des limites séparatives, sauf exception prévue par l'article (art. 2.1.3.2)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Hauteur": "hauteur non réglementée pour les équipements d'intérêt collectif et de services publics en lien avec le tramway (art. 2.1.2)",
+        "Aspect extérieur": ARTICLE_2_2_CAGNES,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UEq, zone d'équipements d'intérêt collectif et de services publics (tome 2, pages 157 à 165).
+const UEQ = {
+  sens: "zone d'équipements d'intérêt collectif et de services publics (sous-zone UEq)",
+  dispositions: {
+    "Destinations interdites": `Tous les usages, affectations des sols, activités, destinations et sous-destinations que l'article 1.2 n'admet pas ; affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur, sur 20 m à partir de la largeur actuelle ou future de la voie ; le long des vallons repérés au plan de zonage, toutes constructions et installations dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon, même couvert ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics s'inscrivant dans la sous-destination aires d'accueil des gens du voyage ; habitation sous forme de terrains familiaux locatifs ; installations classées sans nuisance pour le voisinage et intégrées à l'environnement urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux à l'air libre liés à une opération autorisée ; dépôts de matériaux liés au traitement des déchets ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "10 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À l'alignement ou à 5 m au moins de la limite d'emprise publique des voies ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; superstructures au-delà de l'égout du toit sans le dépasser de plus de 3 m ; climatiseurs disposés de façon à ne pas être visibles des voies publiques ; ${CLOTURES} ; clôtures des équipements d'intérêt collectif jusqu'à 2,50 m, des équipements scolaires et de petite enfance jusqu'à 5 m, filets pare-ballons des plateaux sportifs jusqu'à 5 m (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "Surfaces libres plantées ; dans la trame verte et bleue, pourcentage d'espace vert augmenté de 5 % et 60 % de ces espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "La hauteur des constructions ne dépassera pas 10 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à l'alignement ou à 5 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "Dans la trame verte et bleue, le pourcentage d'espace vert sera augmenté de 5 % et 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2.1)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Secteur UFb2, zones pavillonnaires, zone pavillonnaire (tome 2, pages 242 à 252).
+const UFB2 = {
+  sens: "zones pavillonnaires, zone pavillonnaire (secteur UFb2)",
+  dispositions: {
+    "Destinations interdites": `Commerces de gros, entrepôts, industries, dépôts de véhicules, garages collectifs, campings et caravanings, habitations légères de loisirs, caravanes isolées, parcs d'attraction, parcs résidentiels de loisir, terrains de sports motorisés, carrières, dépôts de matériaux, de ferraille, d'épaves et de démolition que l'article 1.2 n'admet pas, affouillements et exhaussements non liés à une opération autorisée, installations classées que l'article 1.2 n'admet pas ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Commerces de détail de 500 m² de surface de plancher au plus ; artisanat compatible avec la vocation de la zone ; constructions agricoles qui ne créent pas de périmètre de réciprocité ; installations classées sans nuisances pour le voisinage et intégrées au milieu urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux induits par une opération autorisée (interdiction totale à La Trinité) ; dépôts liés au traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Mixité sociale et fonctionnelle": MIXITE,
+    "Emprise au sol": "50 % au plus (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Les constructions peuvent s'implanter à 6 m au moins de la limite d'emprise publique des voies ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 4 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin ; annexes admises en limite si leur hauteur à l'égout ne dépasse pas 2,50 m, sur un développé de façade de 5 m linéaires au plus (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations techniques en toiture de 1 m au plus, hors antennes et édicules d'ascenseur ; ${CLIMATISEURS} ; ${CLOTURES} (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "25 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre dans la trame verte et bleue ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 50 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 6 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 4 m au moins des limites séparatives (art. 2.1.3.2)",
+    "25 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre dans la trame verte et bleue (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2.1)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Secteur UFb4, zones pavillonnaires, zone pavillonnaire (tome 2, pages 269 à 284).
+const UFB4 = {
+  sens: "zones pavillonnaires, zone pavillonnaire (secteur UFb4)",
+  dispositions: {
+    "Destinations interdites": `Commerces de gros, entrepôts, industries, dépôts de véhicules, garages collectifs, campings, habitations légères de loisirs, parcs d'attraction, terrains de sports motorisés, carrières, dépôts de matériaux et de ferraille, affouillements et exhaussements non liés à une opération autorisée, installations classées que l'article 1.2 n'admet pas ; changement de destination interdit des commerces repérés au titre de l'article L.151-16 (rue Gaspard Clerissi, routes de Castagniers, de Nice et de Colomars) ; affouillements de plus de 3 m sur 20 m en bordure des voies repérées au plan ; zone non aedificandi de 2,50 m de part et d'autre de l'axe des vallons repérés, toutes constructions et installations interdites ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Commerces de détail de 500 m² de surface de plancher au plus ; artisanat compatible avec la vocation de la zone ; constructions agricoles ne créant pas de périmètre de réciprocité ; installations classées sans nuisance pour le voisinage ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux liés à une opération autorisée ou au traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Mixité sociale et fonctionnelle": MIXITE,
+    "Emprise au sol": "20 % au plus (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite d'emprise publique des voies, 8 m au moins pour les routes métropolitaines (sauf Saint-Jeannet, Vence et Saint-Laurent-du-Var) ; piscines à 3 m au moins, comptés depuis le bassin (sauf La Gaude et Saint-Laurent-du-Var) ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin ; annexes à un bâtiment principal admises en limite si leur hauteur à l'égout n'excède pas 2,50 m, dans la limite d'un développé de façade de 5 m linéaires (sauf à Nice) (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations techniques en toiture de 1 m au plus, hors antennes et édicules d'ascenseur ; ${CLIMATISEURS} ; ${CLOTURES} (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "60 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre dans la trame verte et bleue ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 20 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies et à 8 m au moins de celle des routes métropolitaines, sauf spécificité locale (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives, sauf spécificité locale (art. 2.1.3.2)",
+    "60 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts seront en pleine terre dans la trame verte et bleue (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations interdites": "commerces de détail, que l'article 1.2.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service, sauf celles que l'article 1.2 autorise dans le périmètre SR01 du plan de zonage (art. 1.1)",
+        "Destinations admises sous conditions": "restauration et hôtels admis dans le périmètre SR01 du plan de zonage (art. 1.2)",
+        "Hauteur": "en outre, hauteur frontale limitée à 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Implantation par rapport aux voies": "10 m au moins de la limite du domaine public autoroutier concédé de l'A8 ; locaux techniques et industriels des administrations publiques et assimilés, et liés à l'activité ferroviaire, admis sous l'emprise de l'autoroute (art. 2.1.3.1)",
+        "Implantation par rapport aux limites séparatives": "seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire peuvent être implantées en limite, sinon recul de 3 m au moins ; garages admis sur les limites ; l'exception de la zone pour les annexes en limite (2,50 m à l'égout, 5 m de développé de façade) n'écarte que Nice (art. 2.1.3.2)",
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} ; ${SOUTENEMENTS_TRANSPORT} ; installations techniques existantes de plus de 1 m : dispositifs d'habillage admis au-delà de 1 m (art. 2.2)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": `50 % au moins du terrain en espaces verts de pleine terre ; ${DEMOLITION_CAGNES}`,
+      },
+      obligations: [
+        "En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Les constructions se tiendront à 10 m au moins de la limite du domaine public autoroutier concédé de l'A8 (art. 2.1.3.1)",
+        "Seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire pourront être implantées en limite séparative ; si ces conditions ne sont pas respectées, un recul de 3 m au moins sera obligatoire (art. 2.1.3.2)",
+        "50 % au moins du terrain sera aménagé en espaces verts de pleine terre (art. 2.4)",
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Secteur UFb7, zones pavillonnaires, zone pavillonnaire (tome 2, pages 312 à 327).
+const UFB7 = {
+  sens: "zones pavillonnaires, zone pavillonnaire (secteur UFb7)",
+  dispositions: {
+    "Destinations interdites": `Commerces de gros, entrepôts, industries, dépôts de véhicules, garages collectifs, campings et caravanes isolées, habitations légères de loisirs, parcs d'attraction et résidentiels de loisir, terrains de sports motorisés, carrières, dépôts de matériaux et de ferraille, affouillements et exhaussements non liés à une opération autorisée, installations classées que l'article 1.2 n'admet pas ; affouillements de plus de 3 m sur 20 m en bordure des voies repérées au plan par une bande de couleur ; toute construction dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe des vallons repérés au plan ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Commerces de détail de 500 m² de surface de plancher au plus ; artisanat compatible avec la vocation de la zone ; constructions agricoles sans périmètre de réciprocité ; installations classées sans nuisances pour le voisinage et intégrées à l'environnement urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux induits par une opération autorisée, dépôts liés au traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Mixité sociale et fonctionnelle": MIXITE,
+    "Emprise au sol": "15 % au plus (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite d'emprise publique des voies ; marge de recul paysagère de 30 m de l'axe de la pénétrante Cagnes-Vence (avenue des Alpes), entre le rond-point du Drakkar et celui des gendarmes d'Ouvéa, plantée en majorité ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins ; piscines à 3 m au moins, comptés depuis le bassin ; annexes à un bâtiment principal admises en limite si leur hauteur à l'égout est de 2,50 m au plus, sur un développé de façade de 7 m au plus (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations techniques en toiture de 1 m au plus, hors antennes, armoires associées et édicules d'ascenseur ; ${CLIMATISEURS} ; ${CLOTURES} (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "50 % au moins du terrain en espaces verts, dont 35 % en pleine terre ; dans la trame verte et bleue, pourcentage d'espaces verts augmenté de 5 % et 60 % de ces espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 15 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives, sauf spécificité locale (art. 2.1.3.2)",
+    "50 % au moins du terrain sera aménagé en espaces verts, dont 35 % en pleine terre ; dans la trame verte et bleue, ce pourcentage sera augmenté de 5 % et 60 % de ces espaces verts seront en pleine terre (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations interdites": "commerces de détail, que l'article 1.2.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service (art. 1.1.3)",
+        "Hauteur": "en outre, hauteur frontale limitée à 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Implantation par rapport aux limites séparatives": "seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire peuvent être implantées en limite séparative ; si ces conditions ne sont pas respectées, un recul de 3 m au moins est obligatoire ; l'exception de la zone admet en limite les annexes de 2,50 m au plus à l'égout sur un développé de façade de 7 m au plus (art. 2.1.3.2)",
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} ; pour des installations techniques existantes de plus de 1 m, des dispositifs d'habillage peuvent dépasser 1 m (art. 2.2.1 et 2.2.7)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": `60 % au moins de la superficie du terrain en espaces verts de pleine terre ; la règle de la zone fixe 50 % au moins d'espaces verts, dont 35 % de pleine terre ; ${DEMOLITION_CAGNES}`,
+      },
+      obligations: [
+        "En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire pourront être implantées en limite séparative ; si ces conditions ne sont pas respectées, un recul de 3 m au moins sera obligatoire (art. 2.1.3.2)",
+        O_BDM,
+        "60 % au moins du terrain sera aménagé en espaces verts de pleine terre (art. 2.4)",
+      ],
+    },
+  },
+};
+
+// Secteur UFc1, zones pavillonnaires, zone pavillonnaire de faible densité (tome 2, pages 352 à 369).
+const UFC1 = {
+  sens: "zones pavillonnaires, zone pavillonnaire de faible densité (secteur UFc1)",
+  dispositions: {
+    "Destinations interdites": `Commerces de gros, entrepôts, industries, dépôts de véhicules, garages collectifs, campings, habitations légères de loisirs, caravanes isolées, parcs d'attraction, parcs résidentiels de loisir, terrains de sports motorisés, carrières, dépôts de ferraille, d'épaves et de matériaux de démolition, dépôts et déversements de matériaux à l'air libre, affouillements et exhaussements non liés à une opération autorisée, installations classées que l'article 1.2 n'admet pas ; affouillements de plus de 3 m sur 20 m en bordure des voies repérées au plan ; le long des vallons repérés au plan, toutes constructions et installations dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Commerces de détail de 500 m² de surface de plancher au plus ; artisanat compatible avec la vocation de la zone ; constructions nécessaires aux exploitations agricoles sans bâtiment générant de périmètre de réciprocité ; installations classées sans nuisances pour le voisinage et intégrées à l'environnement urbain ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; dépôts et déversements de matériaux induits par des mouvements de sol autorisés et liés à une opération autorisée ; dépôts liés au traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Mixité sociale et fonctionnelle": MIXITE,
+    "Emprise au sol": "10 % au plus ; non applicable lorsque le plan de zonage précise une emprise au sol (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite d'emprise publique des voies ; piscines à 3 m au moins, comptés depuis le bassin, sauf à Saint-Laurent-du-Var ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin ; annexes à un bâtiment principal admises en limite si leur hauteur à l'égout n'excède pas 2,50 m, dans la limite de 7 m linéaires de façade, sauf à Nice (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations techniques en toiture de 1 m au plus, hors antennes, armoires techniques associées et édicules d'ascenseur ; ${CLIMATISEURS} ; ${CLOTURES} (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "60 % au moins du terrain en espaces verts ; dans la trame verte et bleue, pourcentage d'espaces verts augmenté de 5 % et 60 % des espaces verts en pleine terre ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles ; non applicable dans un périmètre d'espace vert mentionné au plan de zonage (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 10 %, sauf emprise précisée au plan de zonage ou spécificité locale (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies, sauf spécificité locale (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives, sauf spécificité locale (art. 2.1.3.2)",
+    "60 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue, où 60 % des espaces verts seront en pleine terre, sauf périmètre d'espace vert mentionné au plan de zonage (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations interdites": "commerce de détail, que l'article 1.2.4 admet jusqu'à 500 m² de surface de plancher dans le reste de la zone (art. 1.1.3)",
+        "Emprise au sol": "dans le périmètre SR2 du plan de zonage, emprise au sol non réglementée pour les constructions et installations de restauration liées aux activités sportives existantes, y compris en extension, reconstruction et surélévation (art. 2.1.1)",
+        "Hauteur": "en outre, hauteur frontale limitée à 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Implantation par rapport aux voies": "dans le périmètre SR2 du plan de zonage, implantation non réglementée pour les constructions et installations de restauration liées aux activités sportives autorisées existantes, y compris en extension, reconstruction et surélévation (art. 2.1.3.1)",
+        "Implantation par rapport aux limites séparatives": "seules les annexes non habitables à un bâtiment principal, et non toutes les annexes comme dans le reste de la zone, peuvent être implantées en limite, avec 2,50 m au plus à l'égout et 7 m linéaires de façade au plus (art. 2.1.3.2)",
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} ; installations techniques existantes de plus de 1 m : dispositifs d'habillage admis au-delà de 1 m (art. 2.2.1 et 2.2.7)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": `70 % au moins du terrain en espaces verts de pleine terre ; ${DEMOLITION_SECTEURS} ; dans le périmètre SR2 du plan de zonage, ni l'article 2.4 ni ces spécificités ne s'appliquent aux constructions et installations de restauration liées aux activités sportives existantes, y compris en extension, reconstruction et surélévation (art. 2.4)`,
+      },
+      obligations: [
+        "En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R+1, soit deux niveaux (art. 2.1.2)",
+        "Seules les annexes non habitables à un bâtiment principal pourront s'implanter en limite séparative, avec 2,50 m au plus à l'égout et 7 m linéaires de façade au plus (art. 2.1.3.2)",
+        O_BDM,
+        "70 % au moins du terrain sera aménagé en espaces verts de pleine terre (art. 2.4)",
+      ],
+    },
+  },
+};
+
+// Sous-zone ULd, équipements sportifs et de loisirs (tome 2, pages 460 à 465).
+const ULD = {
+  sens: "équipements sportifs et de loisirs (sous-zone ULd)",
+  dispositions: {
+    "Destinations interdites": `Exploitations agricoles et forestières nouvelles, habitat (l'article 1.2 admet l'extension des habitations existantes, leurs annexes et piscines), artisanat et commerce de détail, commerces de gros, bureaux, hôtels et autres hébergements touristiques, entrepôts, industries, dépôts de véhicules, garages collectifs, carrières, affouillements et exhaussements non liés à une opération autorisée ; dépôts et déversements de matériaux à l'air libre, dépôts de ferraille, d'épaves et de matériaux de démolition, installations classées, sauf ce que l'article 1.2 admet ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Extension mesurée des habitations existantes, 30 % au plus de la surface de plancher existante à l'approbation du PLUm ; annexes et piscines nécessaires aux habitations existantes de la zone ; constructions agricoles sans périmètre de réciprocité ; installations classées sans nuisance pour le voisinage, intégrées au milieu urbain ; destinations compatibles avec les OAP ; dépôts et déversements de matériaux à l'air libre induits par des mouvements de sol non interdits et liés à une opération autorisée dans la zone ; dépôts de matériaux liés au service collectif de traitement des déchets ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "30 % au plus (art. 2.1.1)",
+    "Hauteur": "9 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur non réglementée pour les équipements de superstructure (art. 2.1.2)",
+    "Implantation par rapport aux voies": `À 5 m au moins de la limite de l'emprise publique des voies ; à 50 m au moins de la limite de l'emprise publique de l'autoroute A8 ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "À 5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": "Dans la trame verte et bleue, conserver ou améliorer la qualité paysagère du site, tenir compte de la topographie pour minimiser les mouvements de terre ; en zone 4 de la trame verte et bleue, mur-bahut de clôture de 0,50 m au plus hors sol, avec ouvertures et aspérités, l'ensemble laissant circuler la petite faune (art. 2.2)",
+    "Espaces verts et abords": "10 m² au moins de pleine terre pour toute plantation d'arbre de moyen et grand développement ; dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "L'emprise au sol des constructions ne dépassera pas 30 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite de l'emprise publique des voies et à 50 m au moins de celle de l'autoroute A8, sauf exception prévue par l'article ou spécificité locale (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "Une surface de 10 m² au moins sera aménagée en pleine terre pour toute plantation d'arbre de moyen et grand développement (art. 2.4)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Hauteur": "équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie : 12 m au plus à l'égout (art. 2.1.2)",
+        "Implantation par rapport aux voies": "les constructions destinées au stationnement peuvent s'implanter à l'alignement de l'autoroute A8, par dérogation au recul de 50 m (art. 2.1.3.1)",
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "Les équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie ne dépasseront pas 12 m à l'égout (art. 2.1.2)",
+        "Les constructions autres que le stationnement se tiendront à 50 m au moins de la limite de l'emprise publique de l'autoroute A8 (art. 2.1.3.1)",
+        O_BDM,
+      ],
+    },
+  },
+};
+
+// Sous-zone UMd, équipements portuaires et balnéaires (tome 2, pages 499 à 505).
+const UMD = {
+  sens: "équipements portuaires et balnéaires (sous-zone UMd)",
+  dispositions: {
+    "Destinations interdites": `Exploitations agricoles et forestières nouvelles, commerces de gros, hôtels et autres hébergements touristiques, artisanat, commerce de détail, industrie, entrepôts et bureaux non admis par l'article 1.2, habitat non admis par l'article 1.2, dépôts de véhicules, garages collectifs, dépôts et déversements de matériaux à l'air libre et dépôts de ferraille, d'épaves et de matériaux de démolition, non admis par l'article 1.2, campings, caravanes isolées, habitations légères de loisirs, parcs d'attraction, parcs résidentiels de loisir, terrains de sports motorisés, carrières, affouillements et exhaussements non liés à une opération autorisée, installations classées que l'article 1.2 n'admet pas ; ${RISQUES_ET_BRUIT} (art. 1.1)`,
+    "Destinations admises sous conditions": `Équipements collectifs, services publics, artisanat et bureaux liés aux activités portuaires, nautiques ou balnéaires ; habitat de gardien lié à ces activités, 80 m² de surface de plancher au plus ; commerces de détail de 500 m² de surface de plancher au plus, compatibles avec l'animation du port ; artisanat, bureaux, industrie, entrepôts compatibles avec la vocation de la zone ; infrastructures et aménagements portuaires ; installations classées liées à l'activité de la zone, sans nuisance, bien intégrées ; destinations compatibles avec les orientations d'aménagement et de programmation du PLUm ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "6,5 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `5 m au moins de la limite d'emprise publique des voies ; 10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; installations en superstructure de 3 m au plus au-delà de l'égout du toit ; climatiseurs invisibles des voies publiques ; blanc pur interdit en grande surface ; dans la trame verte et bleue, conserver ou améliorer la qualité paysagère et minimiser les mouvements de terre (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Espaces verts et abords": "Dispositif de compostage pour toute construction d'habitation ou produisant des ordures ménagères fermentescibles (art. 2.4)",
+    "Stationnement": "Normes des dispositions générales (art. 2.5)",
+  },
+  obligations: [
+    O_OAP,
+    "La hauteur des constructions ne dépassera pas 6,5 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies, et à 10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement (art. 2.1.3.1)",
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    O_COMPOSTAGE,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Performance énergétique": BDM_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        O_BDM,
+      ],
+    },
+  },
+};
+
 export const REGLEMENT_PLUM = {
   id: "PLUM",
   nom: "Règlement du plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur",
@@ -608,5 +1104,10 @@ export const REGLEMENT_PLUM = {
   reserve: "Le règlement fait seul foi ; ses dispositions générales, les orientations d'aménagement et de programmation et les documents graphiques le complètent",
   sujets: SUJETS,
   generales: GENERALES,
-  zones: { UAc: UAC, UBe: UBE, UCf: UCF, UDc: UDC, UDf: UDF, UDh: UDH, UPh: UPH, UPm1: UPM1, UZa6: UZA6, UZc: UZC, UZd1: UZD1, "2AU": Z2AU },
+  zones: {
+    UAc: UAC, UBe: UBE, UCf: UCF, UDc: UDC, UDf: UDF, UDh: UDH,
+    UEa: UEA, UEc: UEC, UEd: UED, UEn: UEN, UEp: UEP, UEq: UEQ,
+    UFb2: UFB2, UFb4: UFB4, UFb7: UFB7, UFc1: UFC1, ULd: ULD, UMd: UMD,
+    UPh: UPH, UPm1: UPM1, UZa6: UZA6, UZc: UZC, UZd1: UZD1, "2AU": Z2AU,
+  },
 };

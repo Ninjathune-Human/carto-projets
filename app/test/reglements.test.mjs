@@ -273,8 +273,9 @@ test("fiche_sismique_fidele", () => {
 const CAGNES = { code: "06027", nom: "Cagnes-sur-Mer" };
 const NICE = { code: "06088", nom: "Nice" };
 
-// Sous-zones de Cagnes-sur-Mer dont le tome est fourni (tome 1 : UA à UD ; tome 3 : UP, UZ, 2AU).
-const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UPh", "UPm1", "UZa6", "UZc", "UZd1", "2AU"];
+// Sous-zones de Cagnes-sur-Mer dont le tome est fourni (tome 1 : UA à UD ; tome 2 : UE, UF, UL, UM ; tome 3 : UP, UZ, 2AU).
+const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UEa", "UEc", "UEd", "UEn", "UEp", "UEq",
+  "UFb2", "UFb4", "UFb7", "UFc1", "ULd", "UMd", "UPh", "UPm1", "UZa6", "UZc", "UZd1", "2AU"];
 
 test("reglement_plum_forme", () => {
   assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), ZONES_PLUM);
@@ -306,16 +307,17 @@ test("reglement_plum_forme", () => {
 });
 
 test("reglement_plum_cagnes", () => {
-  // Douze des zones de Cagnes-sur-Mer ont leur fiche ; celles des tomes non fournis (UE, UF, UL, UM, A, N) n'en ont pas.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "UFb7", "UEa", "Na"], [CAGNES]);
+  // Vingt-quatre des zones de Cagnes-sur-Mer ont leur fiche ; celles du tome non repris (A, N) et les sous-zones
+  // absentes de la commune (UFa1) n'en ont pas.
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "Aa", "Na", "UFa1"], [CAGNES]);
   assert.deepEqual(codes, ZONES_PLUM);
   assert.deepEqual(Object.keys(fiche.zones), ZONES_PLUM);
   assert.deepEqual(sansSpecificites, []);
-  for (const code of ["UFb7", "UEa", "Na"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
+  for (const code of ["Aa", "Na", "UFa1"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
 });
 
 test("reglement_plum_fidele_cagnes", () => {
-  // Règles chiffrées recoupées dans le texte du règlement (tomes 1 et 3), zone par zone.
+  // Règles chiffrées recoupées dans le texte du règlement (tomes 1, 2 et 3), zone par zone.
   const { fiche } = ficheZonesPlum(ZONES_PLUM, [CAGNES]);
   const sansCagnes = ficheZonesPlum(ZONES_PLUM, [NICE]).fiche;
   const d = (zone, sujet) => fiche.zones[zone].dispositions[sujet];
@@ -366,42 +368,103 @@ test("reglement_plum_fidele_cagnes", () => {
   assert.match(z("2AU", "Destinations interdites"), /^Dans toute la zone, tout ce que l'article 1\.2 n'admet pas/);
   assert.match(z("2AU", "Implantation par rapport aux voies"), /10 m au moins de la limite de l'emprise publique de l'autoroute A8/);
   assert.match(d("2AU", "Implantation par rapport aux limites séparatives"), /^Non réglementée \(art\. 2\.1\.3\.2\)\. À Cagnes-sur-Mer : 5 m au moins des limites séparatives/);
+  // UEa à UEq, équipements d'intérêt collectif et services publics (tome 2, pages 21 à 165).
+  const hauteur = (m) => `${m} m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)`;
+  assert.equal(z("UEa", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
+  assert.equal(z("UEa", "Hauteur"), hauteur(15));
+  assert.match(z("UEa", "Implantation par rapport aux voies"), /^À l'alignement ou à 5 m au moins de la limite d'emprise publique des voies ; 22 m de l'axe des pénétrantes/);
+  assert.match(z("UEa", "Espaces verts et abords"), /^15 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UEc", "Emprise au sol"), "50 % au plus (art. 2.1.1)");
+  assert.equal(z("UEc", "Hauteur"), hauteur(12));
+  assert.match(z("UEc", "Implantation par rapport aux limites séparatives"), /H\/2, avec 4 m au moins/);
+  assert.equal(z("UEd", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.equal(z("UEd", "Hauteur"), hauteur(12));
+  assert.match(z("UEd", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts/);
+  assert.match(d("UEd", "Espaces verts et abords"), /À Cagnes-sur-Mer : 15 % au moins du terrain en espaces verts, que l'article 2\.4 fixe à 50 % dans le reste de la zone/);
+  assert.equal(z("UEn", "Hauteur"), hauteur(15));
+  assert.match(z("UEn", "Implantation par rapport aux voies"), /22 m au moins de l'axe des pénétrantes/);
+  assert.equal(z("UEp", "Hauteur"), hauteur(15));
+  assert.match(d("UEp", "Hauteur"), /À Cagnes-sur-Mer : hauteur non réglementée pour les équipements d'intérêt collectif et de services publics en lien avec le tramway/);
+  assert.match(z("UEp", "Implantation par rapport aux limites séparatives"), /^À 4 m au moins des limites séparatives ; implantation libre sur un terrain de plus de 2000 m²/);
+  assert.equal(z("UEq", "Hauteur"), hauteur(10));
+  assert.match(z("UEq", "Implantation par rapport aux limites séparatives"), /^À 5 m au moins des limites séparatives/);
+  for (const code of ["UEa", "UEc", "UEd", "UEn", "UEp", "UEq"]) {
+    assert.equal(sansCagnes.zones[code].dispositions["Performance énergétique"], undefined, code);
+    assert.match(d(code, "Aspect extérieur"), /À Cagnes-sur-Mer : l'article 2\.2 ne s'applique pas aux équipements d'intérêt collectif et services publics/, code);
+  }
+  // UFb2, UFb4, UFb7 et UFc1, zones pavillonnaires (tome 2, pages 242 à 252, 269 à 284, 312 à 327 et 352 à 369).
+  assert.equal(z("UFb2", "Emprise au sol"), "50 % au plus (art. 2.1.1)");
+  assert.match(z("UFb2", "Implantation par rapport aux voies"), /6 m au moins de la limite d'emprise publique des voies/);
+  assert.match(z("UFb2", "Espaces verts et abords"), /^25 % au moins du terrain en espaces verts/);
+  assert.equal(z("UFb4", "Emprise au sol"), "20 % au plus (art. 2.1.1)");
+  assert.match(z("UFb4", "Implantation par rapport aux voies"), /8 m au moins pour les routes métropolitaines/);
+  assert.match(z("UFb4", "Espaces verts et abords"), /^60 % au moins du terrain en espaces verts/);
+  assert.match(d("UFb4", "Destinations interdites"), /À Cagnes-sur-Mer : commerces de détail, que l'article 1\.2\.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service, sauf celles que l'article 1\.2 autorise dans le périmètre SR01/);
+  assert.match(d("UFb4", "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : 10 m au moins de la limite du domaine public autoroutier concédé de l'A8/);
+  assert.match(d("UFb4", "Espaces verts et abords"), /À Cagnes-sur-Mer : 50 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UFb7", "Emprise au sol"), "15 % au plus (art. 2.1.1)");
+  assert.match(z("UFb7", "Implantation par rapport aux voies"), /30 m de l'axe de la pénétrante Cagnes-Vence/);
+  assert.match(z("UFb7", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts, dont 35 % en pleine terre/);
+  assert.match(d("UFb7", "Destinations interdites"), /À Cagnes-sur-Mer : commerces de détail, que l'article 1\.2\.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service/);
+  assert.match(d("UFb7", "Espaces verts et abords"), /À Cagnes-sur-Mer : 60 % au moins de la superficie du terrain en espaces verts de pleine terre/);
+  assert.match(z("UFc1", "Emprise au sol"), /^10 % au plus/);
+  assert.match(d("UFc1", "Emprise au sol"), /À Cagnes-sur-Mer : dans le périmètre SR2 du plan de zonage, emprise au sol non réglementée pour les constructions et installations de restauration liées aux activités sportives existantes/);
+  assert.match(d("UFc1", "Espaces verts et abords"), /À Cagnes-sur-Mer : 70 % au moins du terrain en espaces verts de pleine terre/);
+  for (const code of ["UFb2", "UFb4", "UFb7", "UFc1"]) assert.equal(z(code, "Hauteur"), hauteur(7), code);
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    // La hauteur frontale de Cagnes-sur-Mer s'ajoute aux 7 m à l'égout (« En outre »), elle ne les remplace pas.
+    assert.match(d(code, "Hauteur"), /À Cagnes-sur-Mer : en outre, hauteur frontale limitée à 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/, code);
+  }
+  // ULd et UMd, équipements sportifs et de loisirs, portuaires et balnéaires (tome 2, pages 460 à 465 et 499 à 505).
+  assert.equal(z("ULd", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.match(z("ULd", "Hauteur"), /^9 m à l'égout, sauf hauteur précisée au plan de zonage/);
+  assert.match(z("ULd", "Implantation par rapport aux voies"), /50 m au moins de la limite de l'emprise publique de l'autoroute A8/);
+  assert.match(d("ULd", "Hauteur"), /À Cagnes-sur-Mer : équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie : 12 m au plus à l'égout/);
+  assert.equal(z("UMd", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
+  assert.equal(z("UMd", "Hauteur"), hauteur("6,5"));
+  assert.match(z("UMd", "Implantation par rapport aux voies"), /10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement/);
   // Les règles de Cagnes-sur-Mer ne valent pas ailleurs.
   assert.ok(!JSON.stringify(sansCagnes).includes("Cagnes-sur-Mer :"));
   // Obligations que plusieurs zones partagent : écrites à l'identique, pour être réunies dans la note.
   const partagees = (re) => ZONES_PLUM.filter((c) => fiche.zones[c].obligations.some((x) => re.test(x)));
   assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /référentiel BDM/.test(x)))).size, 1);
-  assert.ok(partagees(/référentiel BDM/).length >= 10);
+  assert.ok(partagees(/référentiel BDM/).length >= 22);
   assert.deepEqual(partagees(/eaux pluviales/), ZONES_PLUM);
   assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /eaux pluviales/.test(x)))).size, 1);
 });
 
 test("reglement_plum_obligations_cagnes_coherentes", () => {
   // Dans la note, l'obligation de la zone et celle de la commune se suivent : une obligation chiffrée de zone sur un
-  // article que Cagnes-sur-Mer règle aussi dans ses obligations réserve la spécificité locale.
+  // article que Cagnes-sur-Mer règle aussi dans ses obligations réserve la spécificité locale. Une obligation de
+  // Cagnes-sur-Mer qui s'ajoute à celle de la zone (« En plus de … ») ne la remplace pas : pas de réserve alors.
   for (const [code, z] of Object.entries(REGLEMENT_PLUM.zones)) {
     const k = z.communes["06027"];
     if (!k) continue;
     for (const art of ["2.1.2", "2.1.3.2"]) {
       const re = new RegExp(`\\(art\\. ${art.replace(/\./g, "\\.")}\\)$`);
-      if (!k.obligations.some((o) => re.test(o))) continue;
+      if (!k.obligations.some((o) => re.test(o) && !/^En plus /.test(o))) continue;
       for (const o of z.obligations.filter((x) => re.test(x) && /\d+ m\b/.test(x))) assert.match(o, /spécificité locale/, `${code} : ${o}`);
     }
   }
   const o = (code) => ficheZonesPlum([code], [CAGNES]).fiche.zones[code].obligations.join("\n");
   assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf spécificité locale ou hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m);
   assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 12 m à l'égout \(art\. 2\.1\.2\)$/m);
+  // UFb4, UFb7 et UFc1 : la hauteur frontale de Cagnes-sur-Mer s'ajoute aux 7 m à l'égout (« En outre » dans le texte).
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    assert.match(o(code), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m, code);
+    assert.match(o(code), /^En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/m, code);
+  }
   // UCf : le recul de 22 m de l'axe de la pénétrante et la marge de 30 m entre les deux ronds-points vont ensemble.
   assert.match(o("UCf"), /22 m au moins de l'axe de la pénétrante Cagnes-Vence, et à 30 m au moins de cet axe entre le rond-point du Drakkar et celui des gendarmes d'Ouvéa/);
 });
 
 test("reglement_plum_zones_et_communes", () => {
   // Zones sans fiche écartées ; l'ordre des codes demandés est gardé.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFb7", "UPh"], [CAGNES]);
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFa1", "UPh"], [CAGNES]);
   assert.deepEqual(codes, ["UBe", "UPh"]);
   assert.deepEqual(Object.keys(fiche.zones), ["UBe", "UPh"]);
   assert.deepEqual(sansSpecificites, []);
-  assert.equal(ficheZonesPlum(["UFb7"], [CAGNES]).fiche, null);
+  assert.equal(ficheZonesPlum(["UFa1"], [CAGNES]).fiche, null);
   // Spécificités locales : à la suite de la règle de la sous-zone, sous le nom de la commune.
   const hauteur = fiche.zones.UPh.dispositions.Hauteur;
   assert.match(hauteur, /^15 m au plus, sauf hauteur portée au plan de zonage \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
