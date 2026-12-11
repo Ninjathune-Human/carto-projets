@@ -1,14 +1,13 @@
 // Règlement écrit du PLUm de la Métropole Nice Côte d'Azur : fiches des sous-zones, rédigées à partir du
 // règlement en vigueur après la modification simplifiée n° 3 (11 juillet 2025) et la mise en compatibilité
 // de la ligne 5 du tramway (arrêté préfectoral du 27 juillet 2026) : dispositions générales, tome 1 (zones
-// UA à UD), tome 2 (zones UE, UF, UL et UM) et tome 3 (zones UP, US, UT, UZ, 1AU et 2AU). Modèle et usage :
-// app/reglements.js. Sous-zones à fiche : celles de Cagnes-sur-Mer que ces trois tomes couvrent. Le tome 4
-// (zones A et N) n'est pas repris : ses sous-zones n'ont pas de fiche.
+// UA à UD), tome 2 (zones UE, UF, UL et UM), tome 3 (zones UP, US, UT, UZ, 1AU et 2AU) et tome 4 (zones A et
+// N). Modèle et usage : app/reglements.js. Sous-zones à fiche : les trente-cinq de Cagnes-sur-Mer.
 //
 // Chaque sous-zone a son chapitre (articles 1.1 à 3.2), dont chaque article peut finir par des
 // « spécificités locales » propres à une commune : une fiche porte donc les règles de la sous-zone et, par
 // commune (code INSEE), ce que ses spécificités y ajoutent ou y changent. Une commune absente de `communes`
-// n'a pas ses spécificités reprises : la note le dit.
+// n'a pas ses spécificités reprises : la note le dit. Une commune que le chapitre ne cite pas y figure, vide.
 
 const SUJETS = ["Destinations interdites", "Destinations admises sous conditions", "Mixité sociale et fonctionnelle",
   "Emprise au sol", "Hauteur", "Implantation par rapport aux voies", "Implantation par rapport aux limites séparatives", "Aspect extérieur",
@@ -48,6 +47,13 @@ const O_AUTOROUTE = "Les constructions se tiendront à 10 m au moins de la limit
 const O_BDM = "Toute construction de plus de 500 m² de surface de plancher respectera le référentiel BDM au niveau argent au moins (art. 2.3)";
 const O_T1_T2 = "Dans un périmètre de mixité sociale, une opération de logements de 400 m² de surface de plancher ou plus comptera 40 % au plus de T1 et T2, dont 10 % au plus de T1 (art. 1.3.2)";
 const O_PLEINE_TERRE_40 = "40 % au moins du terrain sera aménagé en espaces verts de pleine terre (art. 2.4)";
+// Zones agricoles et naturelles (tome 4) : tout y est interdit, hors ce que l'article 1.2 admet.
+const A8_BRETELLES = "10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement";
+const INTERDITS_A_N = "Tout ce que l'article 1.2 n'admet pas ; affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur aux documents graphiques, sur 20 m à partir de la largeur actuelle ou future de la voie ; le long des vallons repérés au plan de zonage, toute construction ou installation dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon, même couvert (art. 1.1)";
+const ASPECT_A_N = `${TOITURES_TERRASSES} ; soutènements de 3 m au plus, séparés par des restanques plantées de 1,5 m au moins ; clôtures de 2 m au plus et mur-bahut de 0,50 m au plus, hors équipements collectifs, brise-vues interdits, ouvertures pour la petite faune ; blanc pur interdit en grande surface et pour les murs de clôture ; climatiseurs non visibles des voies publiques (art. 2.2 et cahier de prescriptions architecturales)`;
+const ARTICLE_2_2_OMBRIERES_CAGNES = `${EQUIPEMENTS_HORS_2_2} ; ombrières des places de stationnement faites exclusivement de matériaux végétaux (art. 2.2)`;
+const O_A8_BRETELLES = `Les constructions se tiendront à ${A8_BRETELLES} (art. 2.1.3.1)`;
+const O_COURS_D_EAU = "Toute construction se tiendra à 5 m de l'axe et à 3 m des berges des cours d'eau à ciel ouvert de la trame verte et bleue (art. 2.1.3.1)";
 
 // Sous-zone UPh, zone de projets (tome 3, pages 109 à 119).
 const UPH = {
@@ -1094,6 +1100,385 @@ const UMD = {
   },
 };
 
+// Sous-zone Aa, activités agricoles (tome 4, pages 10 à 18).
+const AA = {
+  sens: "activités agricoles (sous-zone Aa)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages ; équipements d'intérêt collectif et services publics relevant de la sous-destination locaux techniques et industriels des administrations publiques ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "8 % au plus (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout ; annexes de 3 m au plus, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `5 m au moins de la limite d'emprise publique des voies ; ${A8_BRETELLES} ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Espaces verts et abords": "Dans les zones 1, 2 et 3 de la trame verte et bleue, serres agricoles bordées d'une bande végétalisée de 2 m, dans le respect du corridor identifié (art. 2.4)",
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "L'emprise au sol des constructions ne dépassera pas 8 % (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, et celle des annexes 3 m, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "Dans les zones 1, 2 et 3 de la trame verte et bleue, les serres agricoles seront bordées d'une bande végétalisée de 2 m (art. 2.4)",
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Aspect extérieur": `${DEMOLITION_SECTEURS} (art. 2.2.11)`,
+      },
+      obligations: [],
+    },
+  },
+};
+
+// Sous-zone Ac, activités agricoles (tome 4, pages 27 à 38).
+const AC = {
+  sens: "activités agricoles (sous-zone Ac)",
+  dispositions: {
+    "Destinations interdites": "Tout ce que l'article 1.2 n'admet pas ; le long des vallons repérés au plan de zonage, toute construction ou installation dans la zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon, même couvert ; affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur aux documents graphiques, sur 20 m à partir de la largeur actuelle ou future de la voie ; dans les zones 1 et 2 de la trame verte et bleue (enjeux écologiques très fort et fort), annexes aux habitations, sauf celles nécessaires à l'activité agricole (art. 1.1)",
+    "Destinations admises sous conditions": "Constructions et installations agricoles et forestières nécessaires à l'activité, y compris installations classées ; logements nécessaires à l'activité agricole ; équipements d'intérêt collectif limités aux locaux techniques et industriels des administrations publiques et compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte aux espaces naturels et aux paysages ; affouillements et exhaussements liés à une opération autorisée ; extensions mesurées des habitations ; annexes aux habitations sans atteinte aux espaces naturels et aux paysages, hors zones 1 et 2 de la trame verte et bleue sauf habitations nécessaires à l'activité agricole ; nappe alluviale du Var : affouillements et exhaussements sans incidence sur la nappe ; risques naturels : conditions des plans de prévention ; plan d'exposition au bruit : conditions d'isolation acoustique (art. 1.2)",
+    "Emprise au sol": "10 % ; emprise des serres liées aux exploitations agricoles non réglementée, sous réserve de ne pas remettre en cause l'état naturel des sols ; règle sans effet, hors serres, lorsqu'une emprise au sol est précisée au plan de zonage (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout ; annexes de 3 m au plus, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `5 m au moins de la limite d'emprise publique des voies ; ${A8_BRETELLES} ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} ; règle sans effet en cas de marge de recul graphique (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Espaces verts et abords": "Dans les zones 1, 2 et 3 de la trame verte et bleue, serres agricoles bordées d'une bande végétalisée de 2 m, dans le respect du corridor identifié (art. 2.4)",
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "L'emprise au sol des constructions, hors serres agricoles, ne dépassera pas 10 %, sauf emprise précisée au plan de zonage ou spécificité locale (art. 2.1.1)",
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, et celle des annexes 3 m, sauf hauteur précisée au plan de zonage ou spécificité locale (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite d'emprise publique des voies (art. 2.1.3.1)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives, sauf spécificité locale (art. 2.1.3.2)",
+    "Dans les zones 1, 2 et 3 de la trame verte et bleue, les serres agricoles seront bordées d'une bande végétalisée de 2 m (art. 2.4)",
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations admises sous conditions": "changement de destination des bâtiments existants à la date d'approbation du PLUm, repérés au plan de zonage par un triangle bleu, vers un équipement d'intérêt collectif et services publics de la sous-destination établissement d'enseignement, de santé et d'action sociale (art. 1.2.4)",
+        "Emprise au sol": "emprise au sol maximale de 15 % (art. 2.1.1)",
+        "Hauteur": "un dépassement ponctuel peut être autorisé pour les constructions agricoles dont la spécificité technique nécessite une hauteur différente ; en outre, les bâtiments seront en R+1 et la hauteur frontale est limitée à 9 m (art. 2.1.2)",
+        "Implantation par rapport aux limites séparatives": "seules les extensions et les constructions annexes seront admises, ainsi que les constructions de 3,50 m de hauteur au plus dont le linéaire est inférieur à 12 m ; elles devront s'implanter en limite ou à 3 m au moins ; le long d'un cours d'eau, zone non aedificandi de 5 m depuis le haut des berges ; le long d'un canal, fossé ou vallon, zone non aedificandi de 5 m depuis l'axe (art. 2.1.3.2)",
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "L'emprise au sol des constructions ne dépassera pas 15 % (art. 2.1.1)",
+        "En plus de la hauteur à l'égout, les bâtiments seront en R+1 et leur hauteur frontale ne dépassera pas 9 m (art. 2.1.2)",
+        "Seules les extensions et les constructions annexes seront admises, ainsi que les constructions de 3,50 m de hauteur au plus dont le linéaire est inférieur à 12 m ; elles s'implanteront en limite séparative ou à 3 m au moins (art. 2.1.3.2)",
+        "La zone non aedificandi sera de 5 m depuis le haut des berges d'un cours d'eau et de 5 m depuis l'axe d'un canal, fossé ou vallon (art. 2.1.3.2)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Na, espaces naturels (tome 4, pages 48 à 56).
+const NA = {
+  sens: "espaces naturels (sous-zone Na)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages, ou relevant des locaux techniques et industriels des administrations publiques ; activités agricoles, pastorales et forestières sans construction ou installation ; aménagements et équipements d'intérêt public liés à la gestion du fleuve Var et des cours d'eau, ou aux infrastructures de transports du Plan de Déplacements Urbains ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "Non réglementée (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux voies": "recul de 10 m au moins des berges de la Cagne (art. 2.1.3.1)",
+        "Aspect extérieur": ARTICLE_2_2_OMBRIERES_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "Les constructions se tiendront à 10 m au moins des berges de la Cagne (art. 2.1.3.1)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Nb, espaces naturels (tome 4, pages 57 à 68).
+const NB = {
+  sens: "espaces naturels (sous-zone Nb)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": "Extensions mesurées des habitations ; annexes aux habitations de 15 m² de surface de plancher au plus, sans atteinte aux paysages ; constructions et installations légères nécessaires à l'exploitation agricole, pastorale ou forestière ; changement de destination des constructions marquées au plan de zonage d'un triangle vert (en habitation, compatible avec l'activité agricole du terrain et sans atteinte aux paysages) ou d'un triangle orange (en refuge) ; équipements d'intérêt collectif (locaux techniques et industriels des administrations publiques seulement, changements de destination compris), aux mêmes conditions ; affouillements et exhaussements liés à une opération autorisée et, dans la zone de protection de la nappe alluviale du Var, sans incidence sur la nappe ; dans leurs périmètres, conditions des plans de prévention des risques et du plan d'exposition au bruit (art. 1.2)",
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `5 m au moins de la limite de l'emprise publique des voies ; ${A8_BRETELLES} ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Espaces verts et abords": "Dans les espaces de la trame verte et bleue, 80 % des espaces verts en pleine terre, en continuité avec les éléments paysagers existants (art. 2.4)",
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite de l'emprise publique des voies (art. 2.1.3.1)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    "Les annexes aux habitations ne dépasseront pas 15 m² de surface de plancher et ne porteront pas atteinte à la sauvegarde des espaces naturels et des paysages (art. 1.2.4)",
+    "Dans les espaces de la trame verte et bleue, 80 % des espaces verts seront en pleine terre (art. 2.4)",
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations admises sous conditions": "extensions mesurées des constructions destinées à l'habitation limitées à 30 % de la surface de plancher des constructions existantes à la date d'approbation du PLUm et à 75 m² supplémentaires, la surface de plancher finale, extension comprise, ne dépassant pas 250 m² ; l'article 1.2.4 n'admet les piscines que dans d'autres communes (art. 1.2.4)",
+        "Aspect extérieur": ARTICLE_2_2_OMBRIERES_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "Les extensions mesurées des constructions destinées à l'habitation ne dépasseront pas 30 % de la surface de plancher des constructions existantes à la date d'approbation du PLUm et 75 m² supplémentaires, la surface de plancher finale, extension comprise, ne dépassant pas 250 m² (art. 1.2.4)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Nc, espaces naturels (tome 4, pages 69 à 76).
+const NC = {
+  sens: "espaces naturels (sous-zone Nc)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Constructions et installations nécessaires à l'exploitation agricole, pastorale ou forestière ; extensions mesurées des habitations ; annexes aux habitations sans atteinte aux paysages ; changement de destination en habitation des constructions au triangle vert du zonage et équipements d'intérêt collectif et services publics, s'ils sont compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte aux espaces naturels et aux paysages ; locaux techniques et industriels des administrations publiques ; affouillements et exhaussements liés à une opération autorisée ; ${CONDITIONS_RISQUES_ET_BRUIT} ; ${NAPPE_DU_VAR} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `5 m au moins de la limite de l'emprise publique des voies ; ${A8_BRETELLES} ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "5 m au moins des limites séparatives ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Les constructions s'implanteront à 5 m au moins de la limite de l'emprise publique des voies (art. 2.1.3.1)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    "Les constructions s'implanteront à 5 m au moins des limites séparatives (art. 2.1.3.2)",
+    O_PLUVIAL,
+  ],
+  // Le chapitre ne porte aucune spécificité de Cagnes-sur-Mer : la commune figure, vide, parmi celles reprises.
+  communes: {
+    "06027": { nom: "Cagnes-sur-Mer", dispositions: {}, obligations: [] },
+  },
+};
+
+// Sous-zone Nd, espaces naturels (tome 4, pages 77 à 86).
+const ND = {
+  sens: "espaces naturels (sous-zone Nd)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Constructions et installations nécessaires à l'exploitation agricole, pastorale ou forestière ; équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages, pour les locaux techniques de déchetteries, ouvrages publics de réseaux (bassins, stations d'épuration respectant le site), locaux d'administrations ouverts au public (gares) et locaux techniques et industriels des administrations publiques ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur non réglementée pour les locaux techniques et industriels des administrations publiques (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; piscines à 3 m au moins, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage et hors locaux techniques et industriels des administrations publiques (art. 2.1.2)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux voies": `${RETRAIT_CAGNES} (art. 2.1.3.1)`,
+        "Aspect extérieur": ARTICLE_2_2_OMBRIERES_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [],
+    },
+  },
+};
+
+// Sous-zone Ne, espaces naturels (tome 4, pages 87 à 94).
+const NE = {
+  sens: "espaces naturels (sous-zone Ne)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Constructions et installations nécessaires à l'exploitation agricole, notamment maraîchère, pastorale ou forestière ; équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages, à condition qu'ils relèvent de la sous-destination autres équipements recevant du public et soient liés et nécessaires aux cimetières (extensions, locaux, annexes, aménagements) ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; piscines à 3 m au moins de la limite des emprises publiques des voies, comptés depuis le bassin ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": "Soutènements de 3 m au plus, séparés par des restanques plantées de 1,5 m au moins ; clôtures de 2 m au plus et mur-bahut de 0,50 m au plus, hors équipements collectifs, brise-vues interdits, ouvertures pour la petite faune ; blanc pur interdit en grande surface et pour les murs de clôture (art. 2.2 et cahier de prescriptions architecturales)",
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux limites séparatives": `${RETRAIT_CAGNES} (art. 2.1.3.2)`,
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [],
+    },
+  },
+};
+
+// Sous-zone Nf, espaces naturels (tome 4, pages 95 à 103).
+const NF = {
+  sens: "espaces naturels (sous-zone Nf)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics (équipements sportifs, locaux techniques et industriels des administrations publiques et assimilées, autres équipements recevant du public) compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages ; constructions et installations nécessaires à l'exploitation agricole, notamment maraîchère, pastorale ou forestière ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur non réglementée pour les locaux techniques et industriels des administrations publiques et assimilées (art. 2.1.2)",
+    "Implantation par rapport aux voies": "Non réglementée (art. 2.1.3.1)",
+    "Implantation par rapport aux limites séparatives": "Non réglementée ; piscines à 3 m au moins, comptés depuis le bassin (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale, et hors locaux techniques et industriels des administrations publiques et assimilées (art. 2.1.2)",
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations admises sous conditions": "constructions et installations destinées à l'hébergement touristique de type camping de plein air, compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages (art. 1.2.4)",
+        "Hauteur": "3,5 m à l'égout (art. 2.1.2)",
+        "Implantation par rapport aux limites séparatives": `${RETRAIT_CAGNES} (art. 2.1.3.2)`,
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "La hauteur des constructions ne dépassera pas 3,5 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Nlr, espaces naturels (tome 4, pages 139 à 146).
+const NLR = {
+  sens: "espaces naturels (sous-zone Nlr)",
+  dispositions: {
+    "Destinations interdites": "Tout ce que l'article 1.2 n'admet pas (art. 1.1)",
+    "Destinations admises sous conditions": `Constructions et installations à condition de s'inscrire dans l'article R.121-5 du Code de l'urbanisme et d'en respecter les termes ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "3,5 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur des installations nécessaires au fonctionnement du site non réglementée (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée (art. 2.1.3.2)",
+    "Aspect extérieur": `${TOITURES_TERRASSES} ; soutènements de 3 m au plus, séparés par des restanques plantées de 1,5 m au moins ; clôtures de 2,50 m au plus et mur-bahut de 0,50 m au plus, hors équipements collectifs, brise-vues interdits, ouvertures pour la petite faune ; blanc pur interdit en grande surface et pour les murs de clôture ; climatiseurs non visibles des voies publiques (art. 2.2 et cahier de prescriptions architecturales)`,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 3,5 m à l'égout, sauf hauteur précisée au plan de zonage et hors installations nécessaires au fonctionnement du site (art. 2.1.2)",
+    `Les constructions se tiendront à ${A8_BRETELLES}, sauf spécificité locale (art. 2.1.3.1)`,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux voies": "recul de 50 m au moins de la limite de l'emprise publique de l'autoroute A8 (les bretelles de raccordement ne sont pas citées) ; les constructions destinées au stationnement pourront s'implanter à l'alignement, le texte ne disant pas si le recul de 10 m de l'exception de la zone leur reste applicable (art. 2.1.3.1)",
+        "Aspect extérieur": ARTICLE_2_2_OMBRIERES_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "Les constructions se tiendront à 50 m au moins de la limite de l'emprise publique de l'autoroute A8, hors constructions de stationnement (art. 2.1.3.1)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Nn, espaces naturels (tome 4, pages 155 à 162).
+const NN = {
+  sens: "espaces naturels (sous-zone Nn)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages, limités aux sous-destinations équipements sportifs et locaux techniques et industriels des administrations publiques ; constructions et installations nécessaires à l'exploitation agricole, pastorale ou forestière ; activités culturelles, pédagogiques, sportives et de loisirs ou balnéaires, aux mêmes conditions de compatibilité et sauvegarde ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée (art. 2.1.3.2)",
+    "Aspect extérieur": ASPECT_A_N,
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Destinations admises sous conditions": "dans le périmètre de l'OAP Malvan, les autres équipements recevant du public sont autorisés (art. 1.2.4)",
+        "Implantation par rapport aux voies": "recul de 10 m au moins des berges de la Cagne (art. 2.1.3.1)",
+        "Implantation par rapport aux limites séparatives": `${RETRAIT_CAGNES} (art. 2.1.3.2)`,
+        "Aspect extérieur": ARTICLE_2_2_OMBRIERES_CAGNES,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [
+        "Les constructions se tiendront à 10 m au moins des berges de la Cagne (art. 2.1.3.1)",
+      ],
+    },
+  },
+};
+
+// Sous-zone Np, espaces naturels (tome 4, pages 163 à 167).
+const NP = {
+  sens: "espaces naturels (sous-zone Np)",
+  dispositions: {
+    "Destinations interdites": INTERDITS_A_N,
+    "Destinations admises sous conditions": `Constructions et installations d'intérêt collectif et de services publics, sans atteinte à la sauvegarde des espaces naturels et des paysages et relevant des locaux techniques et industriels des administrations publiques et assimilées ; aménagement des plages, si démontable et non pérenne ; affouillements et exhaussements liés à une opération autorisée ; ${NAPPE_DU_VAR} ; ${CONDITIONS_RISQUES_ET_BRUIT} (art. 1.2)`,
+    "Emprise au sol": "Non réglementée (art. 2.1.1)",
+    "Hauteur": "3 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    "Implantation par rapport aux voies": `Non réglementée ; ${A8_BRETELLES} ; ${COURS_D_EAU} (art. 2.1.3.1)`,
+    "Implantation par rapport aux limites séparatives": "Non réglementée (art. 2.1.3.2)",
+    "Aspect extérieur": "Aspect compatible avec l'environnement bâti, insertion dans le paysage et respect de la topographie, pastiche interdit ; blanc pur interdit en grande surface et pour les murs de clôture, imitations de matériaux et enduits rustiques grossiers ou tyroliens interdits ; installations regroupées et peu visibles de l'espace public ; dans la trame verte et bleue, qualité paysagère conservée ou améliorée et mouvements de terre minimisés (art. 2.2)",
+    "Stationnement": "Non réglementé (art. 2.5)",
+  },
+  obligations: [
+    "La hauteur des constructions ne dépassera pas 3 m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)",
+    O_A8_BRETELLES,
+    O_COURS_D_EAU,
+    O_PLUVIAL,
+  ],
+  communes: {
+    "06027": {
+      nom: "Cagnes-sur-Mer",
+      dispositions: {
+        "Implantation par rapport aux limites séparatives": `${RETRAIT_CAGNES} (art. 2.1.3.2)`,
+        "Aspect extérieur": `${EQUIPEMENTS_HORS_2_2} (art. 2.2)`,
+        "Espaces verts et abords": DEMOLITION_CAGNES,
+      },
+      obligations: [],
+    },
+  },
+};
+
 export const REGLEMENT_PLUM = {
   id: "PLUM",
   nom: "Règlement du plan local d'urbanisme métropolitain (PLUm) de la Métropole Nice Côte d'Azur",
@@ -1109,5 +1494,6 @@ export const REGLEMENT_PLUM = {
     UEa: UEA, UEc: UEC, UEd: UED, UEn: UEN, UEp: UEP, UEq: UEQ,
     UFb2: UFB2, UFb4: UFB4, UFb7: UFB7, UFc1: UFC1, ULd: ULD, UMd: UMD,
     UPh: UPH, UPm1: UPM1, UZa6: UZA6, UZc: UZC, UZd1: UZD1, "2AU": Z2AU,
+    Aa: AA, Ac: AC, Na: NA, Nb: NB, Nc: NC, Nd: ND, Ne: NE, Nf: NF, Nlr: NLR, Nn: NN, Np: NP,
   },
 };
