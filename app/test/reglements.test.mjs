@@ -273,8 +273,13 @@ test("fiche_sismique_fidele", () => {
 const CAGNES = { code: "06027", nom: "Cagnes-sur-Mer" };
 const NICE = { code: "06088", nom: "Nice" };
 
+// Sous-zones de Cagnes-sur-Mer (tome 1 : UA à UD ; tome 2 : UE, UF, UL, UM ; tome 3 : UP, UZ, 2AU ; tome 4 : A, N).
+const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UEa", "UEc", "UEd", "UEn", "UEp", "UEq",
+  "UFb2", "UFb4", "UFb7", "UFc1", "ULd", "UMd", "UPh", "UPm1", "UZa6", "UZc", "UZd1", "2AU",
+  "Aa", "Ac", "Na", "Nb", "Nc", "Nd", "Ne", "Nf", "Nlr", "Nn", "Np"];
+
 test("reglement_plum_forme", () => {
-  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), ["UPh", "UBe"]);
+  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), ZONES_PLUM);
   assert.match(REGLEMENT_PLUM.approbation, /modification simplifiée n° 3 du 11 juillet 2025/);
   assert.match(REGLEMENT_PLUM.approbation, /27 juillet 2026/);
   assert.equal(REGLEMENT_PLUM.lien, "https://www.nicecotedazur.org/services/urbanisme/plum/plu-metropolitain-en-vigueur/");
@@ -283,8 +288,17 @@ test("reglement_plum_forme", () => {
     "Espaces verts et abords", "Stationnement", "Performance énergétique", "Équipements d'intérêt collectif et services publics"]);
   // Chaque fiche tirée du règlement est saine : sujets connus, articles cités, pas de tiret cadratin.
   for (const communes of [[CAGNES], [NICE], []]) {
-    const { fiche } = ficheZonesPlum(["UPh", "UBe"], communes);
+    const { fiche } = ficheZonesPlum(ZONES_PLUM, communes);
     assert.deepEqual(problemesFiche(fiche), [], communes.map((c) => c.nom).join());
+  }
+  // Chaque sous-zone dit au moins ses destinations, son gabarit, ses implantations et son stationnement.
+  const OBLIGATOIRES = ["Destinations interdites", "Destinations admises sous conditions", "Emprise au sol", "Hauteur",
+    "Implantation par rapport aux voies", "Implantation par rapport aux limites séparatives", "Stationnement"];
+  for (const [code, z] of Object.entries(REGLEMENT_PLUM.zones)) {
+    for (const s of OBLIGATOIRES) assert.ok(z.dispositions[s], `${code} : ${s}`);
+    assert.ok(z.sens.includes(code), `${code} : sens`);
+    assert.ok(z.obligations.length >= 2, `${code} : obligations`);
+    for (const t of [...Object.values(z.dispositions), ...z.obligations]) assert.doesNotMatch(t, /\.$/, `${code} : ${t.slice(-30)}`);
   }
   for (const z of Object.values(REGLEMENT_PLUM.zones)) {
     for (const c of Object.values(z.communes)) {
@@ -293,13 +307,326 @@ test("reglement_plum_forme", () => {
   }
 });
 
+test("reglement_plum_cagnes", () => {
+  // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les sous-zones absentes de la commune (Ab, Ns, UFa1)
+  // n'en ont pas.
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "Ab", "Ns", "UFa1"], [CAGNES]);
+  assert.deepEqual(codes, ZONES_PLUM);
+  assert.deepEqual(Object.keys(fiche.zones), ZONES_PLUM);
+  assert.deepEqual(sansSpecificites, []);
+  for (const code of ["Ab", "Ns", "UFa1"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
+});
+
+test("reglement_plum_fidele_cagnes", () => {
+  // Règles chiffrées recoupées dans le texte du règlement (tomes 1 à 4), zone par zone.
+  const { fiche } = ficheZonesPlum(ZONES_PLUM, [CAGNES]);
+  const sansCagnes = ficheZonesPlum(ZONES_PLUM, [NICE]).fiche;
+  const d = (zone, sujet) => fiche.zones[zone].dispositions[sujet];
+  const z = (zone, sujet) => sansCagnes.zones[zone].dispositions[sujet];
+  const o = (zone) => fiche.zones[zone].obligations.join("\n");
+  // UAc, vieilles villes et vieux villages (tome 1, pages 49 à 65).
+  assert.equal(z("UAc", "Hauteur"), "12 m à l'égout (art. 2.1.2)");
+  assert.match(d("UAc", "Hauteur"), /À Cagnes-sur-Mer : .*7 m au plus si aucune construction n'est présente sur les parcelles voisines.*secteur cœur de ville.*10 m à l'égout au plus, bâtiments en R\+2/);
+  assert.match(z("UAc", "Aspect extérieur"), /^Communes du littoral : /);
+  assert.match(d("UAc", "Stationnement"), /^Non réglementé \(art\. 2\.5\)\. À Cagnes-sur-Mer : habitation : 1 place pour 60 m²/);
+  // UCf, quartiers urbains denses discontinus (tome 1, pages 321 à 340).
+  assert.match(z("UCf", "Emprise au sol"), /^40 % ; /);
+  assert.match(z("UCf", "Hauteur"), /^15 m à l'égout/);
+  assert.match(z("UCf", "Implantation par rapport aux limites séparatives"), /^À 4 m au moins des limites séparatives/);
+  assert.match(d("UCf", "Hauteur"), /À Cagnes-sur-Mer : bâtiments en R\+4/);
+  assert.match(d("UCf", "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : recul de 22 m au moins de l'axe de la pénétrante Cagnes-Vence/);
+  // UDc, UDf et UDh, quartiers résidentiels (tome 1, pages 401 à 414, 437 à 453 et 470 à 486).
+  assert.equal(z("UDc", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.match(z("UDc", "Hauteur"), /^12 m à l'égout au plus/);
+  assert.match(z("UDc", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts, dont 35 % du terrain en pleine terre/);
+  assert.match(d("UDc", "Implantation par rapport aux limites séparatives"), /^À 5 m au moins des limites séparatives.*À Cagnes-sur-Mer : 6 m au moins au lieu de 5 m \(art\. 2\.1\.3\.2\)$/);
+  assert.equal(z("UDf", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.match(z("UDf", "Hauteur"), /^9 m à l'égout, soit R\+2/);
+  assert.match(z("UDf", "Implantation par rapport aux voies"), /20 m au moins de l'axe de la voie de l'autoroute A8 la plus proche/);
+  assert.match(d("UDf", "Destinations interdites"), /À Cagnes-sur-Mer : commerces de détail également interdits, que l'article 1\.2\.4 admet dans le reste de la zone jusqu'à 300 m²/);
+  assert.match(d("UDf", "Implantation par rapport aux limites séparatives"), /À Cagnes-sur-Mer : recul de 5 m au moins ; seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire/);
+  assert.equal(z("UDh", "Emprise au sol"), "15 % au plus (art. 2.1.1)");
+  assert.match(z("UDh", "Hauteur"), /^9 m à l'égout/);
+  assert.match(d("UDh", "Hauteur"), /À Cagnes-sur-Mer : 12 m à l'égout \(art\. 2\.1\.2\)$/);
+  assert.match(z("UDh", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue ; 60 % de ces espaces verts en pleine terre dans la trame verte et bleue/);
+  for (const code of ["UDc", "UDf", "UDh"]) assert.match(o(code), /^40 % au moins du terrain sera aménagé en espaces verts de pleine terre \(art\. 2\.4\)$/m, code);
+  // UPm1, zone de projets (tome 3, pages 149 à 164) : gabarits renvoyés aux documents graphiques.
+  assert.match(z("UPm1", "Emprise au sol"), /polygones d'implantation des documents graphiques/);
+  assert.doesNotMatch(z("UPm1", "Hauteur"), /\d+ m\b/, "aucune hauteur chiffrée dans le texte");
+  assert.match(d("UPm1", "Espaces verts et abords"), /À Cagnes-sur-Mer : 50 % au moins de la superficie du terrain en espaces verts de pleine terre/);
+  // UZa6, UZc et UZd1, zones d'activités économiques (tome 3, pages 396 à 405, 502 à 511 et 512 à 522).
+  assert.equal(z("UZa6", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.match(z("UZa6", "Hauteur"), /^12 m à l'égout/);
+  assert.match(z("UZa6", "Espaces verts et abords"), /^40 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UZc", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
+  assert.equal(d("UZc", "Emprise au sol"), "Non réglementée (art. 2.1.1). À Cagnes-sur-Mer : 35 % au plus (art. 2.1.1)");
+  assert.match(d("UZc", "Hauteur"), /À Cagnes-sur-Mer : bâtiments en R\+3, hauteur à l'égout de 13 m/);
+  assert.match(d("UZc", "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : 5 m au moins de l'alignement des voies/);
+  assert.match(d("UZc", "Espaces verts et abords"), /À Cagnes-sur-Mer : 35 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UZd1", "Hauteur"), "Hauteur maximale à l'égout précisée au plan de zonage (art. 2.1.2)");
+  assert.match(z("UZd1", "Destinations admises sous conditions"), /gardiennage du site, de 80 m² de surface de plancher au plus/);
+  // 2AU, zone fermée à l'urbanisation (tome 3, pages 606 à 610).
+  assert.match(z("2AU", "Destinations interdites"), /^Dans toute la zone, tout ce que l'article 1\.2 n'admet pas/);
+  assert.match(z("2AU", "Implantation par rapport aux voies"), /10 m au moins de la limite de l'emprise publique de l'autoroute A8/);
+  assert.match(d("2AU", "Implantation par rapport aux limites séparatives"), /^Non réglementée \(art\. 2\.1\.3\.2\)\. À Cagnes-sur-Mer : 5 m au moins des limites séparatives/);
+  // UEa à UEq, équipements d'intérêt collectif et services publics (tome 2, pages 21 à 165).
+  const hauteur = (m) => `${m} m à l'égout, sauf hauteur précisée au plan de zonage (art. 2.1.2)`;
+  assert.equal(z("UEa", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
+  assert.equal(z("UEa", "Hauteur"), hauteur(15));
+  assert.match(z("UEa", "Implantation par rapport aux voies"), /^À l'alignement ou à 5 m au moins de la limite d'emprise publique des voies ; 22 m de l'axe des pénétrantes/);
+  assert.match(z("UEa", "Espaces verts et abords"), /^15 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UEc", "Emprise au sol"), "50 % au plus (art. 2.1.1)");
+  assert.equal(z("UEc", "Hauteur"), hauteur(12));
+  assert.match(z("UEc", "Implantation par rapport aux limites séparatives"), /H\/2, avec 4 m au moins/);
+  assert.equal(z("UEd", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.equal(z("UEd", "Hauteur"), hauteur(12));
+  assert.match(z("UEd", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts/);
+  assert.match(d("UEd", "Espaces verts et abords"), /À Cagnes-sur-Mer : 15 % au moins du terrain en espaces verts, que l'article 2\.4 fixe à 50 % dans le reste de la zone/);
+  assert.equal(z("UEn", "Hauteur"), hauteur(15));
+  assert.match(z("UEn", "Implantation par rapport aux voies"), /22 m au moins de l'axe des pénétrantes/);
+  assert.equal(z("UEp", "Hauteur"), hauteur(15));
+  assert.match(d("UEp", "Hauteur"), /À Cagnes-sur-Mer : hauteur non réglementée pour les équipements d'intérêt collectif et de services publics en lien avec le tramway/);
+  assert.match(z("UEp", "Implantation par rapport aux limites séparatives"), /^À 4 m au moins des limites séparatives ; implantation libre sur un terrain de plus de 2000 m²/);
+  assert.equal(z("UEq", "Hauteur"), hauteur(10));
+  assert.match(z("UEq", "Implantation par rapport aux limites séparatives"), /^À 5 m au moins des limites séparatives/);
+  for (const code of ["UEa", "UEc", "UEd", "UEn", "UEp", "UEq"]) {
+    assert.equal(sansCagnes.zones[code].dispositions["Performance énergétique"], undefined, code);
+    assert.match(d(code, "Aspect extérieur"), /À Cagnes-sur-Mer : l'article 2\.2 ne s'applique pas aux équipements d'intérêt collectif et services publics/, code);
+  }
+  // UFb2, UFb4, UFb7 et UFc1, zones pavillonnaires (tome 2, pages 242 à 252, 269 à 284, 312 à 327 et 352 à 369).
+  assert.equal(z("UFb2", "Emprise au sol"), "50 % au plus (art. 2.1.1)");
+  assert.match(z("UFb2", "Implantation par rapport aux voies"), /6 m au moins de la limite d'emprise publique des voies/);
+  assert.match(z("UFb2", "Espaces verts et abords"), /^25 % au moins du terrain en espaces verts/);
+  assert.equal(z("UFb4", "Emprise au sol"), "20 % au plus (art. 2.1.1)");
+  assert.match(z("UFb4", "Implantation par rapport aux voies"), /8 m au moins pour les routes métropolitaines/);
+  assert.match(z("UFb4", "Espaces verts et abords"), /^60 % au moins du terrain en espaces verts/);
+  assert.match(d("UFb4", "Destinations interdites"), /À Cagnes-sur-Mer : commerces de détail, que l'article 1\.2\.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service, sauf celles que l'article 1\.2 autorise dans le périmètre SR01/);
+  assert.match(d("UFb4", "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : 10 m au moins de la limite du domaine public autoroutier concédé de l'A8/);
+  assert.match(d("UFb4", "Espaces verts et abords"), /À Cagnes-sur-Mer : 50 % au moins du terrain en espaces verts de pleine terre/);
+  assert.equal(z("UFb7", "Emprise au sol"), "15 % au plus (art. 2.1.1)");
+  assert.match(z("UFb7", "Implantation par rapport aux voies"), /30 m de l'axe de la pénétrante Cagnes-Vence/);
+  assert.match(z("UFb7", "Espaces verts et abords"), /^50 % au moins du terrain en espaces verts, dont 35 % en pleine terre/);
+  assert.match(d("UFb7", "Destinations interdites"), /À Cagnes-sur-Mer : commerces de détail, que l'article 1\.2\.4 admet dans le reste de la zone jusqu'à 500 m² de surface de plancher, et activités de service/);
+  assert.match(d("UFb7", "Espaces verts et abords"), /À Cagnes-sur-Mer : 60 % au moins de la superficie du terrain en espaces verts de pleine terre/);
+  assert.match(z("UFc1", "Emprise au sol"), /^10 % au plus/);
+  assert.match(d("UFc1", "Emprise au sol"), /À Cagnes-sur-Mer : dans le périmètre SR2 du plan de zonage, emprise au sol non réglementée pour les constructions et installations de restauration liées aux activités sportives existantes/);
+  assert.match(d("UFc1", "Espaces verts et abords"), /À Cagnes-sur-Mer : 70 % au moins du terrain en espaces verts de pleine terre/);
+  for (const code of ["UFb2", "UFb4", "UFb7", "UFc1"]) assert.equal(z(code, "Hauteur"), hauteur(7), code);
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    // La hauteur frontale de Cagnes-sur-Mer s'ajoute aux 7 m à l'égout (« En outre »), elle ne les remplace pas.
+    assert.match(d(code, "Hauteur"), /À Cagnes-sur-Mer : en outre, hauteur frontale limitée à 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/, code);
+  }
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    // Les dépôts ne sont interdits que s'ils ne sont pas admis à l'article 1.2, comme les installations classées.
+    assert.match(z(code, "Destinations interdites"), / ; dépôts [^;]*, installations classées, sauf ce que l'article 1\.2 admet ; /, code);
+    assert.doesNotMatch(z(code, "Destinations interdites"), /carrières, dépôts/, code);
+    assert.match(z(code, "Destinations interdites"), /caravanes isolées/, code);
+    assert.ok(z(code, "Destinations interdites").length <= 900, code);
+  }
+  for (const code of ["UFb4", "UFb7"]) {
+    // Le texte ne dit pas si le recul de 3 m de Cagnes-sur-Mer vise les seules annexes : la règle le dit.
+    assert.match(d(code, "Implantation par rapport aux limites séparatives"), /recul de 3 m au moins[^;]*, le texte ne disant pas si ce recul vaut pour toute construction, au lieu des 5 m de la zone, ou pour les seules annexes ; /, code);
+  }
+  // ULd et UMd, équipements sportifs et de loisirs, portuaires et balnéaires (tome 2, pages 460 à 465 et 499 à 505).
+  assert.equal(z("ULd", "Emprise au sol"), "30 % au plus (art. 2.1.1)");
+  assert.match(z("ULd", "Hauteur"), /^9 m à l'égout, sauf hauteur précisée au plan de zonage/);
+  assert.match(z("ULd", "Implantation par rapport aux voies"), /50 m au moins de la limite de l'emprise publique de l'autoroute A8/);
+  assert.match(d("ULd", "Hauteur"), /À Cagnes-sur-Mer : équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie : 12 m au plus à l'égout/);
+  assert.equal(z("UMd", "Emprise au sol"), "Non réglementée (art. 2.1.1)");
+  assert.equal(z("UMd", "Hauteur"), hauteur("6,5"));
+  assert.match(z("UMd", "Implantation par rapport aux voies"), /10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement/);
+  // Dans toutes les zones, le règlement n'interdit les dépôts de matériaux et de ferraille que s'ils ne sont pas
+  // admis à l'article 1.2 : une fiche qui les cite parmi les interdits porte cette réserve avant la proposition suivante.
+  for (const code of ZONES_PLUM) {
+    const depots = z(code, "Destinations interdites").match(/dépôts (?:de matériaux|de ferraille|et déversements)(?:(?! ; |, affouillements).)*/);
+    if (depots) assert.match(depots[0], /article 1\.2/, `${code} : ${depots[0]}`);
+  }
+  // UPh : le stockage des véhicules hors d'usage est interdit sans réserve.
+  assert.match(z("UPh", "Destinations interdites"), /dépôts de matériaux et de ferraille que l'article 1\.2 n'admet pas, stockage de véhicules hors d'usage, /);
+  // Tome 4, zones agricoles (A) et naturelles (N), pages 10 à 167 : tout y est interdit, hors ce que l'article 1.2 admet.
+  const A_N = ["Aa", "Ac", "Na", "Nb", "Nc", "Nd", "Ne", "Nf", "Nlr", "Nn", "Np"];
+  const sauf = (...codes) => A_N.filter((c) => !codes.includes(c));
+  for (const code of A_N) {
+    assert.match(z(code, "Destinations interdites"), /^Tout ce que l'article 1\.2 n'admet pas/, code);
+    assert.equal(z(code, "Stationnement"), "Non réglementé (art. 2.5)", code);
+    // Articles « non réglementé » : aucune règle de zone pour la mixité ni la performance énergétique.
+    for (const sujet of ["Mixité sociale et fonctionnelle", "Performance énergétique"]) assert.equal(z(code, sujet), undefined, `${code} : ${sujet}`);
+  }
+  for (const code of sauf("Nlr")) {
+    assert.match(z(code, "Destinations interdites"), /affouillements de plus de 3 m en bordure des voies repérées par une bande de couleur aux documents graphiques, sur 20 m /, code);
+    assert.match(z(code, "Destinations interdites"), /zone non aedificandi de 2,50 m de part et d'autre de l'axe du vallon/, code);
+  }
+  assert.equal(z("Nlr", "Destinations interdites"), "Tout ce que l'article 1.2 n'admet pas (art. 1.1)");
+  // Destinations admises : les seuils et les usages propres à chaque sous-zone.
+  const admises = (code) => z(code, "Destinations admises sous conditions");
+  const admisesCagnes = (code) => d(code, "Destinations admises sous conditions");
+  assert.match(admises("Aa"), /^Équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages ; équipements d'intérêt collectif et services publics relevant de la sous-destination locaux techniques et industriels des administrations publiques ; dans la zone de protection de la nappe alluviale du Var/);
+  assert.doesNotMatch(admises("Aa"), /agricoles? nécessaires|logements|extensions|annexes/);
+  assert.match(admises("Na"), /, ou relevant des locaux techniques et industriels des administrations publiques ; activités agricoles, pastorales et forestières sans construction ou installation ; aménagements et équipements d'intérêt public liés à la gestion du fleuve Var et des cours d'eau, ou aux infrastructures de transports du Plan de Déplacements Urbains ; affouillements et exhaussements liés à une opération autorisée ; /);
+  assert.match(admises("Nc"), /^Constructions et installations nécessaires à l'exploitation agricole, pastorale ou forestière ; extensions mesurées des habitations ; annexes aux habitations sans atteinte aux paysages ; changement de destination en habitation des constructions au triangle vert du zonage et équipements d'intérêt collectif et services publics, s'ils sont compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte aux espaces naturels et aux paysages ; locaux techniques et industriels des administrations publiques ; /);
+  assert.match(z("Ac", "Destinations interdites"), /dans les zones 1 et 2 de la trame verte et bleue \(enjeux écologiques très fort et fort\), annexes aux habitations, sauf celles nécessaires à l'activité agricole \(art\. 1\.1\)$/);
+  assert.match(admises("Ac"), /logements nécessaires à l'activité agricole/);
+  assert.match(admises("Ac"), /annexes aux habitations sans atteinte aux espaces naturels et aux paysages, hors zones 1 et 2 de la trame verte et bleue sauf habitations nécessaires à l'activité agricole/);
+  assert.match(admisesCagnes("Ac"), /À Cagnes-sur-Mer : changement de destination des bâtiments existants à la date d'approbation du PLUm, repérés au plan de zonage par un triangle bleu, vers un équipement .* établissement d'enseignement, de santé et d'action sociale/);
+  assert.match(admises("Nb"), /annexes aux habitations de 15 m² de surface de plancher au plus/);
+  assert.match(admises("Nb"), /triangle vert \(en habitation, [^)]*\) ou d'un triangle orange \(en refuge\)/);
+  assert.match(admisesCagnes("Nb"), /À Cagnes-sur-Mer : extensions mesurées des constructions destinées à l'habitation limitées à 30 % de la surface de plancher des constructions existantes à la date d'approbation du PLUm et à 75 m² supplémentaires, la surface de plancher finale, extension comprise, ne dépassant pas 250 m²/);
+  assert.match(admises("Nd"), /locaux techniques de déchetteries, ouvrages publics de réseaux \(bassins, stations d'épuration respectant le site\), locaux d'administrations ouverts au public \(gares\) et locaux techniques et industriels des administrations publiques/);
+  assert.match(admises("Ne"), /sous-destination autres équipements recevant du public et soient liés et nécessaires aux cimetières/);
+  assert.match(admises("Nf"), /\(équipements sportifs, locaux techniques et industriels des administrations publiques et assimilées, autres équipements recevant du public\)/);
+  assert.match(admisesCagnes("Nf"), /À Cagnes-sur-Mer : constructions et installations destinées à l'hébergement touristique de type camping de plein air/);
+  assert.match(admises("Nlr"), /^Constructions et installations à condition de s'inscrire dans l'article R\.121-5 du Code de l'urbanisme/);
+  assert.match(admises("Nn"), /limités aux sous-destinations équipements sportifs et locaux techniques et industriels des administrations publiques/);
+  assert.match(admisesCagnes("Nn"), /À Cagnes-sur-Mer : dans le périmètre de l'OAP Malvan, les autres équipements recevant du public sont autorisés/);
+  assert.match(admises("Np"), /aménagement des plages, si démontable et non pérenne/);
+  // Les secteurs Nap et Ncp ont leur propre code au plan de zonage : leurs règles réservées ne sont pas dans Na et Nc.
+  assert.doesNotMatch(JSON.stringify(REGLEMENT_PLUM.zones.Na), /Nap|franchissement|ponts/);
+  assert.doesNotMatch(JSON.stringify(REGLEMENT_PLUM.zones.Nc), /Ncp|refuge/);
+  // Nc : le chapitre ne porte aucune spécificité de Cagnes-sur-Mer ; la commune y figure, vide, pour que la note
+  // ne dise pas ses spécificités non reprises.
+  assert.deepEqual(REGLEMENT_PLUM.zones.Nc.communes, { "06027": { nom: "Cagnes-sur-Mer", dispositions: {}, obligations: [] } });
+  assert.deepEqual(ficheZonesPlum(["Nc"], [CAGNES]).sansSpecificites, []);
+  assert.deepEqual(ficheZonesPlum(["Nc"], [NICE]).sansSpecificites, ["Nice"]);
+  // Emprise au sol.
+  assert.equal(z("Aa", "Emprise au sol"), "8 % au plus (art. 2.1.1)");
+  assert.match(z("Ac", "Emprise au sol"), /^10 % ; emprise des serres liées aux exploitations agricoles non réglementée/);
+  assert.match(d("Ac", "Emprise au sol"), /À Cagnes-sur-Mer : emprise au sol maximale de 15 %/);
+  for (const code of sauf("Aa", "Ac")) assert.equal(z(code, "Emprise au sol"), "Non réglementée (art. 2.1.1)", code);
+  // Hauteur.
+  for (const code of ["Aa", "Ac"]) assert.equal(z(code, "Hauteur"), "7 m à l'égout ; annexes de 3 m au plus, sauf hauteur précisée au plan de zonage (art. 2.1.2)", code);
+  assert.match(d("Ac", "Hauteur"), /À Cagnes-sur-Mer : un dépassement ponctuel peut être autorisé pour les constructions agricoles .* ; en outre, les bâtiments seront en R\+1 et la hauteur frontale est limitée à 9 m/);
+  assert.equal(z("Na", "Hauteur"), "Non réglementée (art. 2.1.2)");
+  for (const code of ["Nb", "Nc", "Ne", "Nn"]) assert.equal(z(code, "Hauteur"), hauteur("7"), code);
+  assert.equal(z("Np", "Hauteur"), hauteur("3"));
+  for (const code of ["Nd", "Nf"]) assert.match(z(code, "Hauteur"), /^7 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur non réglementée pour les locaux techniques et industriels des administrations publiques/, code);
+  assert.match(d("Nf", "Hauteur"), /À Cagnes-sur-Mer : 3,5 m à l'égout \(art\. 2\.1\.2\)$/);
+  assert.equal(z("Nlr", "Hauteur"), "3,5 m à l'égout, sauf hauteur précisée au plan de zonage ; hauteur des installations nécessaires au fonctionnement du site non réglementée (art. 2.1.2)");
+  // Implantations : 5 m dans les zones Aa, Ac, Nb et Nc, non réglementées ailleurs ; l'autoroute et les cours d'eau en exception.
+  const A8 = "10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement";
+  for (const code of ["Aa", "Ac", "Nb", "Nc"]) {
+    assert.match(z(code, "Implantation par rapport aux voies"), /^5 m au moins de la limite (?:d'|de l')emprise publique des voies ; /, code);
+    assert.match(z(code, "Implantation par rapport aux limites séparatives"), /^5 m au moins des limites séparatives/, code);
+  }
+  for (const code of sauf("Aa", "Ac", "Nb", "Nc")) {
+    assert.match(z(code, "Implantation par rapport aux voies"), /^Non réglementée/, code);
+    assert.match(z(code, "Implantation par rapport aux limites séparatives"), /^Non réglementée/, code);
+  }
+  assert.equal(z("Nf", "Implantation par rapport aux voies"), "Non réglementée (art. 2.1.3.1)");
+  for (const code of sauf("Nf")) {
+    assert.ok(z(code, "Implantation par rapport aux voies").includes(A8), code);
+    assert.match(z(code, "Implantation par rapport aux voies"), /recul de 5 m de l'axe et de 3 m des berges des cours d'eau à ciel ouvert de la trame verte et bleue/, code);
+  }
+  for (const code of ["Na", "Nn"]) assert.match(d(code, "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : recul de 10 m au moins des berges de la Cagne/, code);
+  assert.match(d("Nlr", "Implantation par rapport aux voies"), /À Cagnes-sur-Mer : recul de 50 m au moins de la limite de l'emprise publique de l'autoroute A8 .* les constructions destinées au stationnement pourront s'implanter à l'alignement, le texte ne disant pas si le recul de 10 m de l'exception de la zone leur reste applicable/);
+  // Piscines : 3 m des voies et des limites séparatives là où l'article le dit.
+  for (const code of ["Ac", "Nb", "Nc", "Nd", "Ne"]) assert.match(z(code, "Implantation par rapport aux voies"), /piscines à 3 m au moins(?: de la limite des emprises publiques des voies)?, comptés depuis le bassin/, code);
+  for (const code of ["Ac", "Nb", "Nc", "Nd", "Ne", "Nf"]) assert.match(z(code, "Implantation par rapport aux limites séparatives"), /piscines à 3 m au moins, comptés depuis le bassin/, code);
+  for (const code of ["Aa", "Na", "Nlr", "Nn", "Np"]) assert.doesNotMatch(JSON.stringify(sansCagnes.zones[code].dispositions), /piscines/, code);
+  assert.match(d("Ac", "Implantation par rapport aux limites séparatives"), /À Cagnes-sur-Mer : seules les extensions et les constructions annexes seront admises, ainsi que les constructions de 3,50 m de hauteur au plus dont le linéaire est inférieur à 12 m ; elles devront s'implanter en limite ou à 3 m au moins, le texte ne disant pas si cette restriction, placée à l'article des limites séparatives, vaut au-delà des abords des limites ; le long d'un cours d'eau, zone non aedificandi de 5 m depuis le haut des berges ; le long d'un canal, fossé ou vallon, zone non aedificandi de 5 m depuis l'axe/);
+  // Aspect extérieur : les plafonds de clôture ne valent pas pour les équipements collectifs ; 2,50 m en Nlr.
+  for (const code of sauf("Nlr", "Np")) assert.match(z(code, "Aspect extérieur"), /soutènements de 3 m au plus, séparés par des restanques plantées de 1,5 m au moins ; clôtures de 2 m au plus et mur-bahut de 0,50 m au plus, hors équipements collectifs, /i, code);
+  assert.match(z("Nlr", "Aspect extérieur"), /clôtures de 2,50 m au plus et mur-bahut de 0,50 m au plus, hors équipements collectifs, /);
+  assert.doesNotMatch(z("Np", "Aspect extérieur"), /clôtures de|soutènements/);
+  // Espaces verts : serres en zone agricole, pleine terre en Nb, rien ailleurs hors la spécificité de Cagnes-sur-Mer.
+  for (const code of ["Aa", "Ac"]) assert.match(z(code, "Espaces verts et abords"), /^Dans les zones 1, 2 et 3 de la trame verte et bleue, serres agricoles bordées d'une bande végétalisée de 2 m/, code);
+  assert.match(z("Nb", "Espaces verts et abords"), /^Dans les espaces de la trame verte et bleue, 80 % des espaces verts en pleine terre/);
+  for (const code of sauf("Aa", "Ac", "Nb")) assert.equal(z(code, "Espaces verts et abords"), undefined, code);
+  for (const code of sauf("Aa", "Nc")) assert.match(d(code, "Espaces verts et abords"), /À Cagnes-sur-Mer : secteurs du plan de zonage où le permis peut être subordonné à la démolition/, code);
+  // Les règles de Cagnes-sur-Mer ne valent pas ailleurs.
+  assert.ok(!JSON.stringify(sansCagnes).includes("Cagnes-sur-Mer :"));
+  // Obligations que plusieurs zones partagent : écrites à l'identique, pour être réunies dans la note.
+  const partagees = (re) => ZONES_PLUM.filter((c) => fiche.zones[c].obligations.some((x) => re.test(x)));
+  assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /référentiel BDM/.test(x)))).size, 1);
+  // Le référentiel BDM est une spécificité de Cagnes-sur-Mer des zones urbaines : ni 2AU, ni les zones A et N ne la portent.
+  assert.deepEqual(partagees(/référentiel BDM/), ZONES_PLUM.filter((c) => /^U/.test(c)));
+  assert.deepEqual(partagees(/eaux pluviales/), ZONES_PLUM);
+  assert.equal(new Set(ZONES_PLUM.flatMap((c) => fiche.zones[c].obligations.filter((x) => /eaux pluviales/.test(x)))).size, 1);
+});
+
+test("reglement_plum_obligations_cagnes_coherentes", () => {
+  // Dans la note, l'obligation de la zone et celle de la commune se suivent : une obligation chiffrée de zone sur un
+  // article que Cagnes-sur-Mer règle aussi dans ses obligations réserve la spécificité locale. Une obligation de
+  // Cagnes-sur-Mer qui s'ajoute à celle de la zone (« En plus de … ») ne la remplace pas : pas de réserve alors.
+  for (const [code, z] of Object.entries(REGLEMENT_PLUM.zones)) {
+    const k = z.communes["06027"];
+    if (!k) continue;
+    for (const art of ["2.1.2", "2.1.3.2"]) {
+      const re = new RegExp(`\\(art\\. ${art.replace(/\./g, "\\.")}\\)$`);
+      if (!k.obligations.some((o) => re.test(o) && !/^En plus /.test(o))) continue;
+      for (const o of z.obligations.filter((x) => re.test(x) && /\d+ m\b/.test(x))) assert.match(o, /spécificité locale/, `${code} : ${o}`);
+    }
+  }
+  const o = (code) => ficheZonesPlum([code], [CAGNES]).fiche.zones[code].obligations.join("\n");
+  assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf spécificité locale ou hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m);
+  assert.match(o("UDh"), /^La hauteur des constructions ne dépassera pas 12 m à l'égout \(art\. 2\.1\.2\)$/m);
+  // UFb4, UFb7 et UFc1 : la hauteur frontale de Cagnes-sur-Mer s'ajoute aux 7 m à l'égout (« En outre » dans le texte).
+  for (const code of ["UFb4", "UFb7", "UFc1"]) {
+    assert.match(o(code), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m, code);
+    assert.match(o(code), /^En plus de la hauteur à l'égout, la hauteur frontale des constructions ne dépassera pas 9 m, R\+1, soit deux niveaux \(art\. 2\.1\.2\)$/m, code);
+  }
+  // Tome 2 : obligations de zone et de Cagnes-sur-Mer qui se suivent dans la note.
+  assert.match(o("UEd"), /^50 % au moins du terrain sera aménagé en espaces verts, pourcentage augmenté de 5 % dans la trame verte et bleue, sauf spécificité locale ; 60 % de ces espaces verts seront en pleine terre \(art\. 2\.4\)$/m);
+  assert.match(o("UEd"), /^15 % au moins du terrain sera aménagé en espaces verts \(art\. 2\.4\)$/m);
+  assert.match(o("ULd"), /^La hauteur des constructions ne dépassera pas 9 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale \(art\. 2\.1\.2\)$/m);
+  assert.match(o("ULd"), /^Les équipements d'intérêt collectif et services publics en lien avec la brigade mobile de gendarmerie ne dépasseront pas 12 m à l'égout \(art\. 2\.1\.2\)$/m);
+  assert.match(o("ULd"), /à 50 m au moins de celle de l'autoroute A8, sauf exception prévue par l'article ou spécificité locale \(art\. 2\.1\.3\.1\)$/m);
+  assert.match(o("UFb4"), /^Les constructions se tiendront à 10 m au moins de la limite du domaine public autoroutier concédé de l'A8 \(art\. 2\.1\.3\.1\)$/m);
+  for (const [code, m] of [["UEd", 5], ["UEq", 5], ["UFb4", 5], ["UFb7", 5], ["UFc1", 5], ["UFb2", 4], ["UEp", 4], ["ULd", 5], ["UMd", 5]])
+    assert.match(o(code), new RegExp(`^Les constructions s'implanteront à ${m} m au moins des limites séparatives`, "m"), code);
+  for (const code of ["UFb4", "UFb7"])
+    assert.match(o(code), /^Seules les annexes non habitables de 3,50 m au plus à l'égout et de moins de 12 m de linéaire pourront être implantées en limite séparative ; si ces conditions ne sont pas respectées, un recul de 3 m au moins sera obligatoire \(art\. 2\.1\.3\.2\)$/m, code);
+  for (const [code, part] of [["UFb4", 50], ["UFb7", 60], ["UFc1", 70]])
+    assert.match(o(code), new RegExp(`^${part} % au moins du terrain sera aménagé en espaces verts de pleine terre \\(art\\. 2\\.4\\)$`, "m"), code);
+  // Tome 4 : les obligations sont les seuils de gabarit et d'implantation ; ni plafond de l'article 2.2, ni piscines.
+  const A_N = ["Aa", "Ac", "Na", "Nb", "Nc", "Nd", "Ne", "Nf", "Nlr", "Nn", "Np"];
+  for (const code of A_N) {
+    assert.doesNotMatch(o(code), /\(art\. 2\.2[^)]*\)$|piscines/m, code);
+    if (code !== "Nf") assert.match(o(code), /^Toute construction se tiendra à 5 m de l'axe et à 3 m des berges des cours d'eau à ciel ouvert de la trame verte et bleue \(art\. 2\.1\.3\.1\)$/m, code);
+  }
+  assert.match(o("Aa"), /^L'emprise au sol des constructions ne dépassera pas 8 % \(art\. 2\.1\.1\)$/m);
+  assert.match(o("Aa"), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, et celle des annexes 3 m, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m);
+  assert.match(o("Ac"), /^L'emprise au sol des constructions, hors serres agricoles, ne dépassera pas 10 %, sauf emprise précisée au plan de zonage ou spécificité locale \(art\. 2\.1\.1\)$/m);
+  // Ac, emprise : la phrase de Cagnes-sur-Mer suit celle de la zone, elle garde donc les serres et le plan de zonage.
+  assert.match(o("Ac"), /^L'emprise au sol des constructions, hors serres agricoles, ne dépassera pas 15 %, sauf emprise précisée au plan de zonage \(art\. 2\.1\.1\)$/m);
+  // Ac, limites séparatives : « Seules … seront admises » ne se lit pas comme la liste des constructions permises en zone Ac.
+  assert.match(o("Ac"), /^Les extensions, les constructions annexes et les constructions de 3,50 m de hauteur au plus dont le linéaire est inférieur à 12 m s'implanteront en limite séparative ou à 3 m au moins ; le texte les dit seules admises, sans préciser si cela vaut au-delà des abords des limites \(art\. 2\.1\.3\.2\)$/m);
+  assert.doesNotMatch(o("Ac"), /^Seules les extensions/m);
+  assert.match(o("Ac"), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, et celle des annexes 3 m, sauf hauteur précisée au plan de zonage ou spécificité locale \(art\. 2\.1\.2\)$/m);
+  assert.match(o("Ac"), /^En plus de la hauteur à l'égout, les bâtiments seront en R\+1 et leur hauteur frontale ne dépassera pas 9 m \(art\. 2\.1\.2\)$/m);
+  assert.match(o("Ac"), /^Les constructions s'implanteront à 5 m au moins des limites séparatives, sauf spécificité locale \(art\. 2\.1\.3\.2\)$/m);
+  assert.match(o("Nb"), /^Les annexes aux habitations ne dépasseront pas 15 m² de surface de plancher/m);
+  assert.match(o("Nb"), /^Les extensions mesurées des constructions destinées à l'habitation ne dépasseront pas 30 % .* et 75 m² supplémentaires, la surface de plancher finale, extension comprise, ne dépassant pas 250 m² \(art\. 1\.2\.4\)$/m);
+  assert.match(o("Nf"), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage ou spécificité locale, et hors locaux techniques et industriels des administrations publiques et assimilées \(art\. 2\.1\.2\)$/m);
+  assert.match(o("Nf"), /^La hauteur des constructions ne dépassera pas 3,5 m à l'égout, sauf hauteur précisée au plan de zonage, et hors locaux techniques et industriels des administrations publiques et assimilées \(art\. 2\.1\.2\)$/m);
+  // L'exception de 10 m le long de l'autoroute A8 et de ses bretelles vaut dans toute zone qui la porte, Nlr comprise :
+  // les 50 m de Cagnes-sur-Mer s'y ajoutent, et le texte ne dit pas ce qu'il advient du stationnement « à l'alignement ».
+  const A8 = /^Les constructions se tiendront à 10 m au moins de la limite de l'emprise publique de l'autoroute A8 et de ses bretelles de raccordement \(art\. 2\.1\.3\.1\)$/m;
+  for (const code of A_N) (code === "Nf" ? assert.doesNotMatch : assert.match)(o(code), A8, code);
+  assert.match(o("Nlr"), /^Les constructions se tiendront à 50 m au moins de la limite de l'emprise publique de l'autoroute A8 ; celles destinées au stationnement pourront s'implanter à l'alignement, le texte ne disant pas si le recul de 10 m de la zone leur reste applicable \(art\. 2\.1\.3\.1\)$/m);
+  // Seuils de gabarit et d'implantation de chaque zone.
+  for (const code of ["Aa", "Ac", "Nb", "Nc"]) {
+    assert.match(o(code), /^Les constructions s'implanteront à 5 m au moins de la limite (?:d'|de l')emprise publique des voies \(art\. 2\.1\.3\.1\)$/m, code);
+    assert.match(o(code), /^Les constructions s'implanteront à 5 m au moins des limites séparatives(?:, sauf spécificité locale)? \(art\. 2\.1\.3\.2\)$/m, code);
+  }
+  for (const code of ["Nb", "Nc", "Ne", "Nn"]) assert.match(o(code), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m, code);
+  assert.match(o("Nd"), /^La hauteur des constructions ne dépassera pas 7 m à l'égout, sauf hauteur précisée au plan de zonage et hors locaux techniques et industriels des administrations publiques \(art\. 2\.1\.2\)$/m);
+  assert.match(o("Nlr"), /^La hauteur des constructions ne dépassera pas 3,5 m à l'égout, sauf hauteur précisée au plan de zonage et hors installations nécessaires au fonctionnement du site \(art\. 2\.1\.2\)$/m);
+  assert.doesNotMatch(o("Na"), /hauteur|emprise au sol/i);
+  assert.match(o("Nb"), /^Dans les espaces de la trame verte et bleue, 80 % des espaces verts seront en pleine terre \(art\. 2\.4\)$/m);
+  for (const code of ["Aa", "Ac"]) assert.match(o(code), /^Dans les zones 1, 2 et 3 de la trame verte et bleue, les serres agricoles seront bordées d'une bande végétalisée de 2 m \(art\. 2\.4\)$/m, code);
+  for (const code of ["Na", "Nn"]) assert.match(o(code), /^Les constructions se tiendront à 10 m au moins des berges de la Cagne \(art\. 2\.1\.3\.1\)$/m, code);
+  assert.match(o("Np"), /^La hauteur des constructions ne dépassera pas 3 m à l'égout, sauf hauteur précisée au plan de zonage \(art\. 2\.1\.2\)$/m);
+  // UCf : le recul de 22 m de l'axe de la pénétrante et la marge de 30 m entre les deux ronds-points vont ensemble.
+  assert.match(o("UCf"), /22 m au moins de l'axe de la pénétrante Cagnes-Vence, et à 30 m au moins de cet axe entre le rond-point du Drakkar et celui des gendarmes d'Ouvéa/);
+});
+
 test("reglement_plum_zones_et_communes", () => {
   // Zones sans fiche écartées ; l'ordre des codes demandés est gardé.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFb7", "UPh"], [CAGNES]);
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFa1", "UPh"], [CAGNES]);
   assert.deepEqual(codes, ["UBe", "UPh"]);
   assert.deepEqual(Object.keys(fiche.zones), ["UBe", "UPh"]);
   assert.deepEqual(sansSpecificites, []);
-  assert.equal(ficheZonesPlum(["UFb7"], [CAGNES]).fiche, null);
+  assert.equal(ficheZonesPlum(["UFa1"], [CAGNES]).fiche, null);
   // Spécificités locales : à la suite de la règle de la sous-zone, sous le nom de la commune.
   const hauteur = fiche.zones.UPh.dispositions.Hauteur;
   assert.match(hauteur, /^15 m au plus, sauf hauteur portée au plan de zonage \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);

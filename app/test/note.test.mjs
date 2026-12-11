@@ -743,23 +743,23 @@ test("plan_note_reglement_plum", () => {
     assert.ok(!urba.find((b) => b.type === "regles").lignes.some((l) => l.sujet === "Performance énergétique"), "sujet que seule une commune non reprise règle : pas de ligne");
   }
   // Une zone à fiche et une zone sans fiche : tableau pour la première, phrase générale pour la seconde seule.
-  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 300), z("UFb7", "Zone UF : zones pavillonnaires", 100)];
+  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 300), z("UFa1", "Zone UF : zones pavillonnaires", 100)];
   urba = urbanisme(resultat, cagnes);
   assert.deepEqual(urba.filter((b) => b.type === "regles").map((b) => b.titre), ["Zone UPh – zones de projets", "Toutes zones – dispositions générales du règlement"]);
   const mixte = urba.filter((b) => b.type === "puces").at(-1).items;
-  assert.ok(mixte.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"), mixte.join("\n"));
+  assert.ok(mixte.includes("Le projet devra respecter le règlement de la zone UFa1 du PLUm ;"), mixte.join("\n"));
   assert.ok(mixte.some((t) => /^La hauteur des constructions ne dépassera pas 15 m/.test(t)), "une seule zone à fiche : obligations sans préfixe");
-  assert.match(urba.map(texte).join("\n"), /\| Zone UFb7 \(zones pavillonnaires\) \|/, "la zone sans fiche reste dans la note");
+  assert.match(urba.map(texte).join("\n"), /\| Zone UFa1 \(zones pavillonnaires\) \|/, "la zone sans fiche reste dans la note");
   // Seuil : la part arrondie. 9 % s'écrit, 10 % non ; une prescription garde sa part, quelle qu'elle soit.
-  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 326), z("UBe", "Zone UB : quartiers urbains denses", 38), z("UFb7", "Zone UF : zones pavillonnaires", 36)];
+  resultat.plum.zones = [z("UPh", "Zone UP : zones de projets", 326), z("UBe", "Zone UB : quartiers urbains denses", 38), z("UFa1", "Zone UF : zones pavillonnaires", 36)];
   resultat.plum.prescriptions = [{ ...prescription(53, "Périmètre de mixité sociale"), aire: 228 }];
   assert.deepEqual(urbanisme(resultat, cagnes).find((b) => b.type === "puces" && /Zone UPh/.test(texte(b))).items,
-    ["Zone UPh (zones de projets)", "Zone UBe (quartiers urbains denses)", "Zone UFb7 (zones pavillonnaires), 9 % de l'emprise", "Périmètre de mixité sociale, 57 % de l'emprise"]);
+    ["Zone UPh (zones de projets)", "Zone UBe (quartiers urbains denses)", "Zone UFa1 (zones pavillonnaires), 9 % de l'emprise", "Périmètre de mixité sociale, 57 % de l'emprise"]);
   // Aucune zone à fiche : la note d'avant.
-  resultat.plum.zones = [z("UFb7", "Zone UF : zones pavillonnaires", 400)];
+  resultat.plum.zones = [z("UFa1", "Zone UF : zones pavillonnaires", 400)];
   urba = urbanisme(resultat, cagnes);
   assert.ok(!urba.some((b) => b.type === "tableau" || b.type === "regles"));
-  assert.ok(urba.filter((b) => b.type === "puces").at(-1).items.includes("Le projet devra respecter le règlement de la zone UFb7 du PLUm ;"));
+  assert.ok(urba.filter((b) => b.type === "puces").at(-1).items.includes("Le projet devra respecter le règlement de la zone UFa1 du PLUm ;"));
   // Zone sans libellé ni part mesurée : titre réduit au code.
   resultat.plum.zones = [{ code: "UPh", libelle: "", url: null, date: null }];
   assert.equal(urbanisme(resultat, cagnes).find((b) => b.type === "regles").titre, "Zone UPh");
