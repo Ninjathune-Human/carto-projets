@@ -13,7 +13,7 @@ import { DELAI_FOND_MS } from "./fonds.js";
 import {
   nouvelleEtude, creerStockEtudes, reglagesMemorises, memoriserReglages, versFichier, depuisFichier, nomFichierEtude,
   basculerParcelle, codesCommunes, completerCommunes, communesDepuisTexte, seRecoupe, anneauHoraire, etendueAnneaux,
-  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES,
+  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES, changerModeEmprise, lectureReprise,
 } from "./etude.js";
 import { creerPanneauEtudes } from "./etudes.js";
 import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
@@ -374,8 +374,8 @@ function demanderPersistance() {
 // ---------------------------------------------------------------- études
 
 const TEXTE_ETUDES_NON_CONSERVEES = "Études non conservées sur cet appareil (stockage indisponible)";
-const TEXTE_RECOUPE = "Le polygone se recoupe : corrigez le dernier sommet (Annuler).";
-const TEXTE_EMPRISE_FERMEE = "Emprise déjà fermée : Annuler la rouvre, Effacer permet de la redessiner.";
+const TEXTE_RECOUPE = "Le polygone se recoupe : corrigez le dernier sommet (« Retirer le dernier sommet »).";
+const TEXTE_EMPRISE_FERMEE = "Emprise déjà fermée : « Rouvrir le tracé » la rouvre, « Effacer l'emprise » permet de la redessiner.";
 const FORMAT_DATE_ETUDE = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 const RAYON_FERMETURE_PX = 22; // cible de 44 px autour du premier sommet
 const ECART_SOMMET_PX = 4; // un toucher aussi près du dernier sommet (double clic) est ignoré
@@ -388,9 +388,13 @@ let edition = false; // emprise de l'étude ouverte en cours de modification
 let reglagesArchitecte = reglagesMemorises(stockageLocal());
 let fileCadastre = Promise.resolve(); // touchers du mode Parcelles, traités dans l'ordre
 const minuteries = new Map(); // id -> enregistrement différé pendant la saisie
-// Lectures de l'emprise, en mémoire : id -> { emprise lue, statut « lecture » ou « faite », synthese, jeton }.
-// Une lecture dont l'emprise n'est plus celle de l'étude est périmée et retirée au rendu.
+// Lectures de l'emprise, en mémoire : id -> { emprise lue, statut « lecture », « faite » ou « echec », jeton ;
+// en cours : controle (AbortController) et promesse ; faite : date, synthese, resultat }. Une lecture dont
+// l'emprise n'est plus celle de l'étude est périmée : interrompue et retirée au rendu.
 const lectures = new Map();
+// Emprise de l'autre méthode (dessin ou parcelles), gardée le temps de la session : id -> réserve de
+// changerModeEmprise.
+const reservesModes = new Map();
 let jetonEmprise = 0;
 const TOLERANCE_LECTURE_M = 0.5;
 const DISTANCE_PROXIMITE_M = 1000;
@@ -408,7 +412,7 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
   mode: changerMode,
   edition: () => (edition ? terminerEdition() : commencerEdition()),
   annuler: annulerEmprise,
-  effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e, e.mode, "Emprise effacée"); },
+  effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e); },
   lire: lireEtude,
   produire: produireNote,
   annulerProduction: id => productions.get(id)?.controle.abort(),
@@ -422,13 +426,20 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
 // Panneau, et tracé de l'étude ouverte sur la carte (sauf `trace` faux : saisie d'un champ).
 function rendreEtudes(trace = true) {
   const resumes = Object.fromEntries(etudes.map(e => [e.id, resumeEmprise(e, edition && e.id === ouverte)]));
-  for (const [id, l] of lectures) if (etudes.find(e => e.id === id)?.emprise !== l.emprise) lectures.delete(id);
+  for (const [id, l] of lectures) {
+    if (etudes.find(e => e.id === id)?.emprise === l.emprise) continue;
+    l.controle?.abort();
+    lectures.delete(id);
+  }
   panneauEtudes.rendre({
     etudes, ouverte, edition, reglages: reglagesArchitecte, resumes, lectures: Object.fromEntries(lectures),
     productions: Object.fromEntries([...productions].map(([id, p]) => [id, { etape: p.etape }])),
   });
-  if (!trace) return;
+  // L'étude ouverte est lue dès qu'elle a une emprise, hors tracé : aucune commande à toucher pour cela. Une
+  // lecture en échec reste en place (« Relire les cartes ») : elle n'est pas relancée d'elle-même.
   const e = etudeOuverte();
+  if (e && carte && !edition && e.emprise.length && !lectures.has(e.id) && !productions.has(e.id)) lireEtude(e.id);
+  if (!trace) return;
   carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
 }
 
@@ -495,35 +506,45 @@ function ouvrirEtude(id) {
   if (etendue) carte?.cadrer(etendue);
 }
 
-// Lecture de toutes les cartes sur l'emprise de l'étude, simplifiée à 0,5 m, et sur l'emprise élargie de
-// 1 km pour la proximité. Seule la dernière lecture de l'étude compte ; son résultat est ignoré si l'étude
-// a disparu ou si son emprise a changé entre-temps.
-async function lireEtude(id) {
+// Emprise élargie à DISTANCE_PROXIMITE_M pour les cartes lues aussi à proximité ; null si la carte ne peut pas
+// la donner : ces cartes sont alors injoignables, jamais « rien ».
+function empriseElargie(emprise) {
+  try {
+    const anneaux = carte?.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M) ?? [];
+    return anneaux.length ? simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Lecture mesurée de toutes les cartes sur `emprise` : la même pour la synthèse du panneau et pour la note.
+function lireCartes(emprise, elargie, signal) {
+  return lireEmprise({
+    emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), signal,
+    mesurer: mesureur(emprise),
+  });
+}
+
+// Lecture de l'emprise d'une étude, pour la synthèse du panneau ; la note la reprend (lectureReprise). Elle
+// part seule pour l'étude ouverte (rendreEtudes) ; « Relire les cartes » la refait. Son résultat est ignoré si
+// une autre lecture l'a remplacée, si l'étude a disparu ou si son emprise a changé (rendreEtudes l'interrompt).
+function lireEtude(id) {
   const e = etudes.find(x => x.id === id);
-  if (!e || !e.emprise.length || lectures.get(id)?.statut === "lecture") return;
+  if (!e || !e.emprise.length || productions.has(id) || lectures.get(id)?.statut === "lecture") return;
   const emprise = e.emprise;
   const jeton = ++jetonEmprise;
-  lectures.set(id, { emprise, statut: "lecture", jeton });
-  rendreEtudes(false);
-  let resultat;
-  try {
-    let elargie = null;
-    try {
-      const anneaux = carte?.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M) ?? [];
-      if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
-    } catch { /* proximité non lue : les cartes concernées sont alors injoignables, jamais « rien » */ }
-    resultat = await lireEmprise({
-      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis),
+  const controle = new AbortController();
+  // Ne rejette jamais (la note peut l'attendre) : une erreur imprévue donne « Cartes non lues », la relecture
+  // reste possible.
+  const promesse = Promise.resolve().then(() => lireCartes(emprise, empriseElargie(emprise), controle.signal))
+    .then(resultat => ({ statut: "faite", date: new Date(), synthese: syntheseEnjeux(resultat), resultat }))
+    .catch(() => ({ statut: "echec" }))
+    .then((lecture) => {
+      if (lectures.get(id)?.jeton !== jeton) return;
+      lectures.set(id, { emprise, jeton, ...lecture });
+      rendreEtudes(false);
     });
-  } catch {
-    // Erreur imprévue : la lecture est retirée, le bouton redevient actif.
-    if (lectures.get(id)?.jeton === jeton) lectures.delete(id);
-    message("etude", "Lecture de l'emprise impossible", true);
-    rendreEtudes(false);
-    return;
-  }
-  if (lectures.get(id)?.jeton !== jeton || !presente(e) || e.emprise !== emprise) return;
-  lectures.set(id, { emprise, statut: "faite", synthese: syntheseEnjeux(resultat), resultat, jeton });
+  lectures.set(id, { emprise, statut: "lecture", jeton, controle, promesse });
   rendreEtudes(false);
 }
 
@@ -545,7 +566,7 @@ function quandAffichee(signal) {
 }
 
 // Mesureur de l'emprise (parts, distances) pour la note ; null si la carte ne peut pas le fournir : lecture
-// sans mesure. La lecture du panneau, qui n'affiche pas les mesures, ne demande pas les géométries.
+// sans mesure.
 function mesureur(emprise) {
   try { return carte?.creerMesureur(emprise) ?? null; } catch { return null; }
 }
@@ -561,12 +582,19 @@ function telecharger(blob, nom) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-// Note d'enjeux de l'étude : lecture de toutes les cartes, vues sur la carte cachée, mise en page,
-// téléchargement du .docx, date du dossier enregistrée. Une production à la fois ; « Annuler »
-// interrompt lecture et vues, rien n'est téléchargé ; un échec est annoncé, l'étude reste intacte.
+// Se rejette (AbortError) quand `signal` est interrompu.
+const interruption = signal => new Promise((_, rejeter) => {
+  const annuler = () => rejeter(new DOMException("Production annulée", "AbortError"));
+  if (signal.aborted) annuler(); else signal.addEventListener("abort", annuler, { once: true });
+});
+
+// Note d'enjeux de l'étude : lecture de toutes les cartes (celle du jour sur cette emprise est reprise, une
+// lecture en cours est attendue), vues sur la carte cachée, mise en page, téléchargement du .docx, date du
+// dossier enregistrée. Une production à la fois ; « Interrompre » arrête lecture et vues, rien n'est
+// téléchargé ; un échec est annoncé, l'étude reste intacte.
 async function produireNote(id) {
   const e = etudes.find(x => x.id === id);
-  if (!e || !e.emprise.length || productions.size || lectures.get(id)?.statut === "lecture") return;
+  if (!e || !e.emprise.length || productions.size) return;
   if (!carte) { message("etude", "Carte indisponible : la note ne peut pas être produite.", true); return; }
   const controle = new AbortController();
   const etape = texte => { productions.set(id, { etape: texte, controle }); rendreEtudes(false); };
@@ -579,18 +607,23 @@ async function produireNote(id) {
   try {
     etape("Lecture des cartes…");
     const emprise = instantane.emprise;
-    let elargie = null;
-    try {
-      const anneaux = carte.elargirAnneaux(emprise, DISTANCE_PROXIMITE_M);
-      if (anneaux.length) elargie = simplifierAnneaux(anneaux, TOLERANCE_LECTURE_M);
-    } catch { /* proximité non lue : cartes concernées injoignables */ }
-    const resultat = await lireEmprise({
-      emprise: simplifierAnneaux(emprise, TOLERANCE_LECTURE_M), elargie, fetch: globalThis.fetch.bind(globalThis), signal: controle.signal,
-      mesurer: mesureur(emprise),
-    });
-    arreter();
-    const synthese = syntheseEnjeux(resultat);
-    lectures.set(id, { emprise, statut: "faite", synthese, resultat, jeton: ++jetonEmprise });
+    const empriseEtude = e.emprise; // le tableau de l'étude : c'est lui qui identifie une lecture
+    const elargie = empriseElargie(emprise);
+    let lue = lectures.get(id);
+    if (lue?.statut === "lecture") {
+      await Promise.race([lue.promesse, interruption(controle.signal)]);
+      lue = lectures.get(id);
+    }
+    let resultat, synthese;
+    if (lectureReprise(lue, empriseEtude, new Date())) {
+      ({ resultat, synthese } = lue);
+    } else {
+      resultat = await lireCartes(emprise, elargie, controle.signal);
+      arreter();
+      synthese = syntheseEnjeux(resultat);
+      // La synthèse du panneau suit la note, si l'emprise de l'étude n'a pas changé entre-temps.
+      if (presente(e) && e.emprise === empriseEtude) lectures.set(id, { emprise: empriseEtude, statut: "faite", date: new Date(), synthese, resultat, jeton: ++jetonEmprise });
+    }
 
     const vues = vuesNote(synthese);
     const cadreEmprise = etendueAnneaux(emprise);
@@ -745,19 +778,26 @@ function annulerEmprise() {
   enregistrerEtRendre(e);
 }
 
-// Vide l'emprise (Effacer, changement de mode) ; le bandeau permet de la rétablir.
-function viderEmprise(e, mode, texte) {
+// Vide l'emprise (« Effacer l'emprise ») ; le bandeau permet de la rétablir.
+function viderEmprise(e) {
   const avant = { mode: e.mode, emprise: e.emprise, sommets: e.sommets, parcelles: e.parcelles };
   const avaitEmprise = e.emprise.length || e.sommets.length || e.parcelles.length;
-  Object.assign(e, { mode, emprise: [], sommets: [], parcelles: [] });
+  Object.assign(e, { emprise: [], sommets: [], parcelles: [] });
   message("etude", null);
   enregistrerEtRendre(e);
-  if (avaitEmprise) bandeau.montrer(texte, () => { if (presente(e)) { Object.assign(e, avant); enregistrerEtRendre(e); } });
+  if (avaitEmprise) bandeau.montrer("Emprise effacée", () => { if (presente(e)) { Object.assign(e, avant); enregistrerEtRendre(e); } });
 }
 
+// Changement de méthode : l'emprise de la méthode quittée est gardée le temps de la session, et revient
+// quand on y retourne ; rien n'est effacé.
 function changerMode(mode) {
   const e = etudeOuverte();
-  if (e && e.mode !== mode) viderEmprise(e, mode, "Emprise effacée");
+  if (!e || e.mode === mode) return;
+  const { etat, reserve } = changerModeEmprise(e, mode, reservesModes.get(e.id) ?? {});
+  reservesModes.set(e.id, reserve);
+  Object.assign(e, etat);
+  message("etude", null);
+  enregistrerEtRendre(e);
 }
 
 function exporterEtude(id) {
@@ -800,6 +840,7 @@ async function importerEtude(fichier) {
     memoriserReglages(stockageLocal(), reglages);
   }
   annulerEnregistrement(etude.id);
+  reservesModes.delete(etude.id); // l'étude du fichier ne reprend pas un tracé mis de côté sur cet appareil
   etudes = ancienne ? etudes.map(x => (x === ancienne ? etude : x)) : [etude, ...etudes];
   persisterEtude(etude);
   ouvrirEtude(etude.id);

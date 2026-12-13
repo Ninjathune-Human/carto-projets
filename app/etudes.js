@@ -3,7 +3,7 @@
 // (ownerDocument), ce qui permet de tester ce module en Node avec un DOM factice.
 
 import { chevron } from "./panneau.js";
-import { texteCommunes, detailEtude } from "./etude.js";
+import { texteCommunes, detailEtude, libelleEmprise, libelleRetrait } from "./etude.js";
 import { texteType } from "./fiche.js";
 import { textePrescription } from "./plum.js";
 
@@ -18,9 +18,12 @@ const ETATS = { releve: "Contrainte relevée", "a-verifier": "À vérifier", rie
  * mode(valeur), edition(), annuler(), effacer(), lire(id), produire(id), annulerProduction(id), exporter(id),
  * importer(fichier), supprimer(id), reglage(nom, valeur), logo(fichier).
  * Rend { rendre(etat), focaliser(id) } ; etat : { etudes (ordre d'affichage), ouverte (id ou null),
- * edition (booléen), reglages, resumes ({ [id]: texte }), lectures ({ [id]: { statut: "lecture" | "faite",
- * synthese } }, synthese de syntheseEnjeux), productions ({ [id]: { etape } } : une production à la fois) }. rendre met à jour sur place : un champ qui a
- * le focus garde sa saisie, et le bouton « Modifier l'emprise » / « Terminer » reste le même élément.
+ * edition (booléen), reglages, resumes ({ [id]: texte }), lectures ({ [id]: { statut: "lecture" | "faite" |
+ * "echec", synthese } }, synthese de syntheseEnjeux), productions ({ [id]: { etape } } : une production à la
+ * fois) }. rendre met à jour sur place : un champ qui a le focus garde sa saisie, et la commande de l'emprise
+ * (« Dessiner l'emprise », « Choisir les parcelles », « Modifier l'emprise » ou « Terminer ») reste le même
+ * élément. Une étude ouverte, de haut en bas : l'emprise, les champs, la note (seule action principale), la
+ * synthèse de la lecture et « Relire les cartes », puis le fichier d'étude et la suppression, discrets.
  */
 export function creerPanneauEtudes(conteneur, actions) {
   const doc = conteneur.ownerDocument;
@@ -73,9 +76,9 @@ export function creerPanneauEtudes(conteneur, actions) {
     for (const f of liste) actions.importer(f);
   });
   const tete = el("div", "etudes-tete");
-  tete.append(bouton("Nouvelle étude", null, () => actions.nouvelle(), plus), bouton("Importer", "secondaire", () => fichier.click()), fichier);
+  tete.append(bouton("Nouvelle étude", null, () => actions.nouvelle(), plus), bouton("Ouvrir un fichier d'étude", "secondaire", () => fichier.click()), fichier);
 
-  const vide = el("p", "etudes-vide", "Aucune étude. Créez-en une, ou importez un fichier .etude.json.");
+  const vide = el("p", "etudes-vide", "Aucune étude. Créez-en une, ou ouvrez un fichier .etude.json.");
   const liste = el("ul", "etudes-liste");
   liste.setAttribute("aria-label", "Études");
 
@@ -173,35 +176,41 @@ export function creerPanneauEtudes(conteneur, actions) {
       segments.append(choix, etiquette);
       modes[valeur] = choix;
     }
-    const modifier = bouton("Modifier l'emprise", "secondaire", () => actions.edition());
+    const modifier = bouton("", "secondaire", () => actions.edition());
     modifier.classList.add("etude-modifier");
     modifier.setAttribute("aria-pressed", "false");
+    const retirer = bouton("", "secondaire", () => actions.annuler());
+    retirer.classList.add("etude-retirer");
     const edition = el("div", "etude-edition");
-    edition.append(bouton("Annuler", "secondaire", () => actions.annuler()), bouton("Effacer", "secondaire", () => actions.effacer()));
+    edition.append(retirer, bouton("Effacer l'emprise", "secondaire", () => actions.effacer()));
     const resume = el("p", "etude-resume");
     resume.setAttribute("aria-live", "polite");
     emprise.append(segments, modifier, edition, resume);
 
-    // Lire l'emprise, Produire la note Word, Exporter et Supprimer sur une ligne ; avancement de la
-    // production et synthèse dessous : ni l'une ni l'autre ne les déplace.
-    const lire = bouton("Lire l'emprise", null, () => actions.lire(id));
-    lire.classList.add("etude-lire");
-    const produire = bouton("Produire la note Word", "secondaire", () => actions.produire(id));
+    // La note, seule action principale, sur sa ligne ; avancement de la production et synthèse dessous : ni
+    // l'un ni l'autre ne la déplace. La lecture part seule (appli) : « Relire les cartes » ne paraît qu'après.
+    const produire = bouton("Produire la note Word", null, () => actions.produire(id));
+    const note = el("div", "etude-note");
+    note.append(produire);
     const production = el("div", "etude-production");
     production.hidden = true;
     const etape = el("p", "etude-production-etape");
     etape.setAttribute("aria-live", "polite");
-    production.append(etape, bouton("Annuler", "secondaire", () => actions.annulerProduction(id)));
+    production.append(etape, bouton("Interrompre", "secondaire", () => actions.annulerProduction(id)));
     const lecture = el("div", "etude-lecture");
     lecture.setAttribute("aria-live", "polite");
+    const relire = bouton("Relire les cartes", "discret", () => actions.lire(id));
+    relire.classList.add("etude-relire");
+    relire.hidden = true;
 
-    const fichiers = el("div", "etude-actions");
-    fichiers.append(lire, produire, bouton("Exporter", "secondaire", () => actions.exporter(id)), bouton("Supprimer", "secondaire", () => actions.supprimer(id)));
+    // Fichier d'étude et suppression : à part de la note, en bas.
+    const fichiers = el("div", "etude-fichier");
+    fichiers.append(bouton("Enregistrer l'étude (fichier)", "discret", () => actions.exporter(id)), bouton("Supprimer l'étude", "discret", () => actions.supprimer(id)));
 
-    corps.append(blocChamps, emprise, fichiers, production, lecture);
+    corps.append(emprise, blocChamps, note, production, lecture, relire, fichiers);
     return {
-      champs, modes, modifier, libelleModifier: modifier.lastChild, edition, resume, lire, lecture, lectureRendue: null,
-      produire, production, etape,
+      champs, modes, modifier, libelleModifier: modifier.lastChild, libelleRetirer: retirer.lastChild, edition, resume,
+      relire, lecture, lectureRendue: null, produire, production, etape,
     };
   }
 
@@ -273,7 +282,8 @@ export function creerPanneauEtudes(conteneur, actions) {
       for (const [nom] of CHAMPS) majValeur(champs[nom], nom === "communes" ? texteCommunes(e.communes) : e[nom]);
       for (const [valeur] of MODES) modes[valeur].checked = e.mode === valeur;
       const enEdition = ouverteIci && edition;
-      l.refs.libelleModifier.textContent = enEdition ? "Terminer" : "Modifier l'emprise";
+      l.refs.libelleModifier.textContent = libelleEmprise(e, enEdition);
+      l.refs.libelleRetirer.textContent = libelleRetrait(e);
       modifier.setAttribute("aria-pressed", String(enEdition));
       blocEdition.hidden = !enEdition;
       // Zone aria-live : réécrite seulement si le texte change, sinon relue à chaque frappe.
@@ -282,9 +292,10 @@ export function creerPanneauEtudes(conteneur, actions) {
       const lu = lectures[e.id] ?? null;
       const enLecture = lu?.statut === "lecture";
       const enProduction = productions[e.id] ?? null;
-      l.refs.lire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture || Boolean(enProduction)));
-      l.refs.lire.setAttribute("aria-busy", String(enLecture));
-      l.refs.produire.setAttribute("aria-disabled", String(!e.emprise.length || enLecture || productionEnCours));
+      l.refs.relire.hidden = lu?.statut !== "faite" && lu?.statut !== "echec";
+      l.refs.relire.setAttribute("aria-disabled", String(Boolean(enProduction)));
+      // Une lecture en cours ne bloque pas la note : la production l'attend.
+      l.refs.produire.setAttribute("aria-disabled", String(!e.emprise.length || productionEnCours));
       l.refs.produire.setAttribute("aria-busy", String(Boolean(enProduction)));
       l.refs.production.hidden = !enProduction;
       const texteEtape = enProduction?.etape ?? "";
@@ -293,7 +304,10 @@ export function creerPanneauEtudes(conteneur, actions) {
       if (lu !== l.refs.lectureRendue) {
         l.refs.lectureRendue = lu;
         if (lu?.statut === "faite") rendreSynthese(l.refs.lecture, e.id, lu.synthese);
-        else l.refs.lecture.replaceChildren(...(enLecture ? [el("p", "etude-lecture-attente", "Lecture des cartes…")] : []));
+        else {
+          const texte = enLecture ? "Lecture des cartes…" : lu?.statut === "echec" ? "Cartes non lues" : null;
+          l.refs.lecture.replaceChildren(...(texte ? [el("p", "etude-lecture-attente", texte)] : []));
+        }
       }
     }
     // Les lignes ne bougent que si l'ordre change (création, import, suppression) : un élément déplacé

@@ -316,9 +316,13 @@ body {
   display: flex; flex-direction: column; gap: var(--pas);
   flex: 0 4 auto; min-block-size: 0;   /* cède la hauteur quand le panneau est plein, comme les autres vues */
   overflow-y: auto; overscroll-behavior: contain;
-  overflow-anchor: none;   /* Annuler et Effacer qui paraissent ne déplacent pas « Terminer » sous le doigt */
+  overflow-anchor: none;   /* les commandes du tracé qui paraissent ne déplacent pas « Terminer » sous le doigt */
 }
-.etudes-tete, .etude-actions, .etude-edition, .etudes-logo-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.etudes-tete, .etude-note, .etude-fichier, .etude-edition, .etudes-logo-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+/* La note, seule action principale, sur toute la ligne ; fichier d'étude et suppression aux deux bouts, en bas. */
+.etude-note > .btn { flex: 1; }
+.etude-relire { align-self: flex-start; }
+.etude-fichier { justify-content: space-between; }
 .etudes-tete > .btn:first-child { flex: 1; }
 .etudes-vide { margin: 0; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
 .etudes-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
@@ -364,9 +368,9 @@ body {
 }
 textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Emprise : mode et commande sur une ligne, Annuler et Effacer en dessous, puis le résumé. */
+/* Emprise : méthode, commande, commandes du tracé en dessous, puis le résumé. */
 .etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* Segments sur toute la largeur : « Modifier l'emprise » et « Terminer » ont ainsi la même place. */
+/* Segments sur toute la largeur : la commande de l'emprise garde ainsi sa place, quel que soit son libellé. */
 .etude-emprise > .segments { flex: 1 1 100%; }
 .etude-emprise > .etude-modifier { flex: none; }
 .etude-edition { flex-basis: 100%; }
