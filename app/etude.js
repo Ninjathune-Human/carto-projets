@@ -207,6 +207,40 @@ export function resumeEmprise(etude, edition) {
   return edition ? "Touchez la carte pour poser les sommets" : "Pas d'emprise";
 }
 
+/** Libellé de la commande de l'emprise : ce qu'elle fait dans l'état de l'étude ; « Terminer » pendant le tracé. */
+export function libelleEmprise(etude, edition) {
+  if (edition) return "Terminer";
+  if (etude.emprise.length) return "Modifier l'emprise";
+  return etude.mode === "parcelles" ? "Choisir les parcelles" : "Dessiner l'emprise";
+}
+
+/** Libellé de la commande qui, pendant le tracé, retire le dernier élément posé ou rouvre le polygone fermé. */
+export function libelleRetrait(etude) {
+  if (etude.mode === "parcelles") return "Retirer la dernière parcelle";
+  return !etude.sommets.length && etude.emprise.length ? "Rouvrir le tracé" : "Retirer le dernier sommet";
+}
+
+/**
+ * Changement de méthode (dessin ou parcelles) : l'emprise de la méthode quittée est mise en réserve, celle
+ * de la méthode choisie en est reprise si elle y est. Rend { etat: { mode, emprise, sommets, parcelles },
+ * reserve } ; `reserve` ({ dessin?, parcelles? }) n'est pas modifiée.
+ */
+export function changerModeEmprise(etude, mode, reserve) {
+  const { emprise, sommets, parcelles } = etude;
+  const suite = { ...reserve, [etude.mode]: { emprise, sommets, parcelles } };
+  return { etat: { mode, ...(suite[mode] ?? { emprise: [], sommets: [], parcelles: [] }) }, reserve: suite };
+}
+
+/**
+ * Vrai si la note peut reprendre `lecture` ({ statut, emprise, date, resultat }) au lieu de relire les
+ * cartes : lecture faite ce jour, sur cette emprise (le même tableau), toutes cartes lues.
+ */
+export function lectureReprise(lecture, emprise, maintenant) {
+  if (lecture?.statut !== "faite" || lecture.emprise !== emprise || !lecture.resultat) return false;
+  if (new Date(lecture.date).toDateString() !== maintenant.toDateString()) return false;
+  return Object.values(lecture.resultat).every(r => r && !r.erreur);
+}
+
 /** Communes en texte : noms séparés par des virgules. */
 export function texteCommunes(communes) {
   return communes.map(c => c.nom).join(", ");

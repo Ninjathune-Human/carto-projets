@@ -5,6 +5,7 @@ import {
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
   anneauHoraire, etendueAnneaux, resumeEmprise, normaliserEtude, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
+  libelleEmprise, libelleRetrait, changerModeEmprise, lectureReprise,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -99,6 +100,67 @@ test("resume_emprise", () => {
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0], [2, 2]] }, false), "4 sommets posés, polygone non fermé");
+});
+
+test("libelles_emprise", () => {
+  const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  const carre = [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]];
+  const la51 = { ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: carre };
+  // Le bouton dit ce qu'il fait : dessiner ou choisir tant qu'il n'y a pas d'emprise, modifier ensuite.
+  assert.equal(libelleEmprise(base, false), "Dessiner l'emprise");
+  assert.equal(libelleEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, false), "Dessiner l'emprise", "tracé commencé, non fermé");
+  assert.equal(libelleEmprise({ ...base, mode: "parcelles" }, false), "Choisir les parcelles");
+  assert.equal(libelleEmprise({ ...base, emprise: carre }, false), "Modifier l'emprise");
+  assert.equal(libelleEmprise({ ...base, mode: "parcelles", emprise: carre, parcelles: [la51] }, false), "Modifier l'emprise");
+  for (const e of [base, { ...base, mode: "parcelles" }, { ...base, emprise: carre }]) assert.equal(libelleEmprise(e, true), "Terminer");
+  // Pendant le tracé : ce que retire la commande, selon la méthode et l'état.
+  assert.equal(libelleRetrait(base), "Retirer le dernier sommet");
+  assert.equal(libelleRetrait({ ...base, sommets: [[0, 0]] }), "Retirer le dernier sommet");
+  assert.equal(libelleRetrait({ ...base, emprise: carre }), "Rouvrir le tracé");
+  assert.equal(libelleRetrait({ ...base, mode: "parcelles" }), "Retirer la dernière parcelle");
+  assert.equal(libelleRetrait({ ...base, mode: "parcelles", emprise: carre, parcelles: [la51] }), "Retirer la dernière parcelle");
+});
+
+test("mode_emprise_garde", () => {
+  const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  const carre = [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]];
+  const la51 = { ident: "a", section: "LA", numero: 51, commune: "06088", contenance: 745, anneaux: carre };
+  const coupee = { ...la51, ident: "c" };
+  const dessinee = { ...base, emprise: carre, parcelles: [coupee] };
+  // Passer à l'autre méthode met de côté l'emprise de la première, sans la perdre.
+  const versParcelles = changerModeEmprise(dessinee, "parcelles", {});
+  assert.deepEqual(versParcelles.etat, { mode: "parcelles", emprise: [], sommets: [], parcelles: [] });
+  const choisie = { ...dessinee, ...versParcelles.etat, emprise: [[[5, 5], [5, 6], [6, 6], [5, 5]]], parcelles: [la51] };
+  const retour = changerModeEmprise(choisie, "dessin", versParcelles.reserve);
+  assert.equal(retour.etat.mode, "dessin");
+  assert.equal(retour.etat.emprise, carre, "le dessin revient tel quel");
+  assert.deepEqual(retour.etat.parcelles, [coupee]);
+  const encore = changerModeEmprise({ ...choisie, ...retour.etat }, "parcelles", retour.reserve);
+  assert.deepEqual(encore.etat.parcelles, [la51], "les parcelles choisies reviennent aussi");
+  assert.equal(encore.etat.emprise, choisie.emprise);
+  // Un tracé en cours (sommets posés, polygone non fermé) est gardé de même.
+  const enCours = changerModeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, "parcelles", {});
+  assert.deepEqual(changerModeEmprise({ ...base, ...enCours.etat }, "dessin", enCours.reserve).etat.sommets, [[0, 0], [1, 1]]);
+  // La réserve d'origine n'est pas modifiée.
+  const reserve = {};
+  changerModeEmprise(dessinee, "parcelles", reserve);
+  assert.deepEqual(reserve, {});
+});
+
+test("lecture_reprise", () => {
+  const emprise = [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]];
+  const matin = new Date(2026, 11, 13, 9, 0);
+  const soir = new Date(2026, 11, 13, 18, 30);
+  const resultat = { plum: { zones: [], prescriptions: [] }, ppri: { elements: [] }, altitude: { min: 12, max: 14 } };
+  const lecture = { statut: "faite", emprise, date: matin, resultat };
+  // La note reprend la lecture du jour faite sur la même emprise, toutes cartes lues.
+  assert.equal(lectureReprise(lecture, emprise, soir), true);
+  assert.equal(lectureReprise(lecture, emprise.map(a => [...a]), soir), false, "autre emprise");
+  assert.equal(lectureReprise(lecture, emprise, new Date(2026, 11, 14, 0, 5)), false, "lue la veille : la note relit");
+  assert.equal(lectureReprise({ ...lecture, resultat: { ...resultat, ppri: { erreur: true } } }, emprise, soir), false, "une carte injoignable : la note relit");
+  assert.equal(lectureReprise({ ...lecture, statut: "lecture", resultat: undefined }, emprise, soir), false);
+  assert.equal(lectureReprise({ ...lecture, statut: "echec", resultat: undefined }, emprise, soir), false);
+  assert.equal(lectureReprise(undefined, emprise, soir), false);
 });
 
 test("communes_et_detail", () => {

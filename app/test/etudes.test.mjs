@@ -79,7 +79,19 @@ test("panneau_etudes", () => {
   const modifier = parClasse(li1, "etude-modifier");
   const empriseBloc = parClasse(li1, "etude-emprise");
   const position = empriseBloc.enfants.indexOf(modifier);
+  // Sans emprise, le bouton dit ce qu'il fait selon la méthode ; « Modifier » ne vient qu'avec une emprise.
+  assert.equal(texteDe(modifier), "Dessiner l'emprise");
+  p.rendre({ etudes: [{ ...e1, mode: "parcelles" }, e2], ouverte: "e1", edition: false, reglages, resumes: {} });
+  assert.equal(texteDe(modifier), "Choisir les parcelles");
+  p.rendre({ etudes: [{ ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, e2], ouverte: "e1", edition: false, reglages, resumes: { e1: "LA 51 · 745 m²" } });
   assert.equal(texteDe(modifier), "Modifier l'emprise");
+  assert.equal(parClasse(li1, "etude-modifier"), modifier, "même élément");
+  assert.equal(empriseBloc.enfants.indexOf(modifier), position, "même place");
+  // L'emprise vient avant les champs : les communes se remplissent d'après elle.
+  const corpsE1 = parClasse(li1, "etude-corps");
+  assert.ok(corpsE1.enfants.indexOf(empriseBloc) < corpsE1.enfants.indexOf(parClasse(li1, "etude-champs")));
+  // En tête de liste : créer, ou ouvrir un fichier d'étude.
+  assert.deepEqual(parClasse(conteneur, "etudes-tete").enfants.filter(x => x.tagName === "BUTTON").map(texteDe), ["Nouvelle étude", "Ouvrir un fichier d'étude"]);
   assert.equal(modifier.getAttribute("aria-pressed"), "false");
   assert.equal(parClasse(li1, "etude-edition").hidden, true);
   assert.equal(texteDe(parClasse(li1, "etude-resume")), "LA 51 · 745 m²");
@@ -92,8 +104,19 @@ test("panneau_etudes", () => {
   assert.equal(parClasse(li1, "etude-edition").hidden, false);
   modifier.click();
   assert.deepEqual(appels.at(-1), ["edition"]);
-  boutonNomme(li1, "Annuler").click();
+  // Pendant le tracé : la commande nomme ce qu'elle retire, « Annuler » reste au bandeau.
+  assert.equal(boutonNomme(li1, "Annuler"), null);
+  const retirer = parClasse(li1, "etude-retirer");
+  assert.equal(texteDe(retirer), "Retirer le dernier sommet");
+  retirer.click();
   assert.deepEqual(appels.at(-1), ["annuler"]);
+  boutonNomme(li1, "Effacer l'emprise").click();
+  assert.deepEqual(appels.at(-1), ["effacer"]);
+  p.rendre({ etudes: [{ ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, e2], ouverte: "e1", edition: true, reglages, resumes: {} });
+  assert.equal(texteDe(retirer), "Rouvrir le tracé");
+  p.rendre({ etudes: [{ ...e1, mode: "parcelles" }, e2], ouverte: "e1", edition: true, reglages, resumes: {} });
+  assert.equal(texteDe(retirer), "Retirer la dernière parcelle");
+  assert.equal(parClasse(li1, "etude-retirer"), retirer, "même élément");
 
   const nom = parClasse(li1, "champ-saisie");
   assert.equal(nom.value, "Villa Martin");
@@ -131,15 +154,17 @@ test("panneau_lecture", async () => {
   const etat = { etudes: [e2, avecEmprise], ouverte: "e1", edition: false, reglages, resumes: {}, lectures: {} };
   p.rendre({ ...etat, etudes: [e2, { ...e1 }] });
   const li = () => conteneur.enfants[2].enfants.find((x) => x.getAttribute("data-id") === "e1");
-  const lire = () => boutonNomme(li(), "Lire l'emprise");
-  assert.equal(lire().getAttribute("aria-disabled"), "true", "sans emprise");
+  // Plus de bouton « Lire l'emprise » : la lecture part seule ; « Relire les cartes » ne paraît qu'après elle.
+  assert.equal(boutonNomme(li(), "Lire l'emprise"), null);
+  const relire = () => boutonNomme(li(), "Relire les cartes");
+  assert.equal(relire().hidden, true, "sans lecture");
   p.rendre({ ...etat, lectures: { e1: { statut: "lecture" } } });
-  assert.equal(lire().getAttribute("aria-disabled"), "true");
-  assert.equal(lire().getAttribute("aria-busy"), "true");
-  p.rendre(etat);
-  assert.equal(lire().getAttribute("aria-disabled"), "false");
-  assert.equal(lire().getAttribute("aria-busy"), "false");
-  lire().click();
+  assert.equal(relire().hidden, true, "pendant la lecture");
+  assert.equal(texteDe(parClasse(li(), "etude-lecture")), "Lecture des cartes…");
+  p.rendre({ ...etat, lectures: { e1: { statut: "echec" } } });
+  assert.equal(relire().hidden, false, "lecture en échec : on peut relire");
+  assert.equal(texteDe(parClasse(li(), "etude-lecture")), "Cartes non lues");
+  relire().click();
   assert.deepEqual(appels.at(-1), ["lire", "e1"]);
 
   const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
@@ -163,11 +188,22 @@ test("panneau_lecture", async () => {
   assert.match(texteDe(corps(lignes[0])), /UEl Zone urbaine/);
   assert.match(texteDe(corps(lignes[0])), /Périmètre de mixité sociale : «\u00a030 % de logements sociaux\u00a0»/);
   assert.match(texteDe(corps(lignes[3])), /PPR inondation : injoignable/);
-  // Lire l'emprise, Exporter et Supprimer sur une même ligne, la synthèse dessous : ils ne bougent pas.
+  assert.equal(relire().hidden, false, "lecture faite");
+  // Une action principale, la note, seule sur sa ligne ; la synthèse dessous ; le fichier d'étude et la
+  // suppression à part, en bas : la synthèse qui arrive ne déplace pas le bouton de la note.
   const corpsEtude = parClasse(li(), "etude-corps");
-  const actions = parClasse(corpsEtude, "etude-actions");
-  assert.deepEqual(actions.enfants.map(texteDe), ["Lire l'emprise", "Produire la note Word", "Exporter", "Supprimer"]);
-  assert.ok(corpsEtude.enfants.indexOf(actions) < corpsEtude.enfants.indexOf(parClasse(corpsEtude, "etude-lecture")));
+  const note = parClasse(corpsEtude, "etude-note");
+  assert.deepEqual(note.enfants.map(texteDe), ["Produire la note Word"]);
+  assert.equal(note.enfants[0].getAttribute("data-variant"), null, "bouton principal");
+  const fichier = parClasse(corpsEtude, "etude-fichier");
+  assert.deepEqual(fichier.enfants.map(texteDe), ["Enregistrer l'étude (fichier)", "Supprimer l'étude"]);
+  assert.deepEqual(fichier.enfants.map(b => b.getAttribute("data-variant")), ["discret", "discret"]);
+  const rang = c => corpsEtude.enfants.indexOf(typeof c === "string" ? parClasse(corpsEtude, c) : c);
+  assert.ok(rang(note) < rang("etude-lecture") && rang("etude-lecture") < rang(relire()) && rang(relire()) < rang(fichier));
+  fichier.enfants[0].click();
+  assert.deepEqual(appels.at(-1), ["exporter", "e1"]);
+  fichier.enfants[1].click();
+  assert.deepEqual(appels.at(-1), ["supprimer", "e1"]);
   resultat.cadastre = { parcelles: [{ commune: "06123" }] };
   p.rendre({ ...etat, lectures: { e1: { statut: "faite", synthese: syntheseEnjeux(resultat) } } });
   const eau = trouver(li(), (x) => x.classes?.has("enjeu-ligne") && texteDe(x).startsWith("Ressource en eau"));
@@ -197,11 +233,14 @@ test("panneau_production", () => {
   p.rendre({ ...etat, productions: { e1: { etape: "Vues 3/8…" } } });
   assert.equal(produire().getAttribute("aria-disabled"), "true");
   assert.equal(produire().getAttribute("aria-busy"), "true");
-  assert.equal(boutonNomme(li(), "Lire l'emprise").getAttribute("aria-disabled"), "true", "pas de lecture pendant la production");
+  assert.equal(boutonNomme(li(), "Relire les cartes").getAttribute("aria-disabled"), "true", "pas de relecture pendant la production");
   assert.equal(bloc().hidden, false);
   assert.equal(texteDe(parClasse(bloc(), "etude-production-etape")), "Vues 3/8…");
-  boutonNomme(bloc(), "Annuler").click();
+  boutonNomme(bloc(), "Interrompre").click();
   assert.deepEqual(appels.at(-1), ["annulerProduction", "e1"]);
+  // La lecture en cours ne bloque pas la note : la production l'attend.
+  p.rendre({ ...etat, lectures: { e1: { statut: "lecture" } } });
+  assert.equal(produire().getAttribute("aria-disabled"), "false");
   // Une production à la fois : celle d'une autre étude rend le bouton inactif.
   p.rendre({ ...etat, productions: { e2: { etape: "Lecture des cartes…" } } });
   assert.equal(produire().getAttribute("aria-disabled"), "true");
