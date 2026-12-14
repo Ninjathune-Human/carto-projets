@@ -1,0 +1,9 @@
+{
+  "name": "essais-bout-en-bout",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Essais de bout en bout de carto-projets dans un navigateur (Playwright) : jamais livrés.",
+  "scripts": { "test": "playwright test --project=bureau --project=telephone" },
+  "devDependencies": { "@playwright/test": "1.66.0" }
+}

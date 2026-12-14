@@ -6,3 +6,6 @@ essais/**/pkg/
 __pycache__/
 _site/
 essais/carte/config.js
+essais/bout-en-bout/resultats/
+essais/bout-en-bout/rapport/
+essais/bout-en-bout/resultats-direct/
