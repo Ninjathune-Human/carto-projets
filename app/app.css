@@ -363,7 +363,9 @@ body {
 .etude-texte { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
 .etude-nom, .etude-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etude-detail { font-size: 0.8125rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
-.etude-detail:empty { display: none; }
+/* Ligne réservée même vide : la commune, déduite après la fermeture de l'emprise, ne fait pas descendre
+   le contenu de l'étude ouverte (6 px) sous le doigt. */
+.etude-detail:empty::before { content: "\a0"; }
 .etude-corps { display: flex; flex-direction: column; gap: var(--pas); padding-block: 0.25rem 0.75rem; }
 .etude-champs, .etudes-reglages-corps { display: flex; flex-direction: column; gap: 0.5rem; }
 .etudes-reglages-corps { padding-block-start: 0.25rem; }
