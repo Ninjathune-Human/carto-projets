@@ -223,6 +223,23 @@ export function requeteParcellesCoupees(anneaux) {
   return requeteParcelles(JSON.stringify({ rings: anneaux, spatialReference: { wkid: WKID } }), "esriGeometryPolygon", false);
 }
 
+/**
+ * Adresse des parcelles de section et de numéro donnés, avec leur géométrie : dans les communes `communes`
+ * (codes INSEE), ou dans toute la Métropole. La section est cadrée à droite sur 5 caractères, comme dans
+ * le service (« ␣␣␣KX », vérifié le 14 décembre 2026). Lève si un argument n'a pas la forme attendue.
+ */
+export function requeteParcellesReference({ section, numero }, communes = []) {
+  if (!/^[A-Za-z]{1,2}$/.test(section) || !Number.isInteger(numero) || numero < 1 || communes.some((c) => !/^\d{5}$/.test(c))) {
+    throw new Error("référence cadastrale invalide");
+  }
+  const clauses = [`PARCELLE=${numero}`, `SECT_CAD='${section.toUpperCase().padStart(5, " ")}'`];
+  if (communes.length) clauses.push(`CCOCOM IN (${communes.map((c) => `'${c.slice(2)}'`).join(",")})`);
+  const p = new URLSearchParams({
+    where: clauses.join(" AND "), outFields: CHAMPS_PARCELLE_GEO, returnGeometry: "true", outSR: String(WKID), f: "json",
+  });
+  return `${URL_CADASTRE}/${COUCHE_PARCELLES}/query?${p}`;
+}
+
 function entitesParcelles(json) {
   if (!json || json.error) throw new Error("réponse cadastre en erreur");
   if (!Array.isArray(json.features)) throw new Error("réponse cadastre sans features");
@@ -248,6 +265,14 @@ export function lireParcelleGeo(json) {
   const e = entitesParcelles(json)[0];
   const anneaux = e?.geometry?.rings;
   return Array.isArray(anneaux) && anneaux.length ? parcelleDe(e, anneaux) : null;
+}
+
+/** Parcelles trouvées par leur référence, avec leurs anneaux (une entité sans géométrie est écartée). Lève si la réponse est en erreur. */
+export function lireParcellesReference(json) {
+  return entitesParcelles(json).map((e) => {
+    const anneaux = e?.geometry?.rings;
+    return Array.isArray(anneaux) && anneaux.length ? parcelleDe(e, anneaux) : null;
+  }).filter(Boolean);
 }
 
 /** Parcelles coupées (anneaux vides). Lève si la réponse est en erreur. */

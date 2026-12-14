@@ -1,6 +1,9 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration, creerListeCartes } from "../panneau.js";
+import {
+  ligneProjet, creerBandeau, creerMessages, DUREE_BANDEAU_MS, appliquerRestauration, creerListeCartes,
+  CLE_VUE, vueMemorisee, memoriserVue, vueInitiale, creerRecherche,
+} from "../panneau.js";
 import { groupesCalques } from "../calques.js";
 
 // --- DOM factice : juste ce qu'utilisent creerBandeau, creerMessages et creerListeCartes ---
@@ -257,4 +260,141 @@ test("restauration_d_une_entree_deja_presente", () => {
   const r = appliquerRestauration([X], X);
   assert.deepEqual(r.projets.map(p => p.fiche.id), ["x"], "pas de doublon");
   assert.deepEqual(r.aSupprimer, [], "elle ne se supprime pas elle-même");
+});
+
+// --- vue du panneau mémorisée ---
+
+function stockage(valeurs = {}) {
+  const m = new Map(Object.entries(valeurs));
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); } };
+}
+
+test("vue_memorisee", () => {
+  assert.equal(CLE_VUE, "carto-projets.vue");
+  assert.equal(vueMemorisee(stockage()), null);
+  assert.equal(vueMemorisee(stockage({ [CLE_VUE]: "cartes" })), "cartes");
+  assert.equal(vueMemorisee(stockage({ [CLE_VUE]: "ailleurs" })), null);
+  assert.equal(vueMemorisee(null), null);
+  assert.equal(vueMemorisee({ getItem() { throw new Error("refusé"); } }), null);
+  const s = stockage();
+  memoriserVue(s, "etudes");
+  assert.equal(vueMemorisee(s), "etudes");
+  memoriserVue({ setItem() { throw new Error("plein"); } }, "etudes");
+});
+
+test("vue_initiale", () => {
+  // La dernière vue l'emporte ; sans mémoire, Études dès qu'il en existe une, sinon Projets.
+  assert.equal(vueInitiale("cartes", 3), "cartes");
+  assert.equal(vueInitiale("projets", 3), "projets");
+  assert.equal(vueInitiale(null, 3), "etudes");
+  assert.equal(vueInitiale(null, 0), "projets");
+});
+
+// --- recherche d'un lieu ---
+
+function recherche(actions) {
+  const doc = documentFactice();
+  const pieces = { formulaire: element("form", doc), saisie: element("input", doc), etat: element("p", doc), liste: element("ul", doc), localiser: element("button", doc) };
+  pieces.saisie.value = "";
+  pieces.liste.hidden = true;
+  creerRecherche(pieces, actions);
+  const soumettre = () => { for (const f of pieces.formulaire.ecouteurs.submit) f({ preventDefault() {} }); };
+  const boutons = () => pieces.liste.enfants.map(li => li.enfants[0]);
+  return { ...pieces, soumettre, boutons };
+}
+const tic = () => new Promise(r => setImmediate(r));
+const A = { libelle: "12 Avenue de Nice 06800 Cagnes-sur-Mer", detail: "" };
+const B = { libelle: "Nice · section KX n° 135", detail: "366 m²" };
+
+test("recherche_liste_et_choix", async () => {
+  const choisis = [];
+  const demandes = [];
+  const r = recherche({ chercher: async (texte) => { demandes.push(texte); return { resultats: [A, B], reste: 0 }; }, choisir: x => choisis.push(x) });
+  r.saisie.value = "  avenue de nice ";
+  r.soumettre();
+  assert.equal(r.etat.textContent, "Recherche…");
+  await tic();
+  assert.deepEqual(demandes, ["avenue de nice"]);
+  assert.equal(r.etat.textContent, "");
+  assert.equal(r.liste.hidden, false);
+  assert.deepEqual(r.boutons().map(b => b.enfants.map(e => e.textContent)), [[A.libelle], [B.libelle, B.detail]]);
+  assert.deepEqual(choisis, []);
+  r.boutons()[1].click();
+  assert.deepEqual(choisis, [B]);
+  // Le résultat choisi reste nommé, la liste se referme.
+  assert.equal(r.liste.hidden, true);
+  assert.equal(r.liste.enfants.length, 0);
+  assert.equal(r.etat.textContent, B.libelle);
+});
+
+test("recherche_resultat_unique_choisi_d_office", async () => {
+  const choisis = [];
+  const r = recherche({ chercher: async () => ({ resultats: [A], reste: 0 }), choisir: x => choisis.push(x) });
+  r.saisie.value = "12 avenue de nice cagnes";
+  r.soumettre();
+  await tic();
+  assert.deepEqual(choisis, [A]);
+  assert.equal(r.liste.hidden, true);
+  assert.equal(r.etat.textContent, A.libelle);
+});
+
+test("recherche_etats", async () => {
+  let reponse = { resultats: [], reste: 0 };
+  let appels = 0;
+  const r = recherche({ chercher: async () => { appels++; return reponse; }, choisir() {} });
+  r.saisie.value = "ab";
+  r.soumettre();
+  assert.equal(appels, 0);
+  assert.equal(r.etat.textContent, "Saisissez une adresse, ou une parcelle : Cagnes BK 12.");
+  r.saisie.value = "introuvable";
+  r.soumettre();
+  await tic();
+  assert.equal(r.etat.textContent, "Aucun résultat dans la Métropole.");
+  reponse = { resultats: [], reste: 0, erreur: true };
+  r.soumettre();
+  await tic();
+  assert.equal(r.etat.textContent, "Recherche injoignable, réessayez.");
+  reponse = { resultats: [A, B], reste: 30 };
+  r.soumettre();
+  await tic();
+  assert.equal(r.etat.textContent, "30 autres parcelles : précisez la commune, par exemple Cagnes BK 12.");
+  // Champ vidé : liste et état effacés.
+  r.saisie.value = "";
+  for (const f of r.saisie.ecouteurs.input) f({});
+  assert.equal(r.liste.hidden, true);
+  assert.equal(r.etat.textContent, "");
+});
+
+test("recherche_reponse_depassee_ignoree", async () => {
+  const attentes = [];
+  const signaux = [];
+  const r = recherche({ chercher: (_t, signal) => new Promise(tenir => { signaux.push(signal); attentes.push(tenir); }), choisir() {} });
+  r.saisie.value = "premiere";
+  r.soumettre();
+  r.saisie.value = "seconde";
+  r.soumettre();
+  assert.equal(signaux[0].aborted, true);
+  attentes[1]({ resultats: [A, B], reste: 0 });
+  await tic();
+  attentes[0]({ resultats: [], reste: 0 });
+  await tic();
+  assert.equal(r.boutons().length, 2);
+  assert.equal(r.etat.textContent, "");
+});
+
+test("recherche_localiser", async () => {
+  let message = "Vous êtes hors de la Métropole.";
+  const r = recherche({ chercher: async () => ({ resultats: [A, B], reste: 0 }), choisir() {}, localiser: async () => message });
+  r.saisie.value = "avenue";
+  r.soumettre();
+  await tic();
+  r.localiser.click();
+  assert.equal(r.etat.textContent, "Localisation…");
+  assert.equal(r.liste.hidden, true);
+  await tic();
+  assert.equal(r.etat.textContent, message);
+  message = "";
+  r.localiser.click();
+  await tic();
+  assert.equal(r.etat.textContent, "");
 });

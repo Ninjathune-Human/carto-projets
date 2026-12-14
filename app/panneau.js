@@ -180,6 +180,114 @@ export function creerListeCartes(conteneur, { groupes, allumees, ouvertes, bascu
   return { boutons, majNombres };
 }
 
+/** Vues du panneau, et clé localStorage de la dernière montrée. */
+export const VUES = ["projets", "cartes", "etudes"];
+export const CLE_VUE = "carto-projets.vue";
+
+/** Dernière vue montrée ; null si absente, inconnue ou illisible. */
+export function vueMemorisee(stockage) {
+  let id = null;
+  try { id = stockage?.getItem(CLE_VUE) ?? null; } catch { /* stockage refusé */ }
+  return VUES.includes(id) ? id : null;
+}
+
+/** Mémorise la vue montrée ; sans effet si le stockage est absent ou refuse l'écriture. */
+export function memoriserVue(stockage, id) {
+  try { stockage?.setItem(CLE_VUE, id); } catch { /* stockage refusé ou plein : choix non retenu */ }
+}
+
+/** Vue d'ouverture : la dernière montrée ; sinon Études dès qu'il en existe une (elle produit la note), sinon Projets. */
+export function vueInitiale(memorisee, nombreEtudes) {
+  return memorisee ?? (nombreEtudes ? "etudes" : "projets");
+}
+
+const TEXTE_RECHERCHE_COURTE = "Saisissez une adresse, ou une parcelle : Cagnes BK 12.";
+const TEXTE_RECHERCHE_VIDE = "Aucun résultat dans la Métropole.";
+const TEXTE_RECHERCHE_INJOIGNABLE = "Recherche injoignable, réessayez.";
+const texteReste = n => `${n} ${n > 1 ? "autres parcelles" : "autre parcelle"} : précisez la commune, par exemple Cagnes BK 12.`;
+
+/**
+ * Recherche d'un lieu dans les éléments de index.html : `formulaire` et son champ `saisie`, ligne d'état
+ * `etat`, liste des résultats `liste`, bouton `localiser`. La recherche part à la validation du champ :
+ * chercher(texte, signal) rend { resultats: [{ libelle, detail }], reste, erreur? } ; une recherche plus
+ * récente interrompt la précédente. Un résultat unique est choisi d'office, sinon choisir(resultat) suit le
+ * toucher d'un résultat ; l'état nomme alors le lieu retenu. localiser() rend le message à afficher, vide
+ * quand la position est trouvée.
+ */
+export function creerRecherche({ formulaire, saisie, etat, liste, localiser: boutonLocaliser }, { chercher, choisir, localiser }) {
+  const doc = liste.ownerDocument;
+  let controle = null;
+  let jeton = 0;
+
+  function fermer(texte = "") {
+    liste.replaceChildren();
+    liste.hidden = true;
+    etat.textContent = texte;
+  }
+  function interrompre() {
+    controle?.abort();
+    controle = null;
+    jeton++;
+  }
+  function retenir(resultat) {
+    fermer(resultat.libelle);
+    choisir(resultat);
+  }
+  function ligne(resultat) {
+    const li = doc.createElement("li");
+    li.className = "projet";
+    const bouton = doc.createElement("button");
+    bouton.type = "button";
+    bouton.className = "projet-ligne";
+    const nom = doc.createElement("span");
+    nom.className = "projet-nom";
+    nom.textContent = resultat.libelle;
+    bouton.append(nom);
+    if (resultat.detail) {
+      const detail = doc.createElement("span");
+      detail.className = "projet-detail";
+      detail.textContent = resultat.detail;
+      bouton.append(detail);
+    }
+    bouton.addEventListener("click", () => retenir(resultat));
+    li.append(bouton);
+    return li;
+  }
+
+  formulaire.addEventListener("submit", (e) => {
+    e.preventDefault();
+    interrompre();
+    const texte = saisie.value.trim();
+    if (texte.length < 3) { fermer(texte ? TEXTE_RECHERCHE_COURTE : ""); return; }
+    const mien = jeton;
+    controle = new AbortController();
+    fermer("Recherche…");
+    chercher(texte, controle.signal).then(({ resultats, reste, erreur }) => {
+      if (mien !== jeton) return;
+      controle = null;
+      if (erreur) fermer(TEXTE_RECHERCHE_INJOIGNABLE);
+      else if (!resultats.length) fermer(TEXTE_RECHERCHE_VIDE);
+      else if (resultats.length === 1 && !reste) retenir(resultats[0]);
+      else {
+        liste.replaceChildren(...resultats.map(ligne));
+        liste.hidden = false;
+        etat.textContent = reste ? texteReste(reste) : "";
+      }
+    });
+  });
+  saisie.addEventListener("input", () => {
+    if (saisie.value) return;
+    interrompre();
+    fermer();
+  });
+  boutonLocaliser.addEventListener("click", () => {
+    interrompre();
+    const mien = jeton;
+    fermer("Localisation…");
+    localiser().then((message) => { if (mien === jeton) fermer(message); });
+  });
+}
+
 /** Chevron du titre du panneau (index.html), qui pivote quand son bouton est déplié. */
 export function chevron(doc) {
   const espace = "http://www.w3.org/2000/svg";

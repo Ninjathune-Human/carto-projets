@@ -350,6 +350,18 @@ export function indexCalque(id, affiches) {
   return affiches.filter((autre) => ORDRE_CARTE.indexOf(autre) < rang).length;
 }
 
+/** Cartes lues au point touché quand aucune n'est allumée. */
+export const CALQUES_PAR_DEFAUT = ["plum", "cadastre"];
+
+/**
+ * Cartes lues au point touché : toutes (`tout`, « Lire toutes les cartes » de la fiche), sinon celles
+ * allumées, sinon le PLUm et le cadastre : un toucher donne toujours une réponse.
+ */
+export function calquesALire(allumes, tout) {
+  if (tout) return CALQUES.map((c) => c.id);
+  return allumes.length ? allumes : CALQUES_PAR_DEFAUT;
+}
+
 /** Clé localStorage des calques allumés (valeur : liste JSON d'identifiants de CALQUES). */
 export const CLE_CALQUES = "carto-projets.calques";
 
