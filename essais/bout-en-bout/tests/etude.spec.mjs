@@ -3,8 +3,6 @@ import { ouvrir, attendreCarte, toucherCarte } from "../commun.mjs";
 
 test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lue seule, méthode changée sans perte", async ({ page }) => {
   test.setTimeout(300_000); // deux chargements de la carte et la lecture des trente-deux cartes
-  page.on("pageerror", (e) => console.log(`DIAG erreur de page : ${e.message}\n${e.stack}`));
-  page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log(`DIAG console ${m.type()} : ${m.text()}`); });
   await ouvrir(page);
   await page.locator("label[for=vue-etudes]").click();
   const etudes = page.locator("#etudes");
@@ -50,16 +48,12 @@ test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lu
 
   // Un sommet glissé suit la souris : la surface change, la carte ne bouge pas (les autres sommets restent).
   const avant = await resume.textContent();
-  await page.waitForTimeout(1500);
-  console.log(`DIAG avant le premier glisser : « ${await resume.textContent()} »`);
   await page.mouse.move(800, 420);
   await page.mouse.down();
   await page.mouse.move(830, 410, { steps: 5 });
-  console.log(`DIAG pendant le premier glisser : sélection ${await supprimer.isVisible() ? await supprimer.textContent() : "aucune"}`);
+  await expect(supprimer).toHaveText("Supprimer le sommet"); // le glisser tient le sommet
   await page.mouse.move(860, 400, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(800);
-  console.log(`DIAG après le premier glisser : « ${await resume.textContent()} », sélection ${await supprimer.isVisible() ? await supprimer.textContent() : "aucune"}`);
   await expect(resume).not.toHaveText(avant);
   await expect(resume).toHaveText(/ m² · 3 sommets/);
   await toucherCarte(page, 560, 420);
@@ -91,12 +85,13 @@ test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lu
   const deux = / m² · 2 polygones · 6 sommets/;
   await expect(resume).toHaveText(deux);
 
-  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change. (Pas le sommet
-  // touché à l'instant pour fermer : appuyer au même endroit aussitôt après serait pour le SDK un double toucher.)
+  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change. Un appui qui
+  // suit de près le toucher de fermeture serait pour le SDK un double toucher (zoom) : on laisse passer son délai.
+  await page.waitForTimeout(1000);
   await page.mouse.move(1100, 450);
   await page.mouse.down();
   await page.mouse.move(900, 465, { steps: 5 });
-  console.log(`DIAG pendant le second glisser : sélection ${await supprimer.isVisible() ? await supprimer.textContent() : "aucune"}`);
+  await expect(supprimer).toHaveText("Supprimer le sommet"); // le glisser tient le sommet
   await page.mouse.move(700, 480, { steps: 5 });
   await page.mouse.up();
   await expect(page.locator("#messages")).toContainText("retouche annulée");
