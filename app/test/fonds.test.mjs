@@ -22,7 +22,7 @@ const stockageQuiLeve = {
 };
 
 test("fonds_declares", () => {
-  assert.deepEqual(FONDS.map((f) => [f.id, f.nom]), [["aerien", "Aérien"], ["plan", "Plan"]]);
+  assert.deepEqual(FONDS.map((f) => [f.id, f.nom]), [["aerien", "Photo aérienne"], ["plan", "Plan"]]);
   assert.equal(CLE_FOND, "carto-projets.fond");
 });
 

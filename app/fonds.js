@@ -9,7 +9,7 @@
 export const FONDS = [
   {
     id: "aerien",
-    nom: "Aérien",
+    nom: "Photo aérienne",
     type: "wmts",
     url: "https://data.geopf.fr/wmts",
     couche: "HR.ORTHOIMAGERY.ORTHOPHOTOS.L93",

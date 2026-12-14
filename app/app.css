@@ -31,9 +31,11 @@
   --marge: 0.75rem;   /* du panneau aux bords de l'écran */
   --pas: 0.75rem;     /* marge intérieure du panneau et écart entre ses blocs */
   --h: 2.25rem;       /* hauteur des commandes : celle des boutons (§2.3, --btn-h) */
+  --h-grand: 2.75rem; /* vues du panneau : la navigation principale */
+  --h-petit: 1.875rem; /* outils (fonds, recherche) : secondaires */
   --pad-texte: calc(0.75rem + var(--h) / 2 * (1 - pi / 4));   /* marge du texte d'une pilule (§2.3 B) */
 }
-@media (pointer: coarse) { :root { --h: 2.75rem; } }
+@media (pointer: coarse) { :root { --h: 2.75rem; --h-grand: 3rem; --h-petit: 2.25rem; } }
 @media (prefers-color-scheme: dark) {
   :root { --fond: #161614; --encre: #ecebe6; --gris: #9a978e; --filet: #34332f; --alerte: #e08a8a; }
 }
@@ -92,12 +94,43 @@ body {
 }
 .corps > * { flex: none; }
 
+/* ---------------------------------------------------------------- hiérarchie du haut du panneau */
+
+/* Les vues, navigation principale, pèsent le plus ; fonds et recherche forment un groupe d'outils plus petit,
+   serré à l'intérieur et séparé par de l'espace des vues au-dessus et du contenu en dessous. --pas est
+   redéfini dans le groupe : l'état vide de la recherche y retire l'écart du groupe. */
+#vues { --seg-h: var(--h-grand); font-size: 1rem; }
+.outils { --pas: 0.5rem; display: flex; flex-direction: column; gap: var(--pas); margin-block: 0.25rem 0.5rem; }
+.outils > * { flex: none; }
+#fonds { --seg-h: var(--h-petit); --line: var(--filet); font-size: 0.8125rem; }
+#fonds > label { font-weight: 500; color: var(--gris); }
+#fonds > input:checked + label { background: color-mix(in oklab, transparent, var(--text) 12%); color: var(--text); font-weight: 600; }
+
 /* ---------------------------------------------------------------- recherche d'un lieu */
 
 /* Champ et « Me localiser » sur une ligne ; état dessous, résultats en lignes comme les projets. */
 .recherche { display: flex; align-items: center; gap: 0.5rem; }
-.recherche > .champ-saisie { flex: 1; min-inline-size: 0; -webkit-appearance: none; appearance: none; }
-.recherche > .btn { flex: none; }
+/* Champ de la hauteur des autres commandes, bouton d'effacement à l'intérieur, à droite ; le bouton natif des
+   champs de recherche est masqué (un seul bouton). */
+.recherche-champ { position: relative; flex: 1; min-inline-size: 0; display: flex; }
+.recherche-champ > .champ-saisie {
+  min-block-size: 0; block-size: var(--h-petit); padding-block: 0; padding-inline-end: var(--h-petit);
+  border-radius: calc(var(--h-petit) / 2); -webkit-appearance: none; appearance: none;
+  box-shadow: inset 0 0 0 1px var(--filet); font-size: 0.875rem;
+}
+/* Safari iOS et iPadOS grossit la page au focus d'un champ de moins de 16 px : 16 px y sont gardés. */
+@supports (-webkit-touch-callout: none) { .recherche-champ > .champ-saisie { font-size: max(16px, 1rem); } }
+.recherche-champ > .champ-saisie::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.recherche-effacer {
+  position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--h-petit);
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--gris); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.recherche-effacer > svg { inline-size: 1rem; block-size: 1rem; }
+@media (hover: hover) { .recherche-effacer:hover { color: var(--encre); } }
+.recherche-effacer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.recherche > .btn { flex: none; --btn-h: var(--h-petit); --btn-icon: 1rem; }
 .recherche-etat { margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); overflow-wrap: anywhere; }
 /* Vide : reste dans la page (role="status") sans ajouter d'écart. */
 .recherche-etat:empty { margin-block-start: calc(-1 * var(--pas)); }
@@ -105,9 +138,10 @@ body {
 /* ---------------------------------------------------------------- sélecteur de fond (contrôle segmenté HIG) */
 
 .segments {
+  --seg-h: var(--h);
   position: relative; display: flex;
-  block-size: var(--h);
-  border-radius: calc(var(--h) / 2);
+  block-size: var(--seg-h);
+  border-radius: calc(var(--seg-h) / 2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .segments > input { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; opacity: 0; pointer-events: none; }
@@ -115,14 +149,14 @@ body {
   position: relative; flex: 1 1 0; min-inline-size: 0;
   display: flex; align-items: center; justify-content: center;
   padding: 0 var(--pad-texte);
-  border-radius: calc(var(--h) / 2);
+  border-radius: calc(var(--seg-h) / 2);
   color: var(--text); font-weight: 600; line-height: 1; white-space: nowrap;
   cursor: pointer; user-select: none;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   transition: background-color .15s, color .15s, scale .1s;
 }
 /* Zone de clic >= 44 px (§2.3 F) ; les segments sont accolés, l'extension est verticale seulement. */
-.segments > label::before { content: ""; position: absolute; inset: min(0px, (var(--h) - 44px) / 2) 0; }
+.segments > label::before { content: ""; position: absolute; inset: min(0px, (var(--seg-h) - 44px) / 2) 0; }
 .segments > input:checked + label { background: var(--accent); color: var(--on-accent); }
 @media (hover: hover) {
   .segments > input:not(:checked) + label:hover { background: color-mix(in oklab, transparent, var(--text) 8%); }

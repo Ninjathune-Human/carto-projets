@@ -294,9 +294,14 @@ test("vue_initiale", () => {
 
 function recherche(actions) {
   const doc = documentFactice();
-  const pieces = { formulaire: element("form", doc), saisie: element("input", doc), etat: element("p", doc), liste: element("ul", doc), localiser: element("button", doc) };
+  const pieces = {
+    formulaire: element("form", doc), saisie: element("input", doc), etat: element("p", doc), liste: element("ul", doc),
+    localiser: element("button", doc), effacer: element("button", doc),
+  };
   pieces.saisie.value = "";
+  pieces.saisie.focus = () => { pieces.saisie.focalisee = true; };
   pieces.liste.hidden = true;
+  pieces.effacer.hidden = true;
   creerRecherche(pieces, actions);
   const soumettre = () => { for (const f of pieces.formulaire.ecouteurs.submit) f({ preventDefault() {} }); };
   const boutons = () => pieces.liste.enfants.map(li => li.enfants[0]);
@@ -397,4 +402,25 @@ test("recherche_localiser", async () => {
   r.localiser.click();
   await tic();
   assert.equal(r.etat.textContent, "");
+});
+
+test("recherche_effacer", async () => {
+  const r = recherche({ chercher: async () => ({ resultats: [A, B], reste: 0 }), choisir() {} });
+  const saisir = (v) => { r.saisie.value = v; for (const f of r.saisie.ecouteurs.input) f({}); };
+  assert.equal(r.effacer.hidden, true, "champ vide : pas de bouton");
+  saisir("avenue");
+  assert.equal(r.effacer.hidden, false);
+  r.soumettre();
+  await tic();
+  assert.equal(r.liste.hidden, false);
+  // Le bouton vide le champ, ferme les résultats et rend la main au champ.
+  r.effacer.click();
+  assert.equal(r.saisie.value, "");
+  assert.equal(r.liste.hidden, true);
+  assert.equal(r.etat.textContent, "");
+  assert.equal(r.effacer.hidden, true);
+  assert.equal(r.saisie.focalisee, true);
+  saisir("a");
+  saisir("");
+  assert.equal(r.effacer.hidden, true, "vidé à la main : le bouton disparaît");
 });
