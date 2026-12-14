@@ -8,6 +8,7 @@ import {
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
 } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
+import { ENJEUX } from "../enjeux.js";
 import { classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
@@ -23,9 +24,9 @@ function stockage(valeurs = {}) {
 }
 
 test("calques_descriptions", () => {
-  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "monuments", "sites", "spr", "electricite", "voiesferrees", "radio",
-    "gaz", "aerien", "captages", "ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique",
-    "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb", "natura2000", "znieff", "continuite"]);
+  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "natura2000", "znieff", "continuite", "captages", "ppri", "submersion",
+    "sismicite", "pprsismique", "argiles", "cavites", "mvt", "pprmvt", "radon", "pprif", "pprt", "icpe", "aerien", "radio", "gaz", "electricite",
+    "voiesferrees", "monuments", "sites", "spr", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
@@ -136,21 +137,19 @@ test("cartes_milieux_naturels", () => {
   assert.deepEqual([continuite.couches, continuite.entites, Object.keys(continuite.styles)], [[0, 1, 2], true, ["0", "1", "2"]]);
   assert.deepEqual(continuite.proches, { couches: [0], rayon: 50 });
   assert.deepEqual(continuite.styles[0].rendu.uniqueValueInfos.map((u) => u.value), ["corridor à conserver", "corridor à restaurer"]);
-  for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Milieux naturels", id);
+  for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Biodiversité et milieux naturels", id);
   // Hors site, l'évaluation des incidences peut s'imposer aux projets listés (C. env., R. 414-19 II).
   assert.match(par.natura2000.mention, /hors site.*R\. 414-19/);
   // Corridors cherchés dans un carré de 100 m de côté : « à proximité », jamais une distance promise.
   assert.equal(par.continuite.vide, "Ni réservoir au point, ni corridor à proximité");
 });
 
+// La liste des cartes est rangée comme la note : une section par enjeu, dans l'ordre de la note, avec les
+// cartes de l'enjeu dans le même ordre ; l'urbanisme garde en plus le cadastre (contexte) et le potentiel
+// solaire (dessiné, jamais lu).
 test("groupes_calques", () => {
-  assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]), [
-    ["Urbanisme", ["plum", "cadastre", "solaire"]],
-    ["Patrimoine", ["monuments", "sites", "spr"]],
-    ["Servitudes", ["electricite", "voiesferrees", "radio", "gaz", "aerien", "captages"]],
-    ["Risques et bruit", ["ppri", "pprmvt", "pprif", "pprt", "icpe", "submersion", "argiles", "cavites", "mvt", "radon", "sismicite", "pprsismique", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]],
-    ["Milieux naturels", ["natura2000", "znieff", "continuite"]],
-  ]);
+  assert.deepEqual(groupesCalques().map((g) => [g.nom, g.calques.map((c) => c.id)]),
+    ENJEUX.map((e) => [e.intitule, e.id === "urbanisme" ? [...e.cartes, "cadastre", "solaire"] : e.cartes]));
 });
 
 // Cartes de Géorisques (BRGM), dessinées par l'appli : image ajustée aux échelles du serveur (argiles,
@@ -194,7 +193,7 @@ test("cartes_bruit", () => {
   for (const [id, nom, source, couches, adjectif] of [["bruitroute", "Bruit routier", "route", [1, 3], "routier"],
     ["bruitfer", "Bruit ferroviaire", "fer", [6, 8], "ferroviaire"], ["bruitindustrie", "Bruit industriel", "industrie", [17, 19], "industriel"]]) {
     const c = CALQUES.find((x) => x.id === id);
-    assert.deepEqual([c.nom, c.groupe, c.attribution, c.opacite], [nom, "Risques et bruit", "Métropole Nice Côte d'Azur", 0.8]);
+    assert.deepEqual([c.nom, c.groupe, c.attribution, c.opacite], [nom, "Pollutions et nuisances", "Métropole Nice Côte d'Azur", 0.8]);
     assert.deepEqual(c.services, [{ url: BRUIT, couches, dessinees: [couches[0]], seules: true, echantillon: true, delai: 40000 }]);
     assert.equal(c.vide, `Bruit ${adjectif} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`);
     assert.equal(c.mention, "Indicatif : carte de bruit stratégique de la Métropole Nice Côte d'Azur (novembre 2022), non opposable ; "
@@ -249,7 +248,7 @@ test("memoire_calques", () => {
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '"plum"' })), [], "pas une liste");
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["inconnu","plum","plum"]' })), ["plum"]);
   assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["ppr","ppri"]' })), ["ppri"], "carte PPR du GPU retirée");
-  assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["peb","pprmvt","ppri"]' })), ["ppri", "pprmvt", "peb"], "PPR passés au groupe Risques et bruit");
+  assert.deepEqual(calquesMemorises(stockage({ [CLE_CALQUES]: '["peb","pprmvt","ppri"]' })), ["ppri", "pprmvt", "peb"], "ordre de la liste des cartes");
   assert.deepEqual(calquesMemorises(undefined), []);
   const quiLeve = { getItem() { throw new DOMException("refusé", "SecurityError"); }, setItem() { throw new DOMException("quota", "QuotaExceededError"); } };
   assert.deepEqual(calquesMemorises(quiLeve), []);
@@ -259,9 +258,9 @@ test("memoire_calques", () => {
 
 test("memoire_sections", () => {
   const s = stockage();
-  memoriserSections(s, ["Risques et bruit", "Urbanisme"]);
+  memoriserSections(s, ["Pollutions et nuisances", "Urbanisme"]);
   assert.equal(CLE_SECTIONS, "carto-projets.sections");
-  assert.deepEqual(sectionsMemorisees(s), ["Urbanisme", "Risques et bruit"]);
+  assert.deepEqual(sectionsMemorisees(s), ["Urbanisme", "Pollutions et nuisances"]);
   assert.deepEqual(sectionsMemorisees(stockage({ [CLE_SECTIONS]: '["Inconnu","Servitudes","Servitudes"]' })), ["Servitudes"]);
   assert.deepEqual(sectionsMemorisees(stockage()), [], "absent");
   assert.deepEqual(sectionsMemorisees(stockage({ [CLE_SECTIONS]: "{" })), [], "JSON illisible");
@@ -284,7 +283,7 @@ test("texte_injoignable", () => {
 test("cartes_dessinees_par_entites", () => {
   const SERV = "https://cartes.nicecotedazur.org/heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const duServiceServitudes = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
-  assert.deepEqual(duServiceServitudes, ["radio", "gaz", "aerien", "captages"]);
+  assert.deepEqual(duServiceServitudes, ["captages", "aerien", "radio", "gaz"]);
   const parEntites = [...duServiceServitudes, "peb", "continuite"];
   for (const c of CALQUES) assert.equal(c.services[0].entites === true, parEntites.includes(c.id), c.id);
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));

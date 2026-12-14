@@ -191,8 +191,8 @@ test("fiche_element_sans_numero_ni_nom", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ spr: { elements: [el("spr", "", "")] }, gaz: { elements: [el("zone-gaz", "", "")] } });
   const lignes = lignesClasse(c, "fiche-element");
-  assert.equal(plat(lignes[0]), CONTRAINTES.spr.libelle);
-  assert.equal(plat(lignes[1]), CONTRAINTES_SERVITUDES["zone-gaz"].libelle);
+  assert.equal(plat(lignes[0]), CONTRAINTES_SERVITUDES["zone-gaz"].libelle);
+  assert.equal(plat(lignes[1]), CONTRAINTES.spr.libelle);
   assert.ok(!texteTotal(c).includes("n°"));
 });
 
@@ -251,7 +251,7 @@ test("fiche_ordre_du_menu", () => {
   creerFiche(c, { fermer() {} }).afficher({
     electricite: { elements: [] }, cadastre: PARCELLE, monuments: { elements: [] }, plum: { zones: [], prescriptions: [] },
   });
-  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Électricité"]);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Électricité", "Monuments historiques"]);
 });
 
 test("fiche_cartes_absentes", () => {
@@ -262,11 +262,11 @@ test("fiche_cartes_absentes", () => {
   assert.deepEqual(titresDe(c), ["Parcelle"]);
 });
 
-// Cartes Risques et bruit : libellés et contraintes de app/risques.js, mention de Géorisques.
+// Cartes de risques : libellés et contraintes de app/risques.js, mention de Géorisques.
 test("fiche_risques", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ sismicite: { elements: [] }, argiles: { elements: [el("argiles-moyenne", "", "")] } });
-  assert.deepEqual(titresDe(c), ["Argiles (retrait-gonflement)", "Sismicité"]);
+  assert.deepEqual(titresDe(c), ["Sismicité", "Argiles (retrait-gonflement)"]);
   assert.deepEqual(lignesClasse(c, "fiche-element").map(plat), ["Exposition moyenne au retrait-gonflement des argiles"]);
   assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent), [CONTRAINTES_RISQUES["argiles-moyenne"].contrainte]);
   assert.deepEqual(lignesClasse(c, "fiche-vide").map((e) => e.textContent), ["Zonage sismique non renseigné"]);
@@ -337,13 +337,13 @@ test("fiche_tout_lire_regroupe_les_cartes_sans_element", () => {
   };
   // Règle ordinaire : une rubrique par carte lue, vide ou non.
   fiche.afficher(lu);
-  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Gaz", "Argiles (retrait-gonflement)"]);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Argiles (retrait-gonflement)", "Gaz", "Monuments historiques"]);
   // Toutes les cartes : celles qui n'ont rien sont réunies en une ligne, à la fin.
   interrupteurDe(c).click();
   fiche.afficher(lu);
   assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Argiles (retrait-gonflement)", "Rien de relevé ici"]);
   const t = texteTotal(c);
-  assert.ok(t.includes("Monuments historiques, Gaz (Nice seulement)"), t);
+  assert.ok(t.includes("Gaz (Nice seulement), Monuments historiques"), t);
   assert.ok(t.includes("Sites classés et inscrits injoignable"), t);
   assert.ok(!t.includes("Aucun monument historique"), t);
 });
