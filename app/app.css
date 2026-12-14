@@ -51,6 +51,16 @@ body {
 }
 #carte { position: fixed; inset: 0; background: var(--fond); }
 
+/* Supprimer le sommet ou l'emprise sélectionnés : en bas de la carte, au centre, toujours à la même place.
+   Seule façon de supprimer sans clavier (iPhone, iPad) ; au clavier, Suppr fait de même. Sélecteur à deux
+   classes : bouton-import.css, chargé après, donne à tout .btn position: relative et sa largeur minimale. */
+.btn.selection-supprimer {
+  position: fixed; z-index: 10;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--marge));
+  left: 50%; translate: -50% 0;
+  min-inline-size: 13rem;   /* même largeur pour « Supprimer le sommet » et « Supprimer l'emprise » */
+}
+
 /* ---------------------------------------------------------------- panneau */
 
 .panneau {
@@ -328,9 +338,9 @@ body {
   display: flex; flex-direction: column; gap: var(--pas);
   flex: 0 4 auto; min-block-size: 0;   /* cède la hauteur quand le panneau est plein, comme les autres vues */
   overflow-y: auto; overscroll-behavior: contain;
-  overflow-anchor: none;   /* les commandes du tracé qui paraissent ne déplacent pas « Terminer » sous le doigt */
+  overflow-anchor: none;   /* un contenu qui change ne fait pas défiler le panneau sous le doigt */
 }
-.etudes-tete, .etude-note, .etude-fichier, .etude-edition, .etudes-logo-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.etudes-tete, .etude-note, .etude-fichier, .etudes-logo-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 /* La note, seule action principale, sur toute la ligne ; fichier d'étude et suppression aux deux bouts, en bas. */
 .etude-note > .btn { flex: 1; }
 .etude-relire { align-self: flex-start; }
@@ -384,15 +394,12 @@ body {
 }
 textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Emprise : méthode, commande, commandes du tracé en dessous, puis le résumé. */
+/* Emprise : méthode, commande, puis le résumé. L'emprise se retouche sur la carte (app.js). */
 .etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* Segments, commande de l'emprise et commandes du tracé chacun sur toute la largeur : aucune commande ne
-   change de place ni de taille quand son libellé change (« Dessiner l'emprise », « Terminer » ; « Retirer le
-   dernier sommet », « Rouvrir le tracé »). */
+/* Segments et commande sur toute la largeur : la commande ne change ni de place ni de taille quand son libellé
+   change (« Dessiner l'emprise », « Modifier l'emprise », « Terminer »). */
 .etude-emprise > .segments { flex: 1 1 100%; }
 .etude-emprise > .etude-modifier { flex: 1 1 100%; }
-.etude-edition { flex-basis: 100%; }
-.etude-edition > .btn { flex: 1 1 100%; }
 .etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .etudes-reglages-titre { margin: 0; font: inherit; }
 .etudes-reglages-titre > .btn { inline-size: 100%; justify-content: space-between; }

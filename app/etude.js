@@ -202,7 +202,9 @@ export function resumeEmprise(etude, edition) {
   if (n) return (n === 1 ? "1 sommet posé" : `${n} sommets posés`) + (edition ? "" : ", polygone non fermé");
   if (etude.emprise.length) {
     const reste = etude.parcelles.length ? ` · ${references(etude.parcelles)}` : "";
-    return m2(surfaceAnneaux(etude.emprise)) + reste;
+    const editables = edition ? sommetsEditables(etude) : null;
+    const nombre = editables ? ` · ${editables.sommets.length} sommets` : "";
+    return m2(surfaceAnneaux(etude.emprise)) + nombre + reste;
   }
   return edition ? "Touchez la carte pour poser les sommets" : "Pas d'emprise";
 }
@@ -214,11 +216,6 @@ export function libelleEmprise(etude, edition) {
   return etude.mode === "parcelles" ? "Choisir les parcelles" : "Dessiner l'emprise";
 }
 
-/** Libellé de la commande qui, pendant le tracé, retire le dernier élément posé ou rouvre le polygone fermé. */
-export function libelleRetrait(etude) {
-  if (etude.mode === "parcelles") return "Retirer la dernière parcelle";
-  return !etude.sommets.length && etude.emprise.length ? "Rouvrir le tracé" : "Retirer le dernier sommet";
-}
 
 /**
  * Changement de méthode (dessin ou parcelles) : l'emprise de la méthode quittée est mise en réserve, celle
@@ -276,4 +273,60 @@ export function etendueAnneaux(anneaux) {
   if (!points.length) return null;
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+// ---------------------------------------------------------------- retouche de l'emprise dessinée
+
+/**
+ * Sommets que l'on retouche sur la carte : { sommets, ferme }. Tracé en cours (ouvert), ou emprise dessinée
+ * d'un seul anneau (fermée, sans son point de fermeture) ; null sinon : méthode Parcelles, pas d'emprise, ou
+ * emprise de plusieurs anneaux (venue d'un fichier).
+ */
+export function sommetsEditables(etude) {
+  if (etude.mode !== "dessin") return null;
+  if (etude.sommets.length) return { sommets: etude.sommets, ferme: false };
+  if (etude.emprise.length === 1) return { sommets: etude.emprise[0].slice(0, -1), ferme: true };
+  return null;
+}
+
+/** Milieu de chaque côté, dans l'ordre des sommets ; fermé, le côté qui revient au premier sommet en dernier. */
+export function milieux(sommets, ferme) {
+  const n = ferme ? sommets.length : sommets.length - 1;
+  const res = [];
+  for (let i = 0; i < n; i++) {
+    const [x1, y1] = sommets[i], [x2, y2] = sommets[(i + 1) % sommets.length];
+    res.push([(x1 + x2) / 2, (y1 + y2) / 2]);
+  }
+  return res;
+}
+
+/**
+ * Emprise après retouche : fermée, { emprise: [anneau horaire], sommets: [] } ; ouverte, { sommets }. Les
+ * points restent les mêmes objets : un sommet sélectionné se retrouve après une remise en sens horaire.
+ */
+export function appliquerSommets(sommets, ferme) {
+  return ferme ? { emprise: [anneauHoraire(sommets)], sommets: [] } : { sommets };
+}
+
+/** Indice du point (à l'écran, null ignoré) le plus proche de `cible` à `rayon` pixels près ; -1 sinon. */
+export function plusProche(points, cible, rayon) {
+  let meilleur = -1, distance = rayon;
+  points.forEach((p, i) => {
+    if (!p) return;
+    const d = Math.hypot(p[0] - cible[0], p[1] - cible[1]);
+    if (d <= distance) { meilleur = i; distance = d; }
+  });
+  return meilleur;
+}
+
+/** Vrai si le point est dans l'emprise (règle pair-impair sur tous les anneaux : un trou en est exclu). */
+export function dansAnneaux([x, y], anneaux) {
+  let dedans = false;
+  for (const anneau of anneaux) {
+    for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+      const [xi, yi] = anneau[i], [xj, yj] = anneau[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+    }
+  }
+  return dedans;
 }

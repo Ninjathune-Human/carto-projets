@@ -5,7 +5,7 @@ import {
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
   anneauHoraire, etendueAnneaux, resumeEmprise, normaliserEtude, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
-  libelleEmprise, libelleRetrait, changerModeEmprise, lectureReprise,
+  libelleEmprise, changerModeEmprise, lectureReprise, sommetsEditables, milieux, appliquerSommets, plusProche, dansAnneaux,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -100,6 +100,9 @@ test("resume_emprise", () => {
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0], [2, 2]] }, false), "4 sommets posés, polygone non fermé");
+  // Emprise dessinée, en modification : le nombre de sommets s'ajoute à la surface.
+  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, true), "100 m² · 4 sommets");
+  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, false), "100 m²");
 });
 
 test("libelles_emprise", () => {
@@ -113,12 +116,6 @@ test("libelles_emprise", () => {
   assert.equal(libelleEmprise({ ...base, emprise: carre }, false), "Modifier l'emprise");
   assert.equal(libelleEmprise({ ...base, mode: "parcelles", emprise: carre, parcelles: [la51] }, false), "Modifier l'emprise");
   for (const e of [base, { ...base, mode: "parcelles" }, { ...base, emprise: carre }]) assert.equal(libelleEmprise(e, true), "Terminer");
-  // Pendant le tracé : ce que retire la commande, selon la méthode et l'état.
-  assert.equal(libelleRetrait(base), "Retirer le dernier sommet");
-  assert.equal(libelleRetrait({ ...base, sommets: [[0, 0]] }), "Retirer le dernier sommet");
-  assert.equal(libelleRetrait({ ...base, emprise: carre }), "Rouvrir le tracé");
-  assert.equal(libelleRetrait({ ...base, mode: "parcelles" }), "Retirer la dernière parcelle");
-  assert.equal(libelleRetrait({ ...base, mode: "parcelles", emprise: carre, parcelles: [la51] }), "Retirer la dernière parcelle");
 });
 
 test("mode_emprise_garde", () => {
@@ -200,4 +197,54 @@ test("etude_incomplete", () => {
   assert.equal(e.dossier, null);
   assert.equal(normaliserEtude({ ...minimale, id: 4 }), null);
   assert.equal(normaliserEtude({ ...minimale, emprise: [[["a", 1]]] }), null);
+});
+
+// --- retouche de l'emprise dessinée ---
+
+test("sommets_editables", () => {
+  const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
+  const anneau = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
+  assert.equal(sommetsEditables(base), null, "rien à retoucher");
+  // Tracé en cours : ses sommets, ouverts.
+  assert.deepEqual(sommetsEditables({ ...base, sommets: [[0, 0], [5, 5]] }), { sommets: [[0, 0], [5, 5]], ferme: false });
+  // Emprise dessinée d'un anneau : ses sommets sans le point de fermeture.
+  assert.deepEqual(sommetsEditables({ ...base, emprise: [anneau] }), { sommets: anneau.slice(0, -1), ferme: true });
+  // Parcelles, ou emprise de plusieurs anneaux (fichier) : pas de sommets à retoucher.
+  assert.equal(sommetsEditables({ ...base, mode: "parcelles", emprise: [anneau] }), null);
+  assert.equal(sommetsEditables({ ...base, emprise: [anneau, anneau] }), null);
+});
+
+test("milieux_des_cotes", () => {
+  const s = [[0, 0], [10, 0], [10, 10]];
+  assert.deepEqual(milieux(s, false), [[5, 0], [10, 5]]);
+  // Fermé : le côté qui revient au premier sommet aussi.
+  assert.deepEqual(milieux(s, true), [[5, 0], [10, 5], [5, 5]]);
+  assert.deepEqual(milieux([[0, 0]], false), []);
+});
+
+test("appliquer_sommets", () => {
+  const s = [[0, 0], [10, 0], [10, 10]];
+  assert.deepEqual(appliquerSommets(s, false), { sommets: s });
+  const { emprise, sommets } = appliquerSommets(s, true);
+  assert.deepEqual(sommets, []);
+  assert.deepEqual(emprise, [anneauHoraire(s)]);
+  // Les points restent les mêmes objets : la sélection se retrouve après une remise en sens horaire.
+  assert.ok(s.every((p) => emprise[0].includes(p)));
+});
+
+test("plus_proche", () => {
+  const ecran = [[0, 0], [30, 0], null, [31, 0]];
+  assert.equal(plusProche(ecran, [29, 1], 22), 1);
+  assert.equal(plusProche(ecran, [31, 0], 22), 3, "le plus proche des deux");
+  assert.equal(plusProche(ecran, [100, 100], 22), -1);
+  assert.equal(plusProche([], [0, 0], 22), -1);
+});
+
+test("dans_anneaux", () => {
+  const carre = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
+  const trou = [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]];
+  assert.equal(dansAnneaux([2, 2], [carre]), true);
+  assert.equal(dansAnneaux([12, 2], [carre]), false);
+  assert.equal(dansAnneaux([5, 5], [carre, trou]), false, "dans le trou");
+  assert.equal(dansAnneaux([5, 5], []), false);
 });

@@ -3,7 +3,7 @@
 // (ownerDocument), ce qui permet de tester ce module en Node avec un DOM factice.
 
 import { chevron } from "./panneau.js";
-import { texteCommunes, detailEtude, libelleEmprise, libelleRetrait } from "./etude.js";
+import { texteCommunes, detailEtude, libelleEmprise } from "./etude.js";
 import { texteType } from "./fiche.js";
 import { textePrescription } from "./plum.js";
 
@@ -15,15 +15,16 @@ const ETATS = { releve: "Contrainte relevée", "a-verifier": "À vérifier", rie
 
 /**
  * Crée le panneau dans `conteneur`. actions : nouvelle(), ouvrir(id | null), champ(id, nom, valeur),
- * mode(valeur), edition(), annuler(), effacer(), lire(id), produire(id), annulerProduction(id), exporter(id),
+ * mode(valeur), edition(), lire(id), produire(id), annulerProduction(id), exporter(id),
  * importer(fichier), supprimer(id), reglage(nom, valeur), logo(fichier).
  * Rend { rendre(etat), focaliser(id) } ; etat : { etudes (ordre d'affichage), ouverte (id ou null),
  * edition (booléen), reglages, resumes ({ [id]: texte }), lectures ({ [id]: { statut: "lecture" | "faite" |
  * "echec", synthese } }, synthese de syntheseEnjeux), productions ({ [id]: { etape } } : une production à la
  * fois) }. rendre met à jour sur place : un champ qui a le focus garde sa saisie, et la commande de l'emprise
  * (« Dessiner l'emprise », « Choisir les parcelles », « Modifier l'emprise » ou « Terminer ») reste le même
- * élément. Une étude ouverte, de haut en bas : l'emprise, les champs, la note (seule action principale), la
- * synthèse de la lecture et « Relire les cartes », puis le fichier d'étude et la suppression, discrets.
+ * élément ; l'emprise elle-même se retouche sur la carte. Une étude ouverte, de haut en bas : l'emprise, les
+ * champs, la note (seule action principale), la synthèse de la lecture et « Relire les cartes », puis le
+ * fichier d'étude et la suppression, discrets.
  */
 export function creerPanneauEtudes(conteneur, actions) {
   const doc = conteneur.ownerDocument;
@@ -179,13 +180,9 @@ export function creerPanneauEtudes(conteneur, actions) {
     const modifier = bouton("", "secondaire", () => actions.edition());
     modifier.classList.add("etude-modifier");
     modifier.setAttribute("aria-pressed", "false");
-    const retirer = bouton("", "secondaire", () => actions.annuler());
-    retirer.classList.add("etude-retirer");
-    const edition = el("div", "etude-edition");
-    edition.append(retirer, bouton("Effacer l'emprise", "secondaire", () => actions.effacer()));
     const resume = el("p", "etude-resume");
     resume.setAttribute("aria-live", "polite");
-    emprise.append(segments, modifier, edition, resume);
+    emprise.append(segments, modifier, resume);
 
     // La note, seule action principale, sur sa ligne ; avancement de la production et synthèse dessous : ni
     // l'un ni l'autre ne la déplace. La lecture part seule (appli) : « Relire les cartes » ne paraît qu'après.
@@ -209,7 +206,7 @@ export function creerPanneauEtudes(conteneur, actions) {
 
     corps.append(emprise, blocChamps, note, production, lecture, relire, fichiers);
     return {
-      champs, modes, modifier, libelleModifier: modifier.lastChild, libelleRetirer: retirer.lastChild, edition, resume,
+      champs, modes, modifier, libelleModifier: modifier.lastChild, resume,
       relire, lecture, lectureRendue: null, produire, production, etape,
     };
   }
@@ -278,14 +275,12 @@ export function creerPanneauEtudes(conteneur, actions) {
       l.detail.textContent = detailEtude(e);
       l.ligne.setAttribute("aria-expanded", String(ouverteIci));
       l.corps.hidden = !ouverteIci;
-      const { champs, modes, modifier, edition: blocEdition, resume } = l.refs;
+      const { champs, modes, modifier, resume } = l.refs;
       for (const [nom] of CHAMPS) majValeur(champs[nom], nom === "communes" ? texteCommunes(e.communes) : e[nom]);
       for (const [valeur] of MODES) modes[valeur].checked = e.mode === valeur;
       const enEdition = ouverteIci && edition;
       l.refs.libelleModifier.textContent = libelleEmprise(e, enEdition);
-      l.refs.libelleRetirer.textContent = libelleRetrait(e);
       modifier.setAttribute("aria-pressed", String(enEdition));
-      blocEdition.hidden = !enEdition;
       // Zone aria-live : réécrite seulement si le texte change, sinon relue à chaque frappe.
       const texteResume = resumes[e.id] ?? "";
       if (resume.textContent !== texteResume) resume.textContent = texteResume;

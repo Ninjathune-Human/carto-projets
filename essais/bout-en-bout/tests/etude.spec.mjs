@@ -1,27 +1,27 @@
 import { test, expect } from "@playwright/test";
 import { ouvrir, attendreCarte, toucherCarte } from "../commun.mjs";
 
-test("étude : emprise dessinée, lecture qui part seule, méthode changée sans perte, vue retrouvée", async ({ page }) => {
+test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode changée sans perte", async ({ page }) => {
   test.setTimeout(300_000); // deux chargements de la carte et la lecture des trente-deux cartes
   await ouvrir(page);
   await page.locator("label[for=vue-etudes]").click();
   const etudes = page.locator("#etudes");
   await etudes.getByRole("button", { name: "Nouvelle étude" }).click();
 
-  // La commande de l'emprise dit ce qu'elle fait, à la même place.
+  // La commande de l'emprise dit ce qu'elle fait, à la même place ; aucune autre commande du tracé.
   const commande = etudes.locator(".etude-modifier");
   await expect(commande).toHaveText("Dessiner l'emprise");
   const place = await commande.boundingBox();
   await commande.click();
   await expect(commande).toHaveText("Terminer");
-  await expect(etudes.getByRole("button", { name: "Retirer le dernier sommet" })).toBeVisible();
-  const effacer = etudes.getByRole("button", { name: "Effacer l'emprise" });
-  await expect(effacer).toBeVisible();
-  const placeEffacer = await effacer.boundingBox();
   expect(await commande.boundingBox()).toEqual(place);
+  for (const nom of ["Retirer le dernier sommet", "Effacer l'emprise", "Rouvrir le tracé"]) {
+    await expect(etudes.getByRole("button", { name: nom })).toHaveCount(0);
+  }
 
-  // Trois sommets sur la carte : pendant le tracé, le toucher n'ouvre pas la fiche.
+  // Trois sommets ; toucher le premier ferme le polygone. Le toucher n'ouvre pas la fiche.
   const resume = etudes.locator(".etude-resume");
+  const supprimer = page.locator("#supprimer-selection");
   await expect(resume).toHaveText("Touchez la carte pour poser les sommets");
   await toucherCarte(page, 560, 420);
   await expect(resume).toHaveText("1 sommet posé");
@@ -29,11 +29,53 @@ test("étude : emprise dessinée, lecture qui part seule, méthode changée sans
   await expect(resume).toHaveText("2 sommets posés");
   await toucherCarte(page, 680, 640);
   await expect(resume).toHaveText("3 sommets · touchez le premier pour fermer");
+  await toucherCarte(page, 560, 420);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
   await expect(page.locator("#fiche")).toBeHidden();
+  await expect(supprimer).toBeHidden();
+
+  // Le milieu d'un côté devient un sommet, sélectionné ; Suppr le retire.
+  await toucherCarte(page, 680, 420);
+  await expect(resume).toHaveText(/ m² · 4 sommets/);
+  await expect(supprimer).toHaveText("Supprimer le sommet");
+  const placeSupprimer = await supprimer.boundingBox();
+  // En bas de la carte, au centre.
+  expect(placeSupprimer.y + placeSupprimer.height).toBeGreaterThan(800 - 40);
+  expect(Math.abs(placeSupprimer.x + placeSupprimer.width / 2 - 640)).toBeLessThan(1);
+  await page.keyboard.press("Delete");
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
+  await expect(supprimer).toBeHidden();
+
+  // Un sommet glissé suit la souris : la surface change, la carte ne bouge pas (les autres sommets restent).
+  const avant = await resume.textContent();
+  await page.mouse.move(800, 420);
+  await page.mouse.down();
+  await page.mouse.move(830, 410, { steps: 5 });
+  await page.mouse.move(860, 400, { steps: 5 });
+  await page.mouse.up();
+  await expect(resume).not.toHaveText(avant);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
+  await toucherCarte(page, 560, 420);
+  await expect(supprimer).toHaveText("Supprimer le sommet");
+
+  // Trois sommets au moins : la suppression est refusée, le message le dit.
+  await supprimer.click();
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
+  await expect(page.locator("#messages")).toContainText("Une emprise garde au moins trois sommets");
+
+  // L'intérieur sélectionne l'emprise ; le bouton garde sa place ; Suppr l'efface, le bandeau la rétablit.
+  await toucherCarte(page, 700, 487);
+  await expect(supprimer).toHaveText("Supprimer l'emprise");
+  expect(await supprimer.boundingBox()).toEqual(placeSupprimer);
+  await page.keyboard.press("Delete");
+  await expect(resume).toHaveText("Touchez la carte pour poser les sommets");
+  await page.locator("#bandeau").getByRole("button", { name: "Annuler" }).click();
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
+
+  // Terminer : la lecture part seule ; « Produire la note Word » est la seule action principale.
   await commande.click();
   await expect(commande).toHaveText("Modifier l'emprise");
-
-  // La lecture part seule ; « Produire la note Word » est la seule action principale.
+  await expect(supprimer).toBeHidden();
   const lecture = etudes.locator(".etude-lecture");
   await expect(etudes.getByRole("button", { name: "Relire les cartes" })).toBeVisible({ timeout: 90_000 });
   await expect(lecture).not.toContainText("Lecture des cartes…");
@@ -43,16 +85,7 @@ test("étude : emprise dessinée, lecture qui part seule, méthode changée sans
   const note = etudes.getByRole("button", { name: "Produire la note Word" });
   await expect(note).toBeVisible();
   await expect(note).not.toHaveAttribute("aria-disabled", "true");
-
-  // Emprise fermée, de nouveau en modification : « Rouvrir le tracé » remplace « Retirer le dernier sommet »,
-  // et ni la commande ni « Effacer l'emprise » ne bougent.
-  await commande.click();
-  await expect(commande).toHaveText("Terminer");
-  await expect(etudes.getByRole("button", { name: "Rouvrir le tracé" })).toBeVisible();
   expect(await commande.boundingBox()).toEqual(place);
-  expect(await effacer.boundingBox()).toEqual(placeEffacer);
-  await commande.click();
-  await expect(commande).toHaveText("Modifier l'emprise");
 
   // Changer de méthode n'efface rien : l'emprise dessinée revient.
   await etudes.locator("label", { hasText: "Parcelles" }).click();
