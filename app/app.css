@@ -234,8 +234,8 @@ body {
 /* Titre de section : bouton de repli, comme le titre du panneau (nom, nombre de cartes allumées, chevron). */
 .cartes-groupe-titre { margin: 0; font: inherit; }
 .cartes-groupe-titre > .btn { inline-size: 100%; justify-content: space-between; }
-.cartes-groupe-nombre { margin-inline-start: 0.375rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
-.cartes-groupe-nombre::before { content: "\00b7\00a0"; }
+.cartes-groupe-nombre, .etudes-nombre { margin-inline-start: 0.375rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
+.cartes-groupe-nombre::before, .etudes-nombre::before { content: "\00b7\00a0"; }
 .cartes-groupe-nombre:empty { display: none; }
 .cartes-groupe-corps { padding-block-end: 0.25rem; }
 /* Toute la ligne est l'interrupteur (role="switch") : nom à gauche, piste et pastille à droite. */
@@ -385,6 +385,7 @@ body {
 .etudes-vide { margin: 0; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
 .etudes-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
 .etudes-liste:empty { display: none; }
+.etudes-section { display: flex; flex-direction: column; gap: 0.25rem; }
 /* Ligne d'une étude : bouton de repli (nom, communes et date, chevron), comme les sections des cartes. */
 .etude-ligne {
   position: relative;
@@ -435,8 +436,8 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .etude-emprise > .segments { flex: 1 1 100%; }
 .etude-emprise > .etude-modifier { flex: 1 1 100%; }
 .etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.etudes-reglages-titre { margin: 0; font: inherit; }
-.etudes-reglages-titre > .btn { inline-size: 100%; justify-content: space-between; }
+.etudes-reglages-titre, .etudes-liste-titre { margin: 0; font: inherit; }
+.etudes-reglages-titre > .btn, .etudes-liste-titre > .btn { inline-size: 100%; justify-content: space-between; }
 .etudes-logo { max-block-size: 2.75rem; max-inline-size: 8rem; object-fit: contain; }
 
 @media (prefers-reduced-motion: reduce) {

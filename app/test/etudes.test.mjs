@@ -143,7 +143,7 @@ test("panneau_lecture", async () => {
   const avecEmprise = { ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] };
   const etat = { etudes: [e2, avecEmprise], ouverte: "e1", edition: false, reglages, resumes: {}, lectures: {} };
   p.rendre({ ...etat, etudes: [e2, { ...e1 }] });
-  const li = () => conteneur.enfants[2].enfants.find((x) => x.getAttribute("data-id") === "e1");
+  const li = () => parClasse(conteneur, "etudes-liste").enfants.find((x) => x.getAttribute("data-id") === "e1");
   // Plus de bouton « Lire l'emprise » : la lecture part seule ; « Relire les cartes » ne paraît qu'après elle.
   assert.equal(boutonNomme(li(), "Lire l'emprise"), null);
   const relire = () => boutonNomme(li(), "Relire les cartes");
@@ -211,7 +211,7 @@ test("panneau_production", () => {
   const avecEmprise = { ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] };
   const etat = { etudes: [avecEmprise, e2], ouverte: "e1", edition: false, reglages, resumes: {}, lectures: {}, productions: {} };
   p.rendre({ ...etat, etudes: [{ ...e1 }, e2] });
-  const li = () => conteneur.enfants[2].enfants.find((x) => x.getAttribute("data-id") === "e1");
+  const li = () => parClasse(conteneur, "etudes-liste").enfants.find((x) => x.getAttribute("data-id") === "e1");
   const produire = () => boutonNomme(li(), "Produire la note Word");
   const bloc = () => parClasse(li(), "etude-production");
   assert.equal(produire().getAttribute("aria-disabled"), "true", "sans emprise");
@@ -235,4 +235,45 @@ test("panneau_production", () => {
   p.rendre({ ...etat, productions: { e2: { etape: "Lecture des cartes…" } } });
   assert.equal(produire().getAttribute("aria-disabled"), "true");
   assert.equal(bloc().hidden, true);
+});
+
+test("liste_repliable", () => {
+  const { conteneur, appels, p } = panneau();
+  const liste = parClasse(conteneur, "etudes-liste");
+  const titre = parClasse(conteneur, "etudes-liste-titre");
+  const bouton = titre.enfants[0];
+  const section = parClasse(conteneur, "etudes-section");
+  // Repliée par défaut : le titre dit combien d'études elle contient.
+  p.rendre({ etudes: [e1, e2], ouverte: null, edition: false, reglages, resumes: {} });
+  assert.equal(section.hidden, false);
+  assert.equal(parClasse(conteneur, "etudes-vide").hidden, true);
+  assert.equal(texteDe(parClasse(bouton, "etudes-liste-nom")), "Études");
+  assert.equal(texteDe(parClasse(bouton, "etudes-nombre")), "2");
+  assert.equal(bouton.getAttribute("aria-expanded"), "false");
+  assert.equal(bouton.getAttribute("aria-controls"), liste.id);
+  assert.equal(liste.hidden, true);
+  bouton.click();
+  assert.equal(bouton.getAttribute("aria-expanded"), "true");
+  assert.equal(liste.hidden, false);
+  bouton.click();
+  assert.equal(liste.hidden, true);
+  // Une étude qui s'ouvre (création, fichier, toucher) déplie la liste.
+  p.rendre({ etudes: [e1, e2], ouverte: "e1", edition: false, reglages, resumes: {} });
+  assert.equal(bouton.getAttribute("aria-expanded"), "true");
+  assert.equal(liste.hidden, false);
+  // Replier la liste referme l'étude ouverte (et termine sa modification).
+  const n = appels.length;
+  bouton.click();
+  assert.equal(liste.hidden, true);
+  assert.deepEqual(appels.slice(n), [["ouvrir", null]]);
+  // Rendue de nouveau ouverte (par l'appli, avant que la fermeture arrive), la liste reste repliée.
+  p.rendre({ etudes: [e1, e2], ouverte: "e1", edition: false, reglages, resumes: {} });
+  assert.equal(liste.hidden, true);
+  p.rendre({ etudes: [e1, e2], ouverte: null, edition: false, reglages, resumes: {} });
+  p.rendre({ etudes: [e1, e2], ouverte: "e2", edition: false, reglages, resumes: {} });
+  assert.equal(liste.hidden, false, "une autre ouverture la déplie");
+  // Sans étude : pas de section, le texte d'accueil seul.
+  p.rendre({ etudes: [], ouverte: null, edition: false, reglages, resumes: {} });
+  assert.equal(section.hidden, true);
+  assert.equal(parClasse(conteneur, "etudes-vide").hidden, false);
 });

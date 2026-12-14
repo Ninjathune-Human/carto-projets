@@ -63,3 +63,28 @@ test("haut du panneau : vues, puis fonds, puis recherche ; champ effaçable", as
   await expect(effacer).toBeHidden();
   await expect(champ).toBeFocused();
 });
+
+test("études : liste repliée à l'ouverture de l'appli, dépliée par une étude ouverte", async ({ page }) => {
+  await simuler(page);
+  await page.goto("./");
+  await page.locator("label[for=vue-etudes]").click();
+  const etudes = page.locator("#etudes");
+  await expect(etudes.locator(".etudes-section")).toBeHidden();
+  await etudes.getByRole("button", { name: "Nouvelle étude" }).click();
+  const titre = etudes.locator(".etudes-liste-titre > button");
+  await expect(titre).toHaveAttribute("aria-expanded", "true");
+  await expect(etudes.locator(".etude-modifier")).toBeVisible();
+  // Rouverte, l'appli montre la vue Études, liste repliée : « Études · 1 ».
+  await page.reload();
+  await expect(titre).toBeVisible();
+  await expect(titre).toHaveText(/^Études\s*·?\s*1$/);
+  await expect(titre).toHaveAttribute("aria-expanded", "false");
+  await expect(etudes.locator(".etudes-liste")).toBeHidden();
+  await titre.click();
+  await expect(etudes.locator(".etude-ligne")).toHaveCount(1);
+  await expect(etudes.locator(".etude-ligne")).toBeVisible();
+  expect(await (async () => {
+    const b = await titre.boundingBox(), v = await etudes.getByRole("button", { name: "Vos coordonnées" }).boundingBox();
+    return b.width === v.width;
+  })()).toBe(true);
+});

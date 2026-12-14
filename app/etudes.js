@@ -80,8 +80,36 @@ export function creerPanneauEtudes(conteneur, actions) {
   tete.append(bouton("Nouvelle étude", null, () => actions.nouvelle(), plus), bouton("Ouvrir un fichier d'étude", "secondaire", () => fichier.click()), fichier);
 
   const vide = el("p", "etudes-vide", "Aucune étude. Créez-en une, ou ouvrez un fichier .etude.json.");
+
+  // ------------------------------------------------ liste des études (section repliable)
+  // Repliée par défaut ; une étude qui s'ouvre la déplie ; la replier referme l'étude ouverte.
   const liste = el("ul", "etudes-liste");
+  liste.id = "etudes-liste";
   liste.setAttribute("aria-label", "Études");
+  liste.hidden = true;
+  const nombreEtudes = el("span", "etudes-nombre");
+  const listeBouton = el("button", "btn");
+  listeBouton.type = "button";
+  listeBouton.setAttribute("data-variant", "discret");
+  listeBouton.setAttribute("aria-expanded", "false");
+  listeBouton.setAttribute("aria-controls", liste.id);
+  const listeLibelle = el("span", "etudes-liste-libelle");
+  listeLibelle.append(el("span", "etudes-liste-nom", "Études"), nombreEtudes);
+  listeBouton.append(listeLibelle, chevron(doc));
+  let ouverteRendue = null; // étude ouverte au dernier rendu : seule une nouvelle ouverture déplie la liste
+  function deplierListe(ouvrir) {
+    listeBouton.setAttribute("aria-expanded", String(ouvrir));
+    liste.hidden = !ouvrir;
+  }
+  listeBouton.addEventListener("click", () => {
+    const ouvrir = liste.hidden;
+    deplierListe(ouvrir);
+    if (!ouvrir && ouverteRendue) actions.ouvrir(null);
+  });
+  const listeTitre = el("h2", "etudes-liste-titre");
+  listeTitre.append(listeBouton);
+  const sectionListe = el("section", "etudes-section");
+  sectionListe.append(listeTitre, liste);
 
   // ------------------------------------------------ coordonnées de l'architecte (section repliable)
   const reglagesCorps = el("div", "etudes-reglages-corps");
@@ -124,7 +152,7 @@ export function creerPanneauEtudes(conteneur, actions) {
   const reglages = el("section", "etudes-reglages");
   reglages.append(reglagesTitre, reglagesCorps);
 
-  conteneur.replaceChildren(tete, vide, liste, reglages);
+  conteneur.replaceChildren(tete, vide, sectionListe, reglages);
 
   // ------------------------------------------------ lignes
   const lignes = new Map(); // id -> { li, ligne, nom, detail, corps, refs }
@@ -311,6 +339,10 @@ export function creerPanneauEtudes(conteneur, actions) {
     const actuelles = [...liste.children];
     if (voulues.length !== actuelles.length || voulues.some((li, i) => li !== actuelles[i])) liste.replaceChildren(...voulues);
     vide.hidden = etudes.length > 0;
+    sectionListe.hidden = etudes.length === 0;
+    nombreEtudes.textContent = String(etudes.length);
+    if (ouverte && ouverte !== ouverteRendue) deplierListe(true);
+    ouverteRendue = ouverte;
 
     for (const [nom] of CHAMPS_ARCHITECTE) majValeur(saisiesArchitecte[nom], r[nom]);
     logoApercu.hidden = !r.logo;
