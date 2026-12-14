@@ -90,6 +90,9 @@ test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lu
   await page.mouse.move(820, 465, { steps: 5 });
   await page.mouse.move(700, 480, { steps: 5 });
   await page.mouse.up();
+  await page.waitForTimeout(800);
+  console.log(`après le glisser refusé : résumé « ${await resume.textContent()} », messages « ${await page.locator("#messages").textContent()} », `
+    + `sélection ${await supprimer.isVisible() ? `« ${await supprimer.textContent()} »` : "aucune"}`);
   await expect(page.locator("#messages")).toContainText("retouche annulée");
   await expect(resume).toHaveText(deux);
 
