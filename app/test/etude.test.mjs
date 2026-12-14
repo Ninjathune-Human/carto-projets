@@ -5,7 +5,7 @@ import {
   versFichier, depuisFichier, nomFichierEtude,
   creerStockEtudes, CLE_REGLAGES, reglagesMemorises, memoriserReglages,
   anneauHoraire, etendueAnneaux, resumeEmprise, normaliserEtude, detailEtude, completerCommunes, communesDepuisTexte, texteCommunes,
-  libelleEmprise, changerModeEmprise, lectureReprise, sommetsEditables, milieux, appliquerSommets, plusProche, dansAnneaux,
+  libelleEmprise, changerModeEmprise, lectureReprise, contoursEditables, milieux, appliquerContour, fermerTrace, retirerAnneau, chevauche, plusProche, dansAnneaux,
 } from "../etude.js";
 import { supportMemoire } from "../stock.js";
 
@@ -100,9 +100,17 @@ test("resume_emprise", () => {
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1]] }, true), "2 sommets posés");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0]] }, true), "3 sommets · touchez le premier pour fermer");
   assert.equal(resumeEmprise({ ...base, sommets: [[0, 0], [1, 1], [2, 0], [2, 2]] }, false), "4 sommets posés, polygone non fermé");
-  // Emprise dessinée, en modification : le nombre de sommets s'ajoute à la surface.
-  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, true), "100 m² · 4 sommets");
+  // Emprise dessinée, en modification : le nombre de sommets s'ajoute à la surface, puis comment en ajouter un.
+  assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, true), "100 m² · 4 sommets · touchez ailleurs pour un autre polygone");
   assert.equal(resumeEmprise({ ...base, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, false), "100 m²");
+  // Plusieurs polygones : leur nombre ; surface totale.
+  const deux = [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]], [[20, 0], [20, 10], [30, 10], [30, 0], [20, 0]]];
+  assert.equal(resumeEmprise({ ...base, emprise: deux }, false), "200 m² · 2 polygones");
+  assert.equal(resumeEmprise({ ...base, emprise: deux, parcelles: [la51] }, true), "200 m² · 2 polygones · 8 sommets · LA 51 · touchez ailleurs pour un autre polygone");
+  // Un polygone de plus en cours de tracé : la surface fermée, puis le tracé.
+  assert.equal(resumeEmprise({ ...base, emprise: deux, sommets: [[40, 0], [41, 1]] }, true), "200 m² · 2 sommets posés");
+  assert.equal(resumeEmprise({ ...base, emprise: deux, sommets: [[40, 0], [41, 1], [42, 0]] }, true), "200 m² · 3 sommets · touchez le premier pour fermer");
+  assert.equal(resumeEmprise({ ...base, emprise: deux, sommets: [[40, 0], [41, 1]] }, false), "200 m² · 2 sommets posés, polygone non fermé");
 });
 
 test("libelles_emprise", () => {
@@ -201,17 +209,23 @@ test("etude_incomplete", () => {
 
 // --- retouche de l'emprise dessinée ---
 
-test("sommets_editables", () => {
+// Polygones de l'emprise dessinée, plus le tracé en cours.
+const CARRE = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
+const LOIN = [[20, 0], [20, 10], [30, 10], [30, 0], [20, 0]];
+
+test("contours_editables", () => {
   const base = nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" });
-  const anneau = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
-  assert.equal(sommetsEditables(base), null, "rien à retoucher");
+  assert.deepEqual(contoursEditables(base), [], "rien à retoucher");
   // Tracé en cours : ses sommets, ouverts.
-  assert.deepEqual(sommetsEditables({ ...base, sommets: [[0, 0], [5, 5]] }), { sommets: [[0, 0], [5, 5]], ferme: false });
-  // Emprise dessinée d'un anneau : ses sommets sans le point de fermeture.
-  assert.deepEqual(sommetsEditables({ ...base, emprise: [anneau] }), { sommets: anneau.slice(0, -1), ferme: true });
-  // Parcelles, ou emprise de plusieurs anneaux (fichier) : pas de sommets à retoucher.
-  assert.equal(sommetsEditables({ ...base, mode: "parcelles", emprise: [anneau] }), null);
-  assert.equal(sommetsEditables({ ...base, emprise: [anneau, anneau] }), null);
+  assert.deepEqual(contoursEditables({ ...base, sommets: [[0, 0], [5, 5]] }), [{ sommets: [[0, 0], [5, 5]], ferme: false, anneau: null }]);
+  // Chaque polygone de l'emprise, sans son point de fermeture, puis le tracé en cours.
+  assert.deepEqual(contoursEditables({ ...base, emprise: [CARRE, LOIN], sommets: [[40, 0]] }), [
+    { sommets: CARRE.slice(0, -1), ferme: true, anneau: 0 },
+    { sommets: LOIN.slice(0, -1), ferme: true, anneau: 1 },
+    { sommets: [[40, 0]], ferme: false, anneau: null },
+  ]);
+  // Méthode Parcelles : rien à retoucher.
+  assert.deepEqual(contoursEditables({ ...base, mode: "parcelles", emprise: [CARRE] }), []);
 });
 
 test("milieux_des_cotes", () => {
@@ -222,14 +236,41 @@ test("milieux_des_cotes", () => {
   assert.deepEqual(milieux([[0, 0]], false), []);
 });
 
-test("appliquer_sommets", () => {
-  const s = [[0, 0], [10, 0], [10, 10]];
-  assert.deepEqual(appliquerSommets(s, false), { sommets: s });
-  const { emprise, sommets } = appliquerSommets(s, true);
-  assert.deepEqual(sommets, []);
-  assert.deepEqual(emprise, [anneauHoraire(s)]);
+test("appliquer_contour", () => {
+  const base = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [CARRE, LOIN] };
+  const [premier, second] = contoursEditables(base);
+  // Polygone retouché : remis en sens horaire à sa place, les autres inchangés (mêmes tableaux).
+  const s = [[20, 0], [30, 0], [30, 10], [20, 12]];
+  const { emprise } = appliquerContour(base, second, s);
+  assert.equal(emprise.length, 2);
+  assert.equal(emprise[0], CARRE);
+  assert.deepEqual(emprise[1], anneauHoraire(s));
   // Les points restent les mêmes objets : la sélection se retrouve après une remise en sens horaire.
-  assert.ok(s.every((p) => emprise[0].includes(p)));
+  assert.ok(s.every((p) => emprise[1].includes(p)));
+  assert.notEqual(appliquerContour(base, premier, premier.sommets).emprise, base.emprise, "nouveau tableau : nouvelle lecture");
+  // Tracé en cours : ses sommets seuls.
+  const t = [[40, 0], [45, 5]];
+  assert.deepEqual(appliquerContour({ ...base, sommets: [[40, 0]] }, { sommets: [[40, 0]], ferme: false, anneau: null }, t), { sommets: t });
+});
+
+test("fermer_trace_et_retirer_anneau", () => {
+  const base = { ...nouvelleEtude({ id: "e", maintenant: "2026-12-06T10:00:00.000Z" }), emprise: [CARRE] };
+  const trace = [[20, 0], [30, 0], [30, 10], [20, 10]];
+  const ferme = fermerTrace({ ...base, sommets: trace });
+  assert.deepEqual(ferme, { emprise: [CARRE, anneauHoraire(trace)], sommets: [] });
+  assert.equal(ferme.emprise[0], CARRE);
+  assert.deepEqual(retirerAnneau({ ...base, emprise: [CARRE, LOIN] }, 0), { emprise: [LOIN] });
+  assert.deepEqual(retirerAnneau({ ...base, emprise: [CARRE, LOIN] }, 1), { emprise: [CARRE] });
+});
+
+test("chevauche", () => {
+  assert.equal(chevauche(LOIN, [CARRE]), false, "polygones séparés");
+  assert.equal(chevauche(LOIN, []), false);
+  assert.equal(chevauche([[5, 5], [5, 15], [15, 15], [15, 5], [5, 5]], [CARRE]), true, "côtés qui se coupent");
+  assert.equal(chevauche([[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]], [CARRE]), true, "dedans");
+  assert.equal(chevauche(CARRE, [[[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]]]), true, "autour");
+  assert.equal(chevauche([[10, 0], [10, 10], [20, 10], [20, 0], [10, 0]], [CARRE]), true, "côté commun");
+  assert.equal(chevauche(LOIN, [[[100, 100], [100, 101], [101, 101], [101, 100], [100, 100]], CARRE]), false);
 });
 
 test("plus_proche", () => {

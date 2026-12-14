@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { ouvrir, attendreCarte, toucherCarte } from "../commun.mjs";
 
-test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode changée sans perte", async ({ page }) => {
+test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lue seule, méthode changée sans perte", async ({ page }) => {
   test.setTimeout(300_000); // deux chargements de la carte et la lecture des trente-deux cartes
   await ouvrir(page);
   await page.locator("label[for=vue-etudes]").click();
@@ -61,7 +61,7 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   // Trois sommets au moins : la suppression est refusée, le message le dit.
   await supprimer.click();
   await expect(resume).toHaveText(/ m² · 3 sommets/);
-  await expect(page.locator("#messages")).toContainText("Une emprise garde au moins trois sommets");
+  await expect(page.locator("#messages")).toContainText("Un polygone garde au moins trois sommets");
 
   // L'intérieur sélectionne l'emprise ; le bouton garde sa place ; Suppr l'efface, le bandeau la rétablit.
   await toucherCarte(page, 700, 487);
@@ -72,9 +72,41 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   await page.locator("#bandeau").getByRole("button", { name: "Annuler" }).click();
   await expect(resume).toHaveText(/ m² · 3 sommets/);
 
+  // Un toucher hors de l'emprise commence un autre polygone ; toucher son premier sommet le ferme.
+  await expect(resume).toContainText("touchez ailleurs pour un autre polygone");
+  await toucherCarte(page, 950, 450);
+  await expect(resume).toHaveText(/ m² · 1 sommet posé$/);
+  await toucherCarte(page, 1100, 450);
+  await toucherCarte(page, 1025, 600);
+  await expect(resume).toHaveText(/ m² · 3 sommets · touchez le premier pour fermer$/);
+  await toucherCarte(page, 950, 450);
+  // (les parcelles coupées, relevées ensuite, s'ajoutent à la ligne : on n'en compare que le début)
+  const deux = / m² · 2 polygones · 6 sommets/;
+  await expect(resume).toHaveText(deux);
+
+  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change.
+  await page.mouse.move(950, 450);
+  await page.mouse.down();
+  await page.mouse.move(820, 465, { steps: 5 });
+  await page.mouse.move(700, 480, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator("#messages")).toContainText("retouche annulée");
+  await expect(resume).toHaveText(deux);
+
+  // L'intérieur du second le sélectionne seul : « Supprimer le polygone », à la même place ; le bandeau le rétablit.
+  await toucherCarte(page, 1025, 500);
+  await expect(supprimer).toHaveText("Supprimer le polygone");
+  expect(await supprimer.boundingBox()).toEqual(placeSupprimer);
+  await page.keyboard.press("Delete");
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
+  await expect(resume).not.toContainText("polygones");
+  await page.locator("#bandeau").getByRole("button", { name: "Annuler" }).click();
+  await expect(resume).toHaveText(deux);
+
   // Terminer : la lecture part seule ; « Produire la note Word » est la seule action principale.
   await commande.click();
   await expect(commande).toHaveText("Modifier l'emprise");
+  await expect(resume).toHaveText(/ m² · 2 polygones/);
   await expect(supprimer).toBeHidden();
   const lecture = etudes.locator(".etude-lecture");
   await expect(etudes.getByRole("button", { name: "Relire les cartes" })).toBeVisible({ timeout: 90_000 });
