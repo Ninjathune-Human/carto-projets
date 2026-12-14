@@ -21,9 +21,14 @@ test("étude : emprise dessinée, lecture qui part seule, méthode changée sans
   expect(await commande.boundingBox()).toEqual(place);
 
   // Trois sommets sur la carte : pendant le tracé, le toucher n'ouvre pas la fiche.
+  const resume = etudes.locator(".etude-resume");
+  await expect(resume).toHaveText("Touchez la carte pour poser les sommets");
   await toucherCarte(page, 560, 420);
+  await expect(resume).toHaveText("1 sommet posé");
   await toucherCarte(page, 800, 420);
+  await expect(resume).toHaveText("2 sommets posés");
   await toucherCarte(page, 680, 640);
+  await expect(resume).toHaveText("3 sommets · touchez le premier pour fermer");
   await expect(page.locator("#fiche")).toBeHidden();
   await commande.click();
   await expect(commande).toHaveText("Modifier l'emprise");
