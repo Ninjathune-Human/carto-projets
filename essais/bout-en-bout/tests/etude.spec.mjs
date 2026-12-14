@@ -85,17 +85,20 @@ test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lu
   const deux = / m² · 2 polygones · 6 sommets/;
   await expect(resume).toHaveText(deux);
 
-  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change. Un appui qui
-  // suit de près le toucher de fermeture serait pour le SDK un double toucher (zoom) : on laisse passer son délai.
-  await page.waitForTimeout(1000);
-  await page.mouse.move(1100, 450);
-  await page.mouse.down();
-  await page.mouse.move(900, 465, { steps: 5 });
-  await expect(supprimer).toHaveText("Supprimer le sommet"); // le glisser tient le sommet
-  await page.mouse.move(700, 480, { steps: 5 });
-  await page.mouse.up();
-  await expect(page.locator("#messages")).toContainText("retouche annulée");
-  await expect(supprimer).toHaveText("Supprimer le sommet");
+  // Un troisième polygone qui chevaucherait le premier ne se ferme pas : le message le dit. Ses sommets se
+  // retirent un à un (sélection, Suppr), l'emprise reste de deux polygones.
+  await toucherCarte(page, 480, 380);
+  await toucherCarte(page, 720, 380);
+  await toucherCarte(page, 480, 600);
+  await expect(resume).toHaveText(/ m² · 3 sommets · touchez le premier pour fermer$/);
+  await toucherCarte(page, 480, 380);
+  await expect(page.locator("#messages")).toContainText("touche ou chevauche un autre polygone");
+  await expect(resume).toHaveText(/ m² · 3 sommets · touchez le premier pour fermer$/);
+  for (const [x, y] of [[480, 600], [720, 380], [480, 380]]) {
+    await toucherCarte(page, x, y);
+    await expect(supprimer).toHaveText("Supprimer le sommet");
+    await page.keyboard.press("Delete");
+  }
   await expect(resume).toHaveText(deux);
 
   // L'intérieur du second le sélectionne seul : « Supprimer le polygone », à la même place ; le bandeau le rétablit.
