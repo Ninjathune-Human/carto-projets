@@ -6,7 +6,7 @@
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, COUCHE_ZONAGE_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
 import { lirePrescription, clePrescription } from "./plum.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
@@ -15,7 +15,7 @@ import { texte } from "./patrimoine.js";
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 
-const COUCHE_ZONAGE = 25;
+const COUCHE_ZONAGE = COUCHE_ZONAGE_PLUM;
 const COUCHE_PARCELLES = 8;
 const WKID = 2154;
 // Étendue d'un affichage de 400 px à 96 ppp au 1/1000 : 400 × 1000 × 0.0254 / 96 m de côté.

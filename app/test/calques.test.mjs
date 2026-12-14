@@ -30,7 +30,7 @@ test("calques_descriptions", () => {
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
-  assert.deepEqual(par.plum.services, [{ url: racine + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM }]);
+  assert.deepEqual(par.plum.services, [{ url: racine + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM, legende: [25] }]);
   assert.equal(COUCHES_PLUM.length, 86);
   assert.deepEqual(COUCHES_PLUM.slice(-3), [83, 95, 96]);
   assert.equal(par.cadastre.services[0].url, racine + "heberge2/rest/services/Cadastre/Cadastre/MapServer");
@@ -160,14 +160,14 @@ test("cartes_georisques", () => {
   assert.equal(MENTION_GEORISQUES, "Indicatif, d'après Géorisques (BRGM)");
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
   const S = "https://www.georisques.gouv.fr/services";
-  const point = (style, size, color) => ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+  const point = (style, size, color, label) => ({ type: "simple", label, symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
   assert.deepEqual(par.argiles.services, [{ image: S, couche: "ALEARG_REALISE", echelles: [5000, 500000], api: "rga" }]);
-  assert.deepEqual(par.cavites.services, [{ points: S, couche: "CAVITE_LOCALISEE", rendu: point("circle", 7, [110, 60, 160, 0.9]), api: "cavites", rayon: 500 }]);
-  assert.deepEqual(par.mvt.services, [{ points: S, couche: "MVT_LOCALISE", rendu: point("diamond", 8, [190, 90, 20, 0.9]), api: "mvt", rayon: 500 }]);
+  assert.deepEqual(par.cavites.services, [{ points: S, couche: "CAVITE_LOCALISEE", rendu: point("circle", 7, [110, 60, 160, 0.9], "Cavité recensée"), api: "cavites", rayon: 500 }]);
+  assert.deepEqual(par.mvt.services, [{ points: S, couche: "MVT_LOCALISE", rendu: point("diamond", 8, [190, 90, 20, 0.9], "Mouvement de terrain recensé"), api: "mvt", rayon: 500 }]);
   assert.deepEqual(par.sismicite.services, [{ image: S, couche: "risq_zonage_sismique", echelles: [500, 12000000], api: "zonage_sismique" }]);
   // Lot G1 : installations classées dessinées par l'appli à partir de l'API (le WMS n'en montre qu'une partie),
   // sols pollués et radon par le WMS ; radon lu par communes.
-  assert.deepEqual(par.icpe.services, [{ installations: URL_GEORISQUES_API, rendu: point("square", 8, [200, 30, 30, 0.9]), api: "installations_classees", rayon: 500 }]);
+  assert.deepEqual(par.icpe.services, [{ installations: URL_GEORISQUES_API, rendu: point("square", 8, [200, 30, 30, 0.9], "Installation classée"), api: "installations_classees", rayon: 500 }]);
   assert.deepEqual(par.solspollues.services, [{ image: S, couche: "SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", echelles: [1000, 12000000], api: "ssp", rayon: 200 }]);
   assert.deepEqual(par.radon.services, [{ image: S, couche: "RADON", echelles: [500, 12000000], commune: true, api: "radon" }]);
   assert.deepEqual(["icpe", "solspollues", "radon"].map((id) => [par[id].nom, par[id].classer, par[id].vide]), [

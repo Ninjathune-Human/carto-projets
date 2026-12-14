@@ -38,6 +38,8 @@ export const NICE_SEULEMENT = "Nice seulement";
 
 /** Sous-couches du PLUm lues au toucher : 0 à 83 (hors fond de plan), puis 95 et 96. */
 export const COUCHES_PLUM = [...Array(84).keys(), 95, 96];
+/** Sous-couche du zonage réglementaire du PLUm : seule légende du PLUm (ses prescriptions se lisent au toucher). */
+export const COUCHE_ZONAGE_PLUM = 25;
 
 // Styles réglés par l'appli : tous ceux des couches du GPU, qui n'en servent pas ; pour la Métropole, le
 // reste de la symbologie vient des services. Monuments, abords et lignes reprennent la symbologie des
@@ -46,25 +48,27 @@ const VIOLET_ETIQUETTE = [112, 48, 160, 1]; // noms des monuments et des sites
 const VIOLET_SITE = [148, 30, 230]; // trame des sites, lisible sur celle, orange et descendante, du SPR
 const trameSite = (styleContour, largeur) =>
   trame({ style: "forward-diagonal", couleur: [...VIOLET_SITE, 0.9], contour: [...VIOLET_SITE, 1], largeur, styleContour });
+// Libellés (label des rendus et des valeurs, repris par la légende des cartes, app/legende.js) : ceux
+// des rendus à symbole unique sont écrits ici, les valeurs d'un rendu par valeurs servent sinon.
 const RENDU_SITES = {
   type: "unique-value", field: "type", defaultSymbol: trameSite("dash", 2),
-  uniqueValueInfos: [{ value: "Classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", symbol: trameSite("dash", 2) }],
+  uniqueValueInfos: [{ value: "Classé", label: "Site classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", label: "Site inscrit", symbol: trameSite("dash", 2) }],
 };
-const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
-const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
-const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
+const surface = (couleur, contour, largeur, label) => ({ type: "simple", label, symbol: trame({ style: "solid", couleur, contour, largeur }) });
+const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2, "Monument historique");
+const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2, "Abords de monument historique");
 // Zone de protection des voies ferrées (T1) : trame croisée noire, contour épais selon l'échelle (la trame
 // la distingue du contour noir de l'emprise d'une étude).
 const NOIR = [0, 0, 0, 1];
-const RENDU_VOIES_FERREES = { type: "simple", symbol: trame({ style: "diagonal-cross", couleur: NOIR, contour: NOIR, largeur: 2 }) };
+const RENDU_VOIES_FERREES = { type: "simple", label: "Zone de protection (T1)", symbol: trame({ style: "diagonal-cross", couleur: NOIR, contour: NOIR, largeur: 2 }) };
 const PALIERS_VOIES_FERREES = [[2000, 4], [10000, 3], [50000, 2], [250000, 1]];
-const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4);
+const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4, "Zone de servitude (I4)");
 // Lignes : largeur remplacée par les paliers ; type inconnu dessiné comme une ligne aérienne.
 const trait = (style, color) => ({ type: "simple-line", style, color, width: 1.5 });
 const BLEU_AERIEN = [0, 92, 230, 1];
 const RENDU_LIGNES = {
   type: "unique-value", field: "type", defaultSymbol: trait("solid", BLEU_AERIEN),
-  uniqueValueInfos: [{ value: "Aérien", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", symbol: trait("dash", [205, 137, 102, 1]) }],
+  uniqueValueInfos: [{ value: "Aérien", label: "Ligne aérienne", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", label: "Ligne souterraine", symbol: trait("dash", [205, 137, 102, 1]) }],
 };
 // Épaisseur en pt selon l'échelle de la vue, [échelle, taille], bornée aux extrêmes : lignes électriques,
 // contours des zones radioélectriques.
@@ -82,12 +86,12 @@ const RENDU_PEB = {
 // Milieux naturels : Natura 2000 (Habitats en aplat vert, Oiseaux en hachures bleues par-dessus), ZNIEFF
 // (type 2 en contour pointillé, type 1 en aplat olive), continuité écologique (réservoirs en aplats verts,
 // corridors en points verts à conserver ou orange à restaurer).
-const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5);
-const RENDU_ZPS = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
-const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25);
-const RENDU_ZNIEFF2 = { type: "simple", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
-const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1);
-const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75);
+const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5, "Directive Habitats (ZSC)");
+const RENDU_ZPS = { type: "simple", label: "Directive Oiseaux (ZPS)", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
+const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25, "ZNIEFF de type 1");
+const RENDU_ZNIEFF2 = { type: "simple", label: "ZNIEFF de type 2", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
+const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1, "Réservoir de biodiversité, zone cœur");
+const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75, "Réservoir de biodiversité, zone élargie");
 const rond = (rgb) => ({ type: "simple-marker", style: "circle", size: 8, color: [...rgb, 0.95], outline: { color: [255, 255, 255, 1], width: 1 } });
 const RENDU_CORRIDORS = {
   type: "unique-value", field: "enjeu_lib", defaultSymbol: rond([120, 120, 120]),
@@ -158,11 +162,11 @@ const carteGeorisques = (id, nom, groupe, dessin, api, classer, vide, rayon) => 
 const imageGeorisques = (couche, echelles) => ({ image: URL_GEORISQUES_SERVICES, couche, echelles });
 // Points du WFS, dessinés avec `rendu`.
 const pointsGeorisques = (couche, rendu) => ({ points: URL_GEORISQUES_SERVICES, couche, rendu });
-const repere = (style, size, color) =>
-  ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
-const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9]);
-const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9]);
-const RENDU_ICPE = repere("square", 8, [200, 30, 30, 0.9]);
+const repere = (style, size, color, label) =>
+  ({ type: "simple", label, symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9], "Cavité recensée");
+const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9], "Mouvement de terrain recensé");
+const RENDU_ICPE = repere("square", 8, [200, 30, 30, 0.9], "Installation classée");
 const RAYON_RECENSEMENT_M = 500;
 // Sols pollués : le terrain et ses abords immédiats (un centre-ville compte des dizaines d'anciens sites à 500 m).
 const RAYON_SOLS_M = 200;
@@ -173,7 +177,8 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches : une par service, ou une par sous-couche pour un service dessiné par entités.
  * - groupe : titre de la section du panneau, intitulé de l'enjeu de la note (app/enjeux.js) ;
- * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes? } ; couches = sous-couches
+ * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes?, legende? } ; legende = sous-couches
+ *   montrées par la légende (app/legende.js), à défaut celles dessinées ; couches = sous-couches
  *   lues au toucher (et dessinées si entites ou seules) ; seules : image du serveur limitée à ces
  *   sous-couches, listées dans l'ordre du service (ids croissants, la première en haut) : un autre ordre
  *   passerait en dynamicLayers, que le service PPR refuse (image vide) ; service dynamique, qui respecte
@@ -212,7 +217,7 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  * - reserve : ce que la donnée ne couvre pas, rappelé quand la carte ne relève rien (voies ferrées).
  */
 export const CALQUES = [
-  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
+  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM, legende: [COUCHE_ZONAGE_PLUM] }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
   // Calque seul : dessiné, jamais lu (ni unité ni méthode documentées) ; sa mention le dit dans la fiche du point.
   { id: "solaire", nom: "Potentiel solaire des toitures", groupe: "Urbanisme", services: [{ url: SOLAIRE }], opacite: 0.8, attribution: ATTRIBUTION,

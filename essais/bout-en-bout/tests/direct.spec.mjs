@@ -57,3 +57,43 @@ test("recherche réelle d'une adresse, de bout en bout", async ({ page }) => {
   await champ.press("Enter");
   await expect(page.locator("#recherche-etat")).toContainText("Avenue de Nice", { timeout: 30_000 });
 });
+
+// Légendes réelles : celle du PLUm (zonage, sous-couche 25) et celle des PPR, lues depuis une page (CORS) ;
+// images de légende du WMS de Géorisques (GetLegendGraphic) pour chaque couche dessinée en image.
+test("légendes réelles : services de la Métropole", async ({ page }) => {
+  await page.goto("./");
+  for (const [service, couches] of [["heberge2/rest/services/PLU/PLUm/MapServer", [25]], ["heberge/rest/services/PPR/MapServer", [2, 3, 4, 5, 6, 7, 9, 10]]]) {
+    const lu = await page.evaluate(async (a) => {
+      try {
+        const j = await (await fetch(a)).json();
+        return { couches: (j.layers ?? []).map((l) => [l.layerId, (l.legend ?? []).length, (l.legend ?? []).every((e) => e.imageData && e.contentType)]) };
+      } catch (e) {
+        return { erreur: String(e) };
+      }
+    }, `https://cartes.nicecotedazur.org/${service}/legend?f=json`);
+    console.log(`${service} : ${JSON.stringify(lu)}`);
+    expect(lu.erreur).toBeUndefined();
+    for (const id of couches) {
+      const c = lu.couches.find(([l]) => l === id);
+      expect(c, `sous-couche ${id}`).toBeTruthy();
+      expect(c[1]).toBeGreaterThan(0);
+      expect(c[2]).toBe(true);
+    }
+  }
+});
+
+test("légendes réelles : images du WMS de Géorisques", async ({ page }) => {
+  await page.goto("./");
+  const { adresseLegendeGeorisques } = await import("../../../app/legende.js");
+  for (const couche of ["ALEARG_REALISE", "RADON", "risq_zonage_sismique", "SSP_ETABLISSEMENT", "SSP_INSTRUCTION", "SSP_CLASSIFICATION_SIS", "SSP_CLASSIFICATION_SUP"]) {
+    const lu = await page.evaluate((src) => new Promise((r) => {
+      const img = new Image();
+      img.onload = () => r({ largeur: img.naturalWidth, hauteur: img.naturalHeight });
+      img.onerror = () => r({ erreur: true });
+      img.src = src;
+    }), adresseLegendeGeorisques(couche));
+    console.log(`${couche} : ${JSON.stringify(lu)}`);
+    expect(lu.erreur).toBeUndefined();
+    expect(lu.largeur).toBeGreaterThan(10);
+  }
+});
