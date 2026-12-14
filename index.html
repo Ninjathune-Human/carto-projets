@@ -20,18 +20,23 @@
   </h1>
 
   <div id="corps" class="corps">
+    <div id="vues" class="segments" role="radiogroup" aria-label="Contenu du panneau"></div>
+
+    <div id="fonds" class="segments" role="radiogroup" aria-label="Fond de carte"></div>
+
     <form id="recherche" class="recherche" role="search">
-      <input id="recherche-texte" class="champ-saisie" type="search" name="lieu" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Adresse, ou Cagnes BK 12…" aria-label="Chercher une adresse ou une parcelle" aria-describedby="recherche-etat">
+      <span class="recherche-champ">
+        <input id="recherche-texte" class="champ-saisie" type="search" name="lieu" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Adresse, ou Cagnes BK 12…" aria-label="Chercher une adresse ou une parcelle" aria-describedby="recherche-etat">
+        <button id="recherche-effacer" class="recherche-effacer" type="button" aria-label="Effacer la recherche" title="Effacer la recherche" hidden>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </span>
       <button id="localiser" class="btn" data-variant="discret" type="button" aria-label="Me localiser" title="Me localiser">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10 2v3.5m0 9V18M2 10h3.5m9 0H18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </form>
     <p id="recherche-etat" class="recherche-etat" role="status"></p>
     <ul id="recherche-resultats" class="projets" aria-label="Résultats de la recherche" hidden></ul>
-
-    <div id="fonds" class="segments" role="radiogroup" aria-label="Fond de carte"></div>
-
-    <div id="vues" class="segments" role="radiogroup" aria-label="Contenu du panneau"></div>
 
     <div id="cartes" class="cartes" role="group" aria-label="Cartes thématiques" hidden></div>
 

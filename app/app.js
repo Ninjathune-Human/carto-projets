@@ -102,8 +102,8 @@ nombreCartesVoix.className = "visuellement-cache";
 const [choixCartes, etiquetteCartes] = segment("vue", "cartes", "Cartes", false, montrerVue);
 etiquetteCartes.append(nombreCartes, nombreCartesVoix); // « Cartes » puis le nombre
 $("vues").replaceChildren(
-  ...segment("vue", "projets", "Projets", true, montrerVue), choixCartes, etiquetteCartes,
-  ...segment("vue", "etudes", "Études", false, montrerVue),
+  ...segment("vue", "etudes", "Études", false, montrerVue), choixCartes, etiquetteCartes,
+  ...segment("vue", "projets", "Projets", true, montrerVue),
 );
 
 function afficherVue(id) {
@@ -312,7 +312,10 @@ function localiser() {
 
 const communes = listeCommunes(fetchNavigateur);
 creerRecherche(
-  { formulaire: $("recherche"), saisie: $("recherche-texte"), etat: $("recherche-etat"), liste: $("recherche-resultats"), localiser: $("localiser") },
+  {
+    formulaire: $("recherche"), saisie: $("recherche-texte"), etat: $("recherche-etat"), liste: $("recherche-resultats"),
+    localiser: $("localiser"), effacer: $("recherche-effacer"),
+  },
   { chercher: (texte, signal) => chercherLieu({ texte, fetch: fetchNavigateur, signal, communes }), choisir: allerAuLieu, localiser },
 );
 

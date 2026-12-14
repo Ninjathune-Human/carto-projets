@@ -26,3 +26,31 @@ for (const vue of ["projets", "cartes", "etudes"]) {
     expect(await boutonsCoupes(page)).toEqual([]);
   });
 }
+
+test("haut du panneau : vues, puis fonds, puis recherche ; champ effaçable", async ({ page }) => {
+  await simuler(page);
+  await page.goto("./");
+  const y = async (sel) => (await page.locator(sel).boundingBox()).y;
+  expect(await y("#vues")).toBeLessThan(await y("#fonds"));
+  expect(await y("#fonds")).toBeLessThan(await y("#recherche"));
+  // Vues : Études, Cartes, Projets ; fonds : Photo aérienne, Plan.
+  expect(await page.locator("#vues label").allTextContents()).toEqual(["Études", "Cartes", "Projets"]);
+  expect(await page.locator("#fonds label").allTextContents()).toEqual(["Photo aérienne", "Plan"]);
+  // Champ de la hauteur des autres commandes.
+  const champ = page.getByLabel("Chercher une adresse ou une parcelle");
+  expect((await champ.boundingBox()).height).toBe((await page.locator("#vues").boundingBox()).height);
+  // Bouton d'effacement dans le champ, seulement quand il y a du texte.
+  const effacer = page.getByRole("button", { name: "Effacer la recherche" });
+  await expect(effacer).toBeHidden();
+  await champ.fill("avenue");
+  await expect(effacer).toBeVisible();
+  const c = await champ.boundingBox(), b = await effacer.boundingBox();
+  expect(b.x).toBeGreaterThanOrEqual(c.x);
+  expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width + 0.5);
+  expect(b.y).toBeGreaterThanOrEqual(c.y - 0.5);
+  expect(b.y + b.height).toBeLessThanOrEqual(c.y + c.height + 0.5);
+  await effacer.click();
+  await expect(champ).toHaveValue("");
+  await expect(effacer).toBeHidden();
+  await expect(champ).toBeFocused();
+});

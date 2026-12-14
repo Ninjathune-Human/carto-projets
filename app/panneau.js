@@ -208,13 +208,14 @@ const texteReste = n => `${n} ${n > 1 ? "autres parcelles" : "autre parcelle"} :
 
 /**
  * Recherche d'un lieu dans les éléments de index.html : `formulaire` et son champ `saisie`, ligne d'état
- * `etat`, liste des résultats `liste`, bouton `localiser`. La recherche part à la validation du champ :
+ * `etat`, liste des résultats `liste`, bouton `localiser`, bouton `effacer` (dans le champ, visible quand il
+ * a du texte : vide le champ et ferme les résultats). La recherche part à la validation du champ :
  * chercher(texte, signal) rend { resultats: [{ libelle, detail }], reste, erreur? } ; une recherche plus
  * récente interrompt la précédente. Un résultat unique est choisi d'office, sinon choisir(resultat) suit le
  * toucher d'un résultat ; l'état nomme alors le lieu retenu. localiser() rend le message à afficher, vide
  * quand la position est trouvée.
  */
-export function creerRecherche({ formulaire, saisie, etat, liste, localiser: boutonLocaliser }, { chercher, choisir, localiser }) {
+export function creerRecherche({ formulaire, saisie, etat, liste, localiser: boutonLocaliser, effacer }, { chercher, choisir, localiser }) {
   const doc = liste.ownerDocument;
   let controle = null;
   let jeton = 0;
@@ -276,9 +277,17 @@ export function creerRecherche({ formulaire, saisie, etat, liste, localiser: bou
     });
   });
   saisie.addEventListener("input", () => {
+    effacer.hidden = !saisie.value;
     if (saisie.value) return;
     interrompre();
     fermer();
+  });
+  effacer.addEventListener("click", () => {
+    saisie.value = "";
+    effacer.hidden = true;
+    interrompre();
+    fermer();
+    saisie.focus();
   });
   boutonLocaliser.addEventListener("click", () => {
     interrompre();

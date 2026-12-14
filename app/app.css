@@ -96,7 +96,23 @@ body {
 
 /* Champ et « Me localiser » sur une ligne ; état dessous, résultats en lignes comme les projets. */
 .recherche { display: flex; align-items: center; gap: 0.5rem; }
-.recherche > .champ-saisie { flex: 1; min-inline-size: 0; -webkit-appearance: none; appearance: none; }
+/* Champ de la hauteur des autres commandes, bouton d'effacement à l'intérieur, à droite ; le bouton natif des
+   champs de recherche est masqué (un seul bouton). */
+.recherche-champ { position: relative; flex: 1; min-inline-size: 0; display: flex; }
+.recherche-champ > .champ-saisie {
+  min-block-size: 0; block-size: var(--h); padding-block: 0; padding-inline-end: var(--h);
+  border-radius: calc(var(--h) / 2); -webkit-appearance: none; appearance: none;
+}
+.recherche-champ > .champ-saisie::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.recherche-effacer {
+  position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--h);
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--gris); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.recherche-effacer > svg { inline-size: 1rem; block-size: 1rem; }
+@media (hover: hover) { .recherche-effacer:hover { color: var(--encre); } }
+.recherche-effacer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .recherche > .btn { flex: none; }
 .recherche-etat { margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); overflow-wrap: anywhere; }
 /* Vide : reste dans la page (role="status") sans ajouter d'écart. */
