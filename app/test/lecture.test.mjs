@@ -151,7 +151,24 @@ test("lire_point", async () => {
   const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre"], fetch: f });
   assert.deepEqual(r.plum.zones.map((z) => z.code), ["UBa"]);
   assert.deepEqual(r.cadastre, { parcelle: { section: "LA", numero: 51, contenance: 745 } });
-  assert.equal(f.appels.length, 2);
+  assert.equal(f.appels.length, 3, "PLUm, commune du point, cadastre");
+});
+
+// Le PLUm lu au point porte la commune (code INSEE, geo.api.gouv.fr) : la fiche du point y prend les
+// spécificités locales du règlement. Commune illisible ou injoignable : null, le PLUm reste lu.
+test("lire_point_commune_du_plum", async () => {
+  const geo = (reponse) => async (adresse) => (adresse.startsWith(URL_PLUM) ? ok(REPONSE_PLUM)
+    : adresse.startsWith("https://geo.api.gouv.fr/communes?") ? (typeof reponse === "function" ? reponse() : reponse) : ok({}));
+  let r = await lirePoint({ point: POINT, calques: ["plum"], fetch: geo(ok([{ code: "06027" }])) });
+  assert.equal(r.plum.commune, "06027");
+  assert.deepEqual(r.plum.zones.map((z) => z.code), ["UBa"]);
+  for (const reponse of [ok([]), ok({}), ok([{ code: "x" }]), () => { throw new TypeError("réseau"); }]) {
+    r = await lirePoint({ point: POINT, calques: ["plum"], fetch: geo(reponse) });
+    assert.equal(r.plum.commune, null);
+    assert.ok(r.plum.zones.length);
+  }
+  r = await lirePoint({ point: POINT, calques: ["cadastre"], fetch: geo(ok([{ code: "06027" }])) });
+  assert.ok(!("plum" in r));
 });
 
 test("lire_point_un_seul_calque", async () => {
@@ -339,7 +356,7 @@ test("lire_point_sans_carte_lue", async () => {
   const f = fetchFactice({ plum: ok(REPONSE_PLUM), cadastre: ok(REPONSE_CADASTRE) });
   const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre", "inconnue"], fetch: f });
   assert.deepEqual(Object.keys(r).sort(), ["cadastre", "plum"]);
-  assert.equal(f.appels.length, 2);
+  assert.equal(f.appels.length, 3, "PLUm et sa commune, cadastre ; rien pour la carte inconnue");
 });
 
 test("lire_point_ppr_metropole", async () => {

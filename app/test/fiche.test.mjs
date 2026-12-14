@@ -4,6 +4,7 @@ import { texteParcelle, creerFiche } from "../fiche.js";
 import { CONTRAINTES } from "../patrimoine.js";
 import { CONTRAINTES_SERVITUDES } from "../servitudes.js";
 import { CONTRAINTES_RISQUES } from "../risques.js";
+import { ficheReglement } from "../reglements.js";
 
 // --- DOM factice : juste ce qu'utilise creerFiche ---
 
@@ -191,8 +192,8 @@ test("fiche_element_sans_numero_ni_nom", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ spr: { elements: [el("spr", "", "")] }, gaz: { elements: [el("zone-gaz", "", "")] } });
   const lignes = lignesClasse(c, "fiche-element");
-  assert.equal(plat(lignes[0]), CONTRAINTES.spr.libelle);
-  assert.equal(plat(lignes[1]), CONTRAINTES_SERVITUDES["zone-gaz"].libelle);
+  assert.equal(plat(lignes[0]), CONTRAINTES_SERVITUDES["zone-gaz"].libelle);
+  assert.equal(plat(lignes[1]), CONTRAINTES.spr.libelle);
   assert.ok(!texteTotal(c).includes("n°"));
 });
 
@@ -251,7 +252,7 @@ test("fiche_ordre_du_menu", () => {
   creerFiche(c, { fermer() {} }).afficher({
     electricite: { elements: [] }, cadastre: PARCELLE, monuments: { elements: [] }, plum: { zones: [], prescriptions: [] },
   });
-  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Électricité"]);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Électricité", "Monuments historiques"]);
 });
 
 test("fiche_cartes_absentes", () => {
@@ -262,11 +263,11 @@ test("fiche_cartes_absentes", () => {
   assert.deepEqual(titresDe(c), ["Parcelle"]);
 });
 
-// Cartes Risques et bruit : libellés et contraintes de app/risques.js, mention de Géorisques.
+// Cartes de risques : libellés et contraintes de app/risques.js, mention de Géorisques.
 test("fiche_risques", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ sismicite: { elements: [] }, argiles: { elements: [el("argiles-moyenne", "", "")] } });
-  assert.deepEqual(titresDe(c), ["Argiles (retrait-gonflement)", "Sismicité"]);
+  assert.deepEqual(titresDe(c), ["Sismicité", "Argiles (retrait-gonflement)"]);
   assert.deepEqual(lignesClasse(c, "fiche-element").map(plat), ["Exposition moyenne au retrait-gonflement des argiles"]);
   assert.deepEqual(lignesClasse(c, "fiche-contrainte").map((e) => e.textContent), [CONTRAINTES_RISQUES["argiles-moyenne"].contrainte]);
   assert.deepEqual(lignesClasse(c, "fiche-vide").map((e) => e.textContent), ["Zonage sismique non renseigné"]);
@@ -337,13 +338,13 @@ test("fiche_tout_lire_regroupe_les_cartes_sans_element", () => {
   };
   // Règle ordinaire : une rubrique par carte lue, vide ou non.
   fiche.afficher(lu);
-  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Gaz", "Argiles (retrait-gonflement)"]);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Argiles (retrait-gonflement)", "Gaz", "Monuments historiques"]);
   // Toutes les cartes : celles qui n'ont rien sont réunies en une ligne, à la fin.
   interrupteurDe(c).click();
   fiche.afficher(lu);
   assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Argiles (retrait-gonflement)", "Rien de relevé ici"]);
   const t = texteTotal(c);
-  assert.ok(t.includes("Monuments historiques, Gaz (Nice seulement)"), t);
+  assert.ok(t.includes("Gaz (Nice seulement), Monuments historiques"), t);
   assert.ok(t.includes("Sites classés et inscrits injoignable"), t);
   assert.ok(!t.includes("Aucun monument historique"), t);
 });
@@ -356,4 +357,103 @@ test("fiche_lecture_par_defaut", () => {
   assert.ok(texteTotal(c).includes(mention), texteTotal(c));
   fiche.afficher({ cadastre: PARCELLE });
   assert.ok(!texteTotal(c).includes(mention));
+});
+
+// --- Règlement rédigé de la zone (lot 3 de l'audit du 13 décembre) ---
+
+const regles = (c) => chercher(c, (e) => e.tagName === "BUTTON" && texteTotal(e) === "Principales règles");
+const corpsDe = (c, bouton) => chercher(c, (e) => e.id === bouton.attributs["aria-controls"]);
+const sujetsDe = (corps) => {
+  const t = []; (function p(e) { if (e.tagName === "DT") t.push(texteTotal(e)); for (const f of e.enfants ?? []) p(f); })(corps);
+  return t;
+};
+const ddDe = (corps, sujet) => {
+  const dts = []; (function p(e) { if (e.tagName === "DL") dts.push(e); for (const f of e.enfants ?? []) p(f); })(corps);
+  const dl = dts[0];
+  const i = dl.enfants.findIndex((e) => e.tagName === "DT" && texteTotal(e) === sujet);
+  return dl.enfants[i + 1];
+};
+const ZONE_UBE = { code: "UBe", libelle: "Zone UBe : extension des centres urbains", url: "https://exemple.fr/ube.pdf" };
+
+test("fiche_regles_zone_plum", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [ZONE_UBE], prescriptions: [], commune: "06027" } });
+  const b = regles(c);
+  assert.ok(b, "bouton « Principales règles »");
+  assert.equal(b.type, "button");
+  assert.equal(b.attributs["aria-expanded"], "false");
+  const corps = corpsDe(c, b);
+  assert.equal(corps.hidden, true, "replié par défaut");
+  assert.ok(chercher(b, (e) => e.attributs?.class === "chevron"), "chevron");
+  b.click();
+  assert.equal(b.attributs["aria-expanded"], "true");
+  assert.equal(corps.hidden, false);
+  b.click();
+  assert.equal(corps.hidden, true);
+  // Sujets dans l'ordre du règlement ; règle de la sous-zone, spécificités de Cagnes-sur-Mer, dispositions générales.
+  const sujets = sujetsDe(corps);
+  assert.equal(sujets[0], "Destinations interdites");
+  assert.ok(sujets.includes("Hauteur") && sujets.includes("Stationnement"), sujets.join(" | "));
+  const hauteur = texteTotal(ddDe(corps, "Hauteur"));
+  assert.match(hauteur, /À Cagnes-sur-Mer/);
+  assert.match(hauteur, /Bâtiments en R\+4/);
+  assert.match(texteTotal(ddDe(corps, "Stationnement")), /Toutes zones/);
+  // Obligations en liste, puis le document de référence et son lien.
+  const items = []; (function p(e) { if (e.tagName === "LI") items.push(texteTotal(e)); for (const f of e.enfants ?? []) p(f); })(corps);
+  assert.ok(items.length > 0);
+  const t = texteTotal(corps);
+  assert.match(t, /Obligations/);
+  assert.match(t, /Le règlement fait seul foi/);
+  assert.ok(!t.includes("non reprises"), t);
+  const lien = chercher(corps, (e) => e.tagName === "A");
+  assert.equal(lien.href, "https://www.nicecotedazur.org/services/urbanisme/plum/plu-metropolitain-en-vigueur/");
+  assert.equal(lien.target, "_blank");
+  assert.equal(lien.rel, "noopener");
+  // Le lien « Règlement » de la zone reste sur sa ligne.
+  assert.ok(texteTotal(c).includes("Règlement"));
+});
+
+test("fiche_regles_zone_plum_commune", () => {
+  for (const commune of [null, "06088"]) {
+    const c = conteneurFactice();
+    creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [ZONE_UBE], prescriptions: [], commune } });
+    const corps = corpsDe(c, regles(c));
+    const t = texteTotal(corps);
+    assert.match(t, /Spécificités locales de la commune non reprises : voir le règlement\./, String(commune));
+    assert.ok(!t.includes("À Cagnes-sur-Mer"), String(commune));
+  }
+});
+
+test("fiche_regles_zone_sans_fiche", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [{ code: "UAa", libelle: "Zone UAa", url: null }], prescriptions: [], commune: "06088" } });
+  assert.equal(regles(c), null);
+});
+
+test("fiche_regles_zone_ppr", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ ppri: { elements: [
+    { type: "ppri-bleue", numero: "", nom: "B6", detail: "", ppr: "BVV_IN_2013" },
+    { type: "ppri-bleue", numero: "", nom: "B9", detail: "", ppr: "BVV_IN_2013" }, // zone absente de la fiche
+  ] } });
+  const boutons = []; (function p(e) { if (e.tagName === "BUTTON" && texteTotal(e) === "Principales règles") boutons.push(e); for (const f of e.enfants ?? []) p(f); })(c);
+  assert.equal(boutons.length, 1, "seule la zone connue de la fiche a ses règles");
+  const corps = corpsDe(c, boutons[0]);
+  const t = texteTotal(corps);
+  assert.match(t, /^Zone B6 : /, "sens de la zone en tête");
+  assert.match(texteTotal(ddDe(corps, "Cote d'implantation")), /Zones B1 à B6/);
+  assert.match(t, /PPRi de la basse vallée du Var, approuvé le 18 avril 2011/);
+  assert.equal(chercher(corps, (e) => e.tagName === "A").textContent, "Règlement et pièces du PPR");
+  // Les règles suivent la ligne de l'élément, avant sa contrainte.
+  const rubrique = c.enfants.find((e) => e.classes?.has("fiche-rubrique"));
+  const i = rubrique.enfants.findIndex((e) => e.classes?.has("fiche-regles"));
+  assert.ok(rubrique.enfants[i - 1].classes.has("fiche-element"), "après la ligne de l'élément");
+});
+
+test("fiche_regles_reserve_du_document", () => {
+  const c = conteneurFactice();
+  creerFiche(c, { fermer() {} }).afficher({ ppri: { elements: [{ type: "pac-digues-var", numero: "", nom: Object.keys(ficheReglement("NI_IN_2023").zones)[0], detail: "", ppr: "NI_IN_2023" }] } });
+  const t = texteTotal(corpsDe(c, regles(c)));
+  assert.match(t, /Seul le document de l'État fait foi\. /);
+  assert.ok(!t.includes(".."), t);
 });

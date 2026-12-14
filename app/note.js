@@ -7,7 +7,7 @@ import { CALQUES } from "./calques.js";
 import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
-import { enumeration, ficheReglement, tableauxDocument, ficheZonesPlum } from "./reglements.js";
+import { enumeration, ficheReglement, tableauxDocument, ficheZonesPlum, elementsRegle } from "./reglements.js";
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
@@ -246,8 +246,7 @@ function documentsDesElements(elements, reglement, surface) {
 // l'ordre du règlement ; chaque règle en parties (la sous-zone, puis chaque commune), chaque partie en éléments,
 // coupés aux points-virgules, majuscule en tête. `parties` : sujet → [{ lieu, texte }].
 function lignesRegles(sujets, parties) {
-  const elements = (t) => t.split(" ; ").map((e) => e.charAt(0).toUpperCase() + e.slice(1));
-  return sujets.filter((s) => parties[s]).map((s) => ({ sujet: s, parties: parties[s].map((p) => ({ lieu: p.lieu, items: elements(p.texte) })) }));
+  return sujets.filter((s) => parties[s]).map((s) => ({ sujet: s, parties: parties[s].map((p) => ({ lieu: p.lieu, items: elementsRegle(p.texte) })) }));
 }
 
 // Obligations des zones touchées d'un document : celles communes à toutes ces zones une fois, sans préfixe ;

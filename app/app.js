@@ -23,6 +23,7 @@ import { vuesNote, planNote, nomFichierNote, echelleVue, echelleSituation } from
 import { chargerDocx, composerDocx } from "./note-docx.js";
 import { capturerAffichee } from "./capture-affichee.js";
 import { creerFiche } from "./fiche.js";
+import { creerLegende } from "./legende.js";
 import { creerCoucheProjets } from "./couche-projets.js";
 import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
@@ -136,8 +137,17 @@ segments.replaceChildren(...FONDS.flatMap(f => segment("fond", f.id, f.nom, f.id
 // un toucher plus récent (afficherCalque rend false aussi quand sa demande est remplacée).
 const jetonsCalques = Object.fromEntries(CALQUES.map(c => [c.id, 0]));
 const allumes = () => CALQUES.filter(c => boutonsCalques[c.id].getAttribute("aria-checked") === "true").map(c => c.id);
+// Légende des cartes allumées, en encart sur la carte ; légendes REST lues sous le délai des cartes.
+const legende = creerLegende($("legende"), {
+  lire: async (adresse) => {
+    const reponse = await fetchNavigateur(adresse, { signal: AbortSignal.timeout(DELAI_FOND_MS) });
+    if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+    return reponse.json();
+  },
+});
 function majNombreCartes() {
   const n = allumes().length;
+  legende.afficher(allumes());
   nombreCartes.textContent = n ? String(n) : "";
   nombreCartesVoix.textContent = n ? `, ${n} ${n > 1 ? "allumées" : "allumée"}` : "";
   if (n) choixCartes.setAttribute("aria-label", `Cartes${nombreCartesVoix.textContent}`);

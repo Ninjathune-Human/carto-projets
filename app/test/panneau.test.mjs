@@ -154,7 +154,8 @@ test("liste_cartes", () => {
   const { boutons } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["monuments"], ouvertes: [], basculer: (id, allume) => appels.push([id, allume]), basculerSection() {} });
   const titres = [];
   (function parcourir(e) { if (e.classes?.has("cartes-groupe-nom")) titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
-  assert.deepEqual(titres, ["Urbanisme", "Patrimoine", "Servitudes", "Risques et bruit", "Milieux naturels"]);
+  assert.deepEqual(titres, ["Urbanisme", "Biodiversité et milieux naturels", "Ressource en eau", "Risque inondation", "Risque sismique",
+    "Sols et autres risques naturels", "Risques incendie et technologique", "Servitudes", "Patrimoine", "Pollutions et nuisances"]);
   assert.equal(Object.keys(boutons).length, 32);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
@@ -189,7 +190,8 @@ test("liste_cartes_sections", () => {
   creerListeCartes(c, { groupes: groupesCalques(), allumees: [], ouvertes: ["Servitudes"], basculer() {}, basculerSection: (nom, ouverte) => sections.push([nom, ouverte]) });
   const titre = s => s.enfants[0].enfants[0];
   const corps = s => s.enfants[1];
-  const [urbanisme, , servitudes] = c.enfants;
+  const [urbanisme] = c.enfants;
+  const servitudes = c.enfants.find((s) => chercher(s, (e) => e.classes?.has("cartes-groupe-nom")).textContent === "Servitudes");
   const b = titre(urbanisme);
   assert.equal(urbanisme.enfants[0].tagName, "H2");
   assert.equal(b.tagName, "BUTTON");
@@ -206,18 +208,18 @@ test("liste_cartes_sections", () => {
   b.click();
   assert.equal(corps(urbanisme).hidden, true);
   assert.deepEqual(sections, [["Urbanisme", true], ["Urbanisme", false]]);
-  assert.equal(new Set(c.enfants.map(s => corps(s).id)).size, 5);
+  assert.equal(new Set(c.enfants.map(s => corps(s).id)).size, 10);
 });
 
 test("liste_cartes_nombres", () => {
   const c = conteneurFactice();
-  const { boutons, majNombres } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["ppri", "argiles"], ouvertes: [], basculer() {}, basculerSection() {} });
+  const { boutons, majNombres } = creerListeCartes(c, { groupes: groupesCalques(), allumees: ["ppri", "submersion"], ouvertes: [], basculer() {}, basculerSection() {} });
   const section = nom => c.enfants.find(s => chercher(s, e => e.classes?.has("cartes-groupe-nom")).textContent === nom);
   const nombre = nom => chercher(section(nom), e => e.classes?.has("cartes-groupe-nombre"));
   const bouton = nom => section(nom).enfants[0].enfants[0];
-  assert.equal(nombre("Risques et bruit").textContent, "2");
-  assert.equal(nombre("Risques et bruit").attributs["aria-hidden"], "true");
-  assert.equal(bouton("Risques et bruit").attributs["aria-label"], "Risques et bruit, 2 allumées");
+  assert.equal(nombre("Risque inondation").textContent, "2");
+  assert.equal(nombre("Risque inondation").attributs["aria-hidden"], "true");
+  assert.equal(bouton("Risque inondation").attributs["aria-label"], "Risque inondation, 2 allumées");
   assert.equal(nombre("Urbanisme").textContent, "");
   assert.equal(bouton("Urbanisme").getAttribute("aria-label"), null);
   boutons.plum.setAttribute("aria-checked", "true");
@@ -225,7 +227,7 @@ test("liste_cartes_nombres", () => {
   majNombres();
   assert.equal(nombre("Urbanisme").textContent, "1");
   assert.equal(bouton("Urbanisme").attributs["aria-label"], "Urbanisme, 1 allumée");
-  assert.equal(nombre("Risques et bruit").textContent, "1");
+  assert.equal(nombre("Risque inondation").textContent, "1");
 });
 
 // --- appliquerRestauration (R8 : une seule entrée par clé après Annuler) ---

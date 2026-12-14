@@ -38,6 +38,8 @@ export const NICE_SEULEMENT = "Nice seulement";
 
 /** Sous-couches du PLUm lues au toucher : 0 à 83 (hors fond de plan), puis 95 et 96. */
 export const COUCHES_PLUM = [...Array(84).keys(), 95, 96];
+/** Sous-couche du zonage réglementaire du PLUm : seule légende du PLUm (ses prescriptions se lisent au toucher). */
+export const COUCHE_ZONAGE_PLUM = 25;
 
 // Styles réglés par l'appli : tous ceux des couches du GPU, qui n'en servent pas ; pour la Métropole, le
 // reste de la symbologie vient des services. Monuments, abords et lignes reprennent la symbologie des
@@ -46,25 +48,27 @@ const VIOLET_ETIQUETTE = [112, 48, 160, 1]; // noms des monuments et des sites
 const VIOLET_SITE = [148, 30, 230]; // trame des sites, lisible sur celle, orange et descendante, du SPR
 const trameSite = (styleContour, largeur) =>
   trame({ style: "forward-diagonal", couleur: [...VIOLET_SITE, 0.9], contour: [...VIOLET_SITE, 1], largeur, styleContour });
+// Libellés (label des rendus et des valeurs, repris par la légende des cartes, app/legende.js) : ceux
+// des rendus à symbole unique sont écrits ici, les valeurs d'un rendu par valeurs servent sinon.
 const RENDU_SITES = {
   type: "unique-value", field: "type", defaultSymbol: trameSite("dash", 2),
-  uniqueValueInfos: [{ value: "Classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", symbol: trameSite("dash", 2) }],
+  uniqueValueInfos: [{ value: "Classé", label: "Site classé", symbol: trameSite("solid", 2.5) }, { value: "Inscrit", label: "Site inscrit", symbol: trameSite("dash", 2) }],
 };
-const surface = (couleur, contour, largeur) => ({ type: "simple", symbol: trame({ style: "solid", couleur, contour, largeur }) });
-const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2);
-const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2);
+const surface = (couleur, contour, largeur, label) => ({ type: "simple", label, symbol: trame({ style: "solid", couleur, contour, largeur }) });
+const RENDU_MONUMENTS = surface([255, 190, 232, 0.5], [169, 0, 230, 0.5], 2, "Monument historique");
+const RENDU_ABORDS = surface([232, 190, 255, 0.5], [255, 0, 197, 0.5], 2, "Abords de monument historique");
 // Zone de protection des voies ferrées (T1) : trame croisée noire, contour épais selon l'échelle (la trame
 // la distingue du contour noir de l'emprise d'une étude).
 const NOIR = [0, 0, 0, 1];
-const RENDU_VOIES_FERREES = { type: "simple", symbol: trame({ style: "diagonal-cross", couleur: NOIR, contour: NOIR, largeur: 2 }) };
+const RENDU_VOIES_FERREES = { type: "simple", label: "Zone de protection (T1)", symbol: trame({ style: "diagonal-cross", couleur: NOIR, contour: NOIR, largeur: 2 }) };
 const PALIERS_VOIES_FERREES = [[2000, 4], [10000, 3], [50000, 2], [250000, 1]];
-const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4);
+const RENDU_ZONES_LIGNES = surface([190, 232, 255, 0.4], [110, 110, 110, 0.4], 0.4, "Zone de servitude (I4)");
 // Lignes : largeur remplacée par les paliers ; type inconnu dessiné comme une ligne aérienne.
 const trait = (style, color) => ({ type: "simple-line", style, color, width: 1.5 });
 const BLEU_AERIEN = [0, 92, 230, 1];
 const RENDU_LIGNES = {
   type: "unique-value", field: "type", defaultSymbol: trait("solid", BLEU_AERIEN),
-  uniqueValueInfos: [{ value: "Aérien", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", symbol: trait("dash", [205, 137, 102, 1]) }],
+  uniqueValueInfos: [{ value: "Aérien", label: "Ligne aérienne", symbol: trait("solid", BLEU_AERIEN) }, { value: "Souterrain", label: "Ligne souterraine", symbol: trait("dash", [205, 137, 102, 1]) }],
 };
 // Épaisseur en pt selon l'échelle de la vue, [échelle, taille], bornée aux extrêmes : lignes électriques,
 // contours des zones radioélectriques.
@@ -82,12 +86,12 @@ const RENDU_PEB = {
 // Milieux naturels : Natura 2000 (Habitats en aplat vert, Oiseaux en hachures bleues par-dessus), ZNIEFF
 // (type 2 en contour pointillé, type 1 en aplat olive), continuité écologique (réservoirs en aplats verts,
 // corridors en points verts à conserver ou orange à restaurer).
-const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5);
-const RENDU_ZPS = { type: "simple", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
-const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25);
-const RENDU_ZNIEFF2 = { type: "simple", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
-const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1);
-const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75);
+const RENDU_ZSC = surface([76, 150, 60, 0.2], [56, 120, 40, 0.9], 1.5, "Directive Habitats (ZSC)");
+const RENDU_ZPS = { type: "simple", label: "Directive Oiseaux (ZPS)", symbol: trame({ style: "backward-diagonal", couleur: [30, 100, 200, 0.75], contour: [30, 100, 200, 0.9], largeur: 1.5 }) };
+const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25, "ZNIEFF de type 1");
+const RENDU_ZNIEFF2 = { type: "simple", label: "ZNIEFF de type 2", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
+const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1, "Réservoir de biodiversité, zone cœur");
+const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75, "Réservoir de biodiversité, zone élargie");
 const rond = (rgb) => ({ type: "simple-marker", style: "circle", size: 8, color: [...rgb, 0.95], outline: { color: [255, 255, 255, 1], width: 1 } });
 const RENDU_CORRIDORS = {
   type: "unique-value", field: "enjeu_lib", defaultSymbol: rond([120, 120, 120]),
@@ -101,8 +105,15 @@ const patrinat = (gpu, rendu) => ({ gpu, geom: "geom", srs: "EPSG:4326", champs:
 export const MENTION_UDAP = "Indicatif, à confirmer auprès de l'UDAP 06";
 export const MENTION_SERVITUDE = "Indicatif, à confirmer auprès du gestionnaire de la servitude";
 export const MENTION_GEORISQUES = "Indicatif, d'après Géorisques (BRGM)";
-const RISQUES = "Risques et bruit";
-const NATURE = "Milieux naturels";
+// Sections du panneau : intitulés des enjeux de la note (app/enjeux.js), dans leur ordre ; un essai vérifie
+// que chaque section a les cartes de son enjeu.
+const NATURE = "Biodiversité et milieux naturels";
+const EAU = "Ressource en eau";
+const INONDATION = "Risque inondation";
+const SISMIQUE = "Risque sismique";
+const SOLS = "Sols et autres risques naturels";
+const INCENDIE = "Risques incendie et technologique";
+const NUISANCES = "Pollutions et nuisances";
 
 // Carte lue de la Métropole : identify sur services[0] (couches), résultats classés par `classer`. Les
 // cartes du service Servitudes, et celles qui le demandent (entites), sont dessinées par entités (voir CALQUES).
@@ -122,7 +133,7 @@ const DELAI_BRUIT_MS = 40000;
 const carteBruit = (id, nom, source) => {
   const { lden, ln } = SOURCES_BRUIT[source];
   return {
-    id, nom, groupe: RISQUES,
+    id, nom, groupe: NUISANCES,
     services: [{ url: BRUIT, couches: [lden, ln], dessinees: [lden], seules: true, echantillon: true, delai: DELAI_BRUIT_MS }],
     opacite: 0.8, attribution: ATTRIBUTION, classer: classerBruit(source),
     vide: `${nom} inférieur à 55 dB(A) en Lden et à 50 dB(A) en Ln`,
@@ -143,19 +154,19 @@ const carteNature = (id, nom, services, classer, vide, mention) => ({
 
 // Carte de Géorisques, dessinée par l'appli (`dessin` : image ou points de la couche `couche`), lue au
 // toucher par l'API v1 (`api`), dans un rayon de `rayon` m pour les objets recensés.
-const carteGeorisques = (id, nom, dessin, api, classer, vide, rayon) => ({
-  id, nom, groupe: RISQUES, services: [{ ...dessin, api, ...(rayon ? { rayon } : {}) }],
+const carteGeorisques = (id, nom, groupe, dessin, api, classer, vide, rayon) => ({
+  id, nom, groupe, services: [{ ...dessin, api, ...(rayon ? { rayon } : {}) }],
   opacite: 0.8, attribution: "Géorisques (BRGM)", classer, vide, mention: MENTION_GEORISQUES,
 });
 // Image du WMS, demandée entre les échelles [min, max] que le serveur dessine (capacités du service).
 const imageGeorisques = (couche, echelles) => ({ image: URL_GEORISQUES_SERVICES, couche, echelles });
 // Points du WFS, dessinés avec `rendu`.
 const pointsGeorisques = (couche, rendu) => ({ points: URL_GEORISQUES_SERVICES, couche, rendu });
-const repere = (style, size, color) =>
-  ({ type: "simple", symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
-const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9]);
-const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9]);
-const RENDU_ICPE = repere("square", 8, [200, 30, 30, 0.9]);
+const repere = (style, size, color, label) =>
+  ({ type: "simple", label, symbol: { type: "simple-marker", style, size, color, outline: { color: [255, 255, 255, 1], width: 1 } } });
+const RENDU_CAVITES = repere("circle", 7, [110, 60, 160, 0.9], "Cavité recensée");
+const RENDU_MVT = repere("diamond", 8, [190, 90, 20, 0.9], "Mouvement de terrain recensé");
+const RENDU_ICPE = repere("square", 8, [200, 30, 30, 0.9], "Installation classée");
 const RAYON_RECENSEMENT_M = 500;
 // Sols pollués : le terrain et ses abords immédiats (un centre-ville compte des dizaines d'anciens sites à 500 m).
 const RAYON_SOLS_M = 200;
@@ -165,8 +176,9 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
 /**
  * Cartes proposées, dans l'ordre des boutons du panneau. Une carte est posée comme un groupe de
  * couches : une par service, ou une par sous-couche pour un service dessiné par entités.
- * - groupe : titre de la section du panneau ;
- * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes? } ; couches = sous-couches
+ * - groupe : titre de la section du panneau, intitulé de l'enjeu de la note (app/enjeux.js) ;
+ * - services de la Métropole : { url, couches?, entites?, seules?, etiquettes?, legende? } ; legende = sous-couches
+ *   montrées par la légende (app/legende.js), à défaut celles dessinées ; couches = sous-couches
  *   lues au toucher (et dessinées si entites ou seules) ; seules : image du serveur limitée à ces
  *   sous-couches, listées dans l'ordre du service (ids croissants, la première en haut) : un autre ordre
  *   passerait en dynamicLayers, que le service PPR refuse (image vide) ; service dynamique, qui respecte
@@ -205,73 +217,11 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  * - reserve : ce que la donnée ne couvre pas, rappelé quand la carte ne relève rien (voies ferrées).
  */
 export const CALQUES = [
-  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM }], opacite: 0.8, attribution: ATTRIBUTION },
+  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM, legende: [COUCHE_ZONAGE_PLUM] }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
   // Calque seul : dessiné, jamais lu (ni unité ni méthode documentées) ; sa mention le dit dans la fiche du point.
   { id: "solaire", nom: "Potentiel solaire des toitures", groupe: "Urbanisme", services: [{ url: SOLAIRE }], opacite: 0.8, attribution: ATTRIBUTION,
     mention: "Carte à lire à l'écran, du vert (valeurs les plus basses) au rouge (les plus hautes) : la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue" },
-  carteGpu("monuments", "Monuments historiques", "Patrimoine", [
-    { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
-    { gpu: "generateur_sup_s", filtre: "suptype='ac1'", champs: ["type", "nomsuplitt"], rendu: RENDU_MONUMENTS,
-      etiquette: { expression: "$feature.nomsuplitt", couleur: VIOLET_ETIQUETTE, echelleMax: 5000 } },
-  ], classerMonumentsGpu, "Aucun monument historique", MENTION_UDAP),
-  carteGpu("sites", "Sites classés et inscrits", "Patrimoine", [
-    { gpu: "generateur_sup_s", filtre: "suptype='ac2'", champs: ["type", "nomsuplitt"], rendu: RENDU_SITES,
-      etiquette: { expression: 'Replace(Replace($feature.nomsuplitt, "Site Classé - ", ""), "Site Inscrit - ", "")', couleur: VIOLET_ETIQUETTE, echelleMax: 25000 } },
-  ], classerSitesGpu, "Aucun site classé ou inscrit", MENTION_UDAP),
-  carteLue("spr", "Site patrimonial remarquable", "Patrimoine", SPR, [0], classerSpr, "Aucun site patrimonial remarquable", MENTION_UDAP),
-  carteGpu("electricite", "Électricité", "Servitudes", [
-    { gpu: "assiette_sup_s", filtre: "suptype='i4'", champs: ["typeass"], rendu: RENDU_ZONES_LIGNES },
-    { gpu: "generateur_sup_l", filtre: "suptype='i4'", champs: ["type"], rendu: RENDU_LIGNES, paliers: PALIERS_LIGNES, surfacique: false },
-  ], classerElectriciteGpu, "Aucune servitude électrique", MENTION_SERVITUDE),
-  carteGpu("voiesferrees", "Voies ferrées", "Servitudes", [
-    { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES, paliers: PALIERS_VOIES_FERREES, surfacique: true },
-  ], classerVoiesFerreesGpu, "Hors de la zone de protection des voies ferrées (T1)",
-  "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence",
-  "hors ligne des Chemins de fer de Provence"),
-  carteLue("radio", "Radioélectricité", "Servitudes", SERV, [30, 31], classerRadio, "Aucune servitude radioélectrique", MENTION_SERVITUDE, {
-    couverture: NICE_SEULEMENT,
-    etiquettes: { 30: etiquettePt([230, 76, 0, 1]), 31: etiquettePt([74, 36, 255, 1]) },
-    styles: { 30: { paliers: PALIERS_ZONES, surfacique: true }, 31: { paliers: PALIERS_ZONES, surfacique: true } },
-  }),
-  carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE, { couverture: NICE_SEULEMENT }),
-  carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE,
-    { couverture: NICE_SEULEMENT }),
-  carteLue("captages", "Captages d'eau", "Servitudes", SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE,
-    { couverture: NICE_SEULEMENT }),
-  carteLue("ppri", "PPR inondation", RISQUES, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
-    { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteLue("pprmvt", "PPR mouvements de terrain", RISQUES, PPR, [4, 5], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
-    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteLue("pprif", "PPR incendies de forêt", RISQUES, PPR, [6], classerPprIncendie, "Aucune zone du PPR incendies de forêt",
-    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteLue("pprt", "PPR technologique", RISQUES, PPR, [7], classerPprTechnologique, "Aucune zone du PPR technologique",
-    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteGeorisques("icpe", "Installations classées", installationsGeorisques(RENDU_ICPE), "installations_classees", classerInstallations,
-    "Aucune installation classée soumise à autorisation ou à enregistrement à moins de 500 m", RAYON_RECENSEMENT_M),
-  carteLue("submersion", "Submersion marine", RISQUES, PPR, [9], classerSubmersion, "Hors des zones exposées à la submersion marine",
-    "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes", { seules: true, attribution: ATTRIBUTION_PPR }),
-  carteGeorisques("argiles", "Argiles (retrait-gonflement)", imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
-    "Exposition a priori nulle au retrait-gonflement des argiles"),
-  carteGeorisques("cavites", "Cavités souterraines", pointsGeorisques("CAVITE_LOCALISEE", RENDU_CAVITES), "cavites", classerCavites,
-    "Aucune cavité recensée à moins de 500 m", RAYON_RECENSEMENT_M),
-  carteGeorisques("mvt", "Mouvements de terrain recensés", pointsGeorisques("MVT_LOCALISE", RENDU_MVT), "mvt", classerMouvements,
-    "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
-  carteGeorisques("radon", "Radon", { ...imageGeorisques("RADON", [500, 12000000]), commune: true }, "radon", classerRadon,
-    "Potentiel radon faible (catégorie 1)"),
-  carteGeorisques("sismicite", "Sismicité", imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
-    "Zonage sismique non renseigné"),
-  carteLue("pprsismique", "PPR sismique", RISQUES, PPR, [10], classerPprSismique, "Aucune zone du PPR sismique",
-    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR, couverture: NICE_SEULEMENT }),
-  carteGeorisques("solspollues", "Sites et sols pollués",
-    imageGeorisques("SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", [1000, 12000000]), "ssp", classerSolsPollues,
-    "Aucun site ou sol pollué recensé à moins de 200 m", RAYON_SOLS_M),
-  carteBruit("bruitroute", "Bruit routier", "route"),
-  carteBruit("bruitfer", "Bruit ferroviaire", "fer"),
-  carteBruit("bruitindustrie", "Bruit industriel", "industrie"),
-  // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
-  carteLue("peb", "Bruit de l'aéroport (PEB)", RISQUES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
-    "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
   carteNature("natura2000", "Natura 2000", [patrinat("patrinat_sic:sic", RENDU_ZSC), patrinat("patrinat_zps:zps", RENDU_ZPS)],
     classerNatura2000, "Hors site Natura 2000", "Indicatif : périmètres du MNHN, à confirmer auprès de la DDTM des Alpes-Maritimes ; "
       + "hors site, l'évaluation des incidences s'impose aussi aux projets listés (C. env., art. R. 414-19)"),
@@ -285,6 +235,68 @@ export const CALQUES = [
       entites: true, proches: { couches: [0], rayon: 50 },
       styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
     }),
+  carteLue("captages", "Captages d'eau", EAU, SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE,
+    { couverture: NICE_SEULEMENT }),
+  carteLue("ppri", "PPR inondation", INONDATION, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
+    { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("submersion", "Submersion marine", INONDATION, PPR, [9], classerSubmersion, "Hors des zones exposées à la submersion marine",
+    "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes", { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteGeorisques("sismicite", "Sismicité", SISMIQUE, imageGeorisques("risq_zonage_sismique", [500, 12000000]), "zonage_sismique", classerSismicite,
+    "Zonage sismique non renseigné"),
+  carteLue("pprsismique", "PPR sismique", SISMIQUE, PPR, [10], classerPprSismique, "Aucune zone du PPR sismique",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR, couverture: NICE_SEULEMENT }),
+  carteGeorisques("argiles", "Argiles (retrait-gonflement)", SOLS, imageGeorisques("ALEARG_REALISE", [5000, 500000]), "rga", classerArgiles,
+    "Exposition a priori nulle au retrait-gonflement des argiles"),
+  carteGeorisques("cavites", "Cavités souterraines", SOLS, pointsGeorisques("CAVITE_LOCALISEE", RENDU_CAVITES), "cavites", classerCavites,
+    "Aucune cavité recensée à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteGeorisques("mvt", "Mouvements de terrain recensés", SOLS, pointsGeorisques("MVT_LOCALISE", RENDU_MVT), "mvt", classerMouvements,
+    "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteLue("pprmvt", "PPR mouvements de terrain", SOLS, PPR, [4, 5], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteGeorisques("radon", "Radon", SOLS, { ...imageGeorisques("RADON", [500, 12000000]), commune: true }, "radon", classerRadon,
+    "Potentiel radon faible (catégorie 1)"),
+  carteLue("pprif", "PPR incendies de forêt", INCENDIE, PPR, [6], classerPprIncendie, "Aucune zone du PPR incendies de forêt",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("pprt", "PPR technologique", INCENDIE, PPR, [7], classerPprTechnologique, "Aucune zone du PPR technologique",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteGeorisques("icpe", "Installations classées", INCENDIE, installationsGeorisques(RENDU_ICPE), "installations_classees", classerInstallations,
+    "Aucune installation classée soumise à autorisation ou à enregistrement à moins de 500 m", RAYON_RECENSEMENT_M),
+  carteLue("aerien", "Aérien", "Servitudes", SERV, [32, 33, 34], classerAerien, "Aucune servitude aéronautique", MENTION_SERVITUDE,
+    { couverture: NICE_SEULEMENT }),
+  carteLue("radio", "Radioélectricité", "Servitudes", SERV, [30, 31], classerRadio, "Aucune servitude radioélectrique", MENTION_SERVITUDE, {
+    couverture: NICE_SEULEMENT,
+    etiquettes: { 30: etiquettePt([230, 76, 0, 1]), 31: etiquettePt([74, 36, 255, 1]) },
+    styles: { 30: { paliers: PALIERS_ZONES, surfacique: true }, 31: { paliers: PALIERS_ZONES, surfacique: true } },
+  }),
+  carteLue("gaz", "Gaz", "Servitudes", SERV, [26, 27], classerGaz, "Aucune servitude de gaz", MENTION_SERVITUDE, { couverture: NICE_SEULEMENT }),
+  carteGpu("electricite", "Électricité", "Servitudes", [
+    { gpu: "assiette_sup_s", filtre: "suptype='i4'", champs: ["typeass"], rendu: RENDU_ZONES_LIGNES },
+    { gpu: "generateur_sup_l", filtre: "suptype='i4'", champs: ["type"], rendu: RENDU_LIGNES, paliers: PALIERS_LIGNES, surfacique: false },
+  ], classerElectriciteGpu, "Aucune servitude électrique", MENTION_SERVITUDE),
+  carteGpu("voiesferrees", "Voies ferrées", "Servitudes", [
+    { gpu: "assiette_sup_s", filtre: "suptype='t1'", champs: ["typeass"], rendu: RENDU_VOIES_FERREES, paliers: PALIERS_VOIES_FERREES, surfacique: true },
+  ], classerVoiesFerreesGpu, "Hors de la zone de protection des voies ferrées (T1)",
+  "Indicatif, à confirmer auprès de SNCF Réseau : zone de protection autour de l'emprise ferroviaire de la SNCF (donnée du 15 juin 2023), sans la ligne des Chemins de fer de Provence",
+  "hors ligne des Chemins de fer de Provence"),
+  carteGpu("monuments", "Monuments historiques", "Patrimoine", [
+    { gpu: "assiette_sup_s", filtre: "suptype='ac1' AND (typeass IS NULL OR typeass<>'Monument historique')", champs: ["typeass", "nomsuplitt"], rendu: RENDU_ABORDS },
+    { gpu: "generateur_sup_s", filtre: "suptype='ac1'", champs: ["type", "nomsuplitt"], rendu: RENDU_MONUMENTS,
+      etiquette: { expression: "$feature.nomsuplitt", couleur: VIOLET_ETIQUETTE, echelleMax: 5000 } },
+  ], classerMonumentsGpu, "Aucun monument historique", MENTION_UDAP),
+  carteGpu("sites", "Sites classés et inscrits", "Patrimoine", [
+    { gpu: "generateur_sup_s", filtre: "suptype='ac2'", champs: ["type", "nomsuplitt"], rendu: RENDU_SITES,
+      etiquette: { expression: 'Replace(Replace($feature.nomsuplitt, "Site Classé - ", ""), "Site Inscrit - ", "")', couleur: VIOLET_ETIQUETTE, echelleMax: 25000 } },
+  ], classerSitesGpu, "Aucun site classé ou inscrit", MENTION_UDAP),
+  carteLue("spr", "Site patrimonial remarquable", "Patrimoine", SPR, [0], classerSpr, "Aucun site patrimonial remarquable", MENTION_UDAP),
+  carteGeorisques("solspollues", "Sites et sols pollués",
+    NUISANCES, imageGeorisques("SSP_ETABLISSEMENT,SSP_INSTRUCTION,SSP_CLASSIFICATION_SIS,SSP_CLASSIFICATION_SUP", [1000, 12000000]), "ssp", classerSolsPollues,
+    "Aucun site ou sol pollué recensé à moins de 200 m", RAYON_SOLS_M),
+  carteBruit("bruitroute", "Bruit routier", "route"),
+  carteBruit("bruitfer", "Bruit ferroviaire", "fer"),
+  carteBruit("bruitindustrie", "Bruit industriel", "industrie"),
+  // PEB : le PLUm est servi en cache (filtre de couches ignoré), d'où le dessin par entités.
+  carteLue("peb", "Bruit de l'aéroport (PEB)", NUISANCES, PLUM, [3], classerPeb, "Hors des zones du plan d'exposition au bruit",
+    "PEB approuvé le 25 octobre 2019 (date de la donnée), à confirmer auprès de la DGAC", { entites: true, styles: { 3: { rendu: RENDU_PEB } } }),
 ];
 
 /** Cartes par groupe, dans l'ordre de première apparition : [{ nom, calques }]. */

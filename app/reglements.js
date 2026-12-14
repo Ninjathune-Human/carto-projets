@@ -21,6 +21,31 @@ export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
 const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE, ...REGLEMENTS_SISMIQUE].map((f) => [f.id, f]));
 
+/** Éléments d'une règle : le texte coupé aux points-virgules, majuscule en tête de chacun. */
+export const elementsRegle = (texte) => texte.split(" ; ").map((e) => e.charAt(0).toUpperCase() + e.slice(1));
+
+/**
+ * Règles de la zone `code` d'une fiche (de PPR, ou du PLUm par ficheZonesPlum), pour la fiche du point :
+ * { sens, lignes: [{ sujet, parties: [{ lieu, items }] }], obligations }, ou null si la fiche ne connaît pas
+ * la zone. Par sujet, dans l'ordre du règlement : la règle de la zone (lieu null), les spécificités de
+ * chaque commune (« À Cagnes-sur-Mer »), puis les dispositions de sa famille (« Zones B1 à B6 », « Toutes
+ * zones » pour les dispositions générales du PLUm).
+ */
+export function reglesDeZone(fiche, code) {
+  const z = fiche?.zones[code];
+  if (!z) return null;
+  const famille = fiche.familles?.[z.famille];
+  const lignes = fiche.sujets.flatMap((s) => {
+    const propres = z.parties?.[s] ?? (z.dispositions[s] ? [{ lieu: null, texte: z.dispositions[s] }] : []);
+    const parties = [
+      ...propres.map((p) => ({ lieu: p.lieu ? `À ${p.lieu}` : null, items: elementsRegle(p.texte) })),
+      ...(famille?.dispositions[s] ? [{ lieu: famille.libelle.charAt(0).toUpperCase() + famille.libelle.slice(1), items: elementsRegle(famille.dispositions[s]) }] : []),
+    ];
+    return parties.length ? [{ sujet: s, parties }] : [];
+  });
+  return { sens: z.sens, lignes, obligations: z.obligations ?? [] };
+}
+
 /** Fiche du document d'identifiant `id` (ID_GASPAR), ou null. */
 export function ficheReglement(id) {
   return FICHES.get(id) ?? null;

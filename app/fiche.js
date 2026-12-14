@@ -1,5 +1,6 @@
 // Fiche du point touché : rendu, dans sa fenêtre posée sur la carte, de ce qui a été lu en un point de la carte
-// (zone et prescriptions du PLUm, parcelle du cadastre, éléments de chaque carte lue). Sans ArcGIS. Les
+// (zone et prescriptions du PLUm, parcelle du cadastre, éléments de chaque carte lue, principales règles des
+// zones qui ont leur fiche de règlement). Sans ArcGIS. Les
 // éléments sont créés par le document du conteneur (ownerDocument), ce qui permet de tester en Node
 // avec un DOM factice.
 
@@ -11,6 +12,8 @@ import { CONTRAINTES_RISQUES } from "./risques.js";
 import { CONTRAINTES_NATURE } from "./nature.js";
 import { CONTRAINTES_POLLUTIONS } from "./pollutions.js";
 import { CONTRAINTES_BRUIT } from "./bruit.js";
+import { ficheReglement, ficheZonesPlum, reglesDeZone } from "./reglements.js";
+import { chevron } from "./panneau.js";
 
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
@@ -30,6 +33,9 @@ export function texteParcelle({ section, numero, contenance }) {
 export const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type] ?? CONTRAINTES_POLLUTIONS[type] ?? CONTRAINTES_BRUIT[type];
 
 const TEXTE_DEFAUT = "Aucune carte allumée : le PLUm et le cadastre sont lus par défaut.";
+const TEXTE_SANS_SPECIFICITES = "Spécificités locales de la commune non reprises : voir le règlement.";
+// Phrase terminée par un seul point.
+const phrase = (t) => t.trim().replace(/[\s.;]+$/, "") + ".";
 
 /**
  * Fiche dans `conteneur` : { lecture(), afficher(resultat, { defaut }), vider() }.
@@ -40,6 +46,7 @@ const TEXTE_DEFAUT = "Aucune carte allumée : le PLUm et le cadastre sont lus pa
 export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
   const doc = conteneur.ownerDocument;
   let tout = false;
+  let numeroRegles = 0; // identifiants des corps de règles (aria-controls)
 
   function noeud(balise, classe, texte) {
     const el = doc.createElement(balise);
@@ -113,9 +120,61 @@ export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
     return l;
   }
 
+  // Principales règles d'une zone qui a sa fiche de règlement (app/reglements.js), repliées sous sa ligne :
+  // sens de la zone (`sens`, pour un PPR dont la ligne ne le dit pas), règles par sujet, obligations, réserve
+  // éventuelle, puis le document de référence et son lien.
+  function blocRegles(fiche, code, { sens = false, reserve = "" } = {}) {
+    const { sens: texteSens, lignes, obligations } = reglesDeZone(fiche, code);
+    const corps = noeud("div", "fiche-regles-corps");
+    corps.id = `fiche-regles-${++numeroRegles}`;
+    corps.hidden = true;
+    if (sens) corps.append(noeud("p", "fiche-ligne fiche-sens", `Zone ${code} : ${texteSens}`));
+    const liste = noeud("dl", "fiche-regles-liste");
+    for (const { sujet, parties } of lignes) {
+      const dd = noeud("dd");
+      for (const { lieu, items } of parties) {
+        if (lieu) dd.append(noeud("p", "fiche-regles-lieu", lieu));
+        dd.append(...items.map((t) => noeud("p", "fiche-regles-item", t)));
+      }
+      liste.append(noeud("dt", "", sujet), dd);
+    }
+    corps.append(liste);
+    if (obligations.length) {
+      const ul = noeud("ul", "fiche-regles-obligations");
+      ul.append(...obligations.map((o) => noeud("li", "", o)));
+      corps.append(noeud("h4", "fiche-regles-titre", "Obligations"), ul);
+    }
+    if (reserve) corps.append(noeud("p", "fiche-ligne fiche-mention", reserve));
+    const source = noeud("p", "fiche-ligne fiche-mention", `${phrase(`D'après le ${fiche.nomCourt}, ${fiche.approbation}`)} ${phrase(fiche.reserve ?? "Le règlement fait seul foi")} `);
+    const lien = noeud("a", "fiche-lien", fiche.lienLibelle ?? "Règlement");
+    lien.href = fiche.lien;
+    lien.target = "_blank";
+    lien.rel = "noopener";
+    source.append(lien);
+    corps.append(source);
+    const bouton = noeud("button", "fiche-regles-bouton");
+    bouton.type = "button";
+    bouton.setAttribute("aria-expanded", "false");
+    bouton.setAttribute("aria-controls", corps.id);
+    bouton.append(noeud("span", "", "Principales règles"), chevron(doc));
+    bouton.addEventListener("click", () => {
+      corps.hidden = !corps.hidden;
+      bouton.setAttribute("aria-expanded", String(!corps.hidden));
+    });
+    const bloc = noeud("div", "fiche-regles");
+    bloc.append(bouton, corps);
+    return bloc;
+  }
+
+  // Zones du PLUm : règles des sous-zones qui ont leur fiche, avec les spécificités locales de la commune du
+  // point quand le règlement les donne pour elle.
   function rubriquesPlum(plum) {
     if (plum.erreur) return [erreurSeule("PLUm injoignable")];
-    const zones = plum.zones.length ? plum.zones.map(ligneZone) : [vide("Aucune zone")];
+    const { fiche, codes, sansSpecificites } = ficheZonesPlum(plum.zones.map((z) => z.code), plum.commune ? [{ code: plum.commune, nom: "" }] : []);
+    const reserve = sansSpecificites === null || sansSpecificites.length ? TEXTE_SANS_SPECIFICITES : "";
+    const zones = plum.zones.length
+      ? plum.zones.flatMap((z) => [ligneZone(z), ...(codes.includes(z.code) ? [blocRegles(fiche, z.code, { reserve })] : [])])
+      : [vide("Aucune zone")];
     const prescriptions = plum.prescriptions.length ? plum.prescriptions.map((p) => ligne(textePrescription(p))) : [vide("Aucune prescription")];
     return [rubrique("Zone", ...zones), rubrique("Prescriptions", ...prescriptions)];
   }
@@ -152,11 +211,14 @@ export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
   }
 
   // La contrainte suit le dernier élément de chaque suite d'éléments qui portent le même texte de contrainte.
+  // Une zone de PPR que sa fiche de règlement connaît a ses principales règles sous sa ligne.
   function rubriqueCarte(calque, lu) {
     if (lu.erreur) return erreurSeule(`${calque.nom} injoignable`);
     const connus = lu.elements.filter((e) => texteType(e.type));
     const lignes = connus.flatMap((e, i) => {
       const suite = ligneElement(e);
+      const fiche = e.ppr ? ficheReglement(e.ppr) : null;
+      if (fiche?.zones[e.nom]) suite.push(blocRegles(fiche, e.nom, { sens: true }));
       if ((connus[i + 1] && texteType(connus[i + 1].type).contrainte) !== texteType(e.type).contrainte) suite.push(noeud("p", "fiche-ligne fiche-contrainte", texteType(e.type).contrainte));
       return suite;
     });

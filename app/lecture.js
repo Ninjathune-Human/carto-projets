@@ -6,7 +6,7 @@
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, COUCHE_ZONAGE_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
 import { lirePrescription, clePrescription } from "./plum.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
@@ -15,7 +15,7 @@ import { texte } from "./patrimoine.js";
 const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 
-const COUCHE_ZONAGE = 25;
+const COUCHE_ZONAGE = COUCHE_ZONAGE_PLUM;
 const COUCHE_PARCELLES = 8;
 const WKID = 2154;
 // Étendue d'un affichage de 400 px à 96 ppp au 1/1000 : 400 × 1000 × 0.0254 / 96 m de côté.
@@ -304,20 +304,22 @@ function geometrieEsri(g) {
   return null;
 }
 
+// Code INSEE de la première commune d'une réponse de geo.api.gouv.fr ; "" hors de toute commune ; lève si illisible.
+const codeCommune = (j) => {
+  if (!Array.isArray(j)) throw new Error("réponse de communes illisible");
+  if (j.length === 0) return "";
+  const c = String(j[0]?.code ?? "");
+  if (!/^\d[\dAB]\d{3}$/.test(c)) throw new Error("code de commune illisible");
+  return c;
+};
+
 /**
  * Lit une carte connue à la commune aux points [x, y] (Lambert 93) : communes des points, puis une demande
  * à l'API pour leurs codes, classée par `classer`. { elements } ou { erreur: true } : une commune en échec,
  * aucun point dans une commune ou l'API en échec suffisent. Un point hors de toute commune (mer) est ignoré.
  */
 export async function lireParCommunes(fetchFn, api, points, classer, delai, signal) {
-  const code = (j) => {
-    if (!Array.isArray(j)) throw new Error("réponse de communes illisible");
-    if (j.length === 0) return "";
-    const c = String(j[0]?.code ?? "");
-    if (!/^\d[\dAB]\d{3}$/.test(c)) throw new Error("code de commune illisible");
-    return c;
-  };
-  const lus = await Promise.all(points.map((p) => lireService(fetchFn, requeteCommune(p), code, delai, signal)));
+  const lus = await Promise.all(points.map((p) => lireService(fetchFn, requeteCommune(p), codeCommune, delai, signal)));
   const codes = [...new Set(lus.filter((c) => typeof c === "string" && c))];
   if (lus.some((c) => typeof c !== "string") || codes.length === 0) return { erreur: true };
   // Chaque commune demandée doit être rendue : une commune absente ne vaut pas « rien à signaler ».
@@ -391,7 +393,8 @@ export async function lireService(fetchFn, requete, analyser, delai, externe, li
 
 /**
  * Lit le point [x, y] pour les calques allumés (identifiants de CALQUES), en parallèle.
- * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions } et/ou
+ * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions, commune } (commune : code
+ * INSEE du point, pour les spécificités locales du règlement ; null si inconnue) et/ou
  * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz, argiles...), { elements: [{ type,
  * numero, nom, detail }] }, ou { erreur: true } pour un service en échec (pour une carte du GPU, une seule
  * de ses couches en échec suffit : pas de liste partielle). Les identifiants sans lecture sont ignorés.
@@ -401,8 +404,10 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
   const resultat = {};
   const taches = [];
   if (calques.includes("plum")) {
-    taches.push(lireService(fetchFn, requeteIdentifyPlum(URL_PLUM, point), lirePlum, delai, signal)
-      .then((r) => { resultat.plum = r; }));
+    taches.push(Promise.all([
+      lireService(fetchFn, requeteIdentifyPlum(URL_PLUM, point), lirePlum, delai, signal),
+      lireService(fetchFn, requeteCommune(point), codeCommune, delai, signal),
+    ]).then(([r, commune]) => { resultat.plum = r.erreur ? r : { ...r, commune: typeof commune === "string" && commune ? commune : null }; }));
   }
   if (calques.includes("cadastre")) {
     taches.push(lireService(fetchFn, requeteParcelle(URL_CADASTRE, point), (j) => ({ parcelle: lireParcelle(j) }), delai, signal)
