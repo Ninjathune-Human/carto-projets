@@ -382,10 +382,13 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Emprise : méthode, commande, commandes du tracé en dessous, puis le résumé. */
 .etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* Segments sur toute la largeur : la commande de l'emprise garde ainsi sa place, quel que soit son libellé. */
+/* Segments, commande de l'emprise et commandes du tracé chacun sur toute la largeur : aucune commande ne
+   change de place ni de taille quand son libellé change (« Dessiner l'emprise », « Terminer » ; « Retirer le
+   dernier sommet », « Rouvrir le tracé »). */
 .etude-emprise > .segments { flex: 1 1 100%; }
-.etude-emprise > .etude-modifier { flex: none; }
+.etude-emprise > .etude-modifier { flex: 1 1 100%; }
 .etude-edition { flex-basis: 100%; }
+.etude-edition > .btn { flex: 1 1 100%; }
 .etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .etudes-reglages-titre { margin: 0; font: inherit; }
 .etudes-reglages-titre > .btn { inline-size: 100%; justify-content: space-between; }

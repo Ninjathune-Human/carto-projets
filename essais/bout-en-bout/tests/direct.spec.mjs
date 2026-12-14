@@ -28,6 +28,29 @@ for (const [nom, adresse] of Object.entries(SERVICES)) {
 }
 
 test("recherche réelle d'une adresse, de bout en bout", async ({ page }) => {
+  // Journal du géocodage, et requêtes vers data.geopf.fr en cours à son départ (les tuiles du fond Aérien
+  // viennent du même hôte).
+  const debut = Date.now();
+  const t = () => `${((Date.now() - debut) / 1000).toFixed(1)} s`;
+  let enCours = 0;
+  const geopf = (r) => new URL(r.url()).host === "data.geopf.fr";
+  const geocodage = (r) => r.url().includes("/geocodage/");
+  page.on("request", (r) => {
+    if (!geopf(r)) return;
+    enCours++;
+    if (geocodage(r)) console.log(`${t()} géocodage parti, ${enCours - 1} autres requêtes data.geopf.fr en cours : ${r.url()}`);
+  });
+  page.on("requestfinished", async (r) => {
+    if (!geopf(r)) return;
+    enCours--;
+    if (geocodage(r)) console.log(`${t()} géocodage reçu : HTTP ${(await r.response())?.status()}, timing ${JSON.stringify(r.timing())}`);
+  });
+  page.on("requestfailed", (r) => {
+    if (!geopf(r)) return;
+    enCours--;
+    if (geocodage(r)) console.log(`${t()} géocodage en échec : ${r.failure()?.errorText}, timing ${JSON.stringify(r.timing())}`);
+  });
+  page.on("console", (m) => { if (m.type() === "error") console.log(`${t()} console : ${m.text()}`); });
   await page.goto("./");
   const champ = page.getByLabel("Chercher une adresse ou une parcelle");
   await champ.fill("12 avenue de Nice Cagnes-sur-Mer");

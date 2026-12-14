@@ -15,7 +15,9 @@ test("étude : emprise dessinée, lecture qui part seule, méthode changée sans
   await commande.click();
   await expect(commande).toHaveText("Terminer");
   await expect(etudes.getByRole("button", { name: "Retirer le dernier sommet" })).toBeVisible();
-  await expect(etudes.getByRole("button", { name: "Effacer l'emprise" })).toBeVisible();
+  const effacer = etudes.getByRole("button", { name: "Effacer l'emprise" });
+  await expect(effacer).toBeVisible();
+  const placeEffacer = await effacer.boundingBox();
   expect(await commande.boundingBox()).toEqual(place);
 
   // Trois sommets sur la carte : pendant le tracé, le toucher n'ouvre pas la fiche.
@@ -36,6 +38,16 @@ test("étude : emprise dessinée, lecture qui part seule, méthode changée sans
   const note = etudes.getByRole("button", { name: "Produire la note Word" });
   await expect(note).toBeVisible();
   await expect(note).not.toHaveAttribute("aria-disabled", "true");
+
+  // Emprise fermée, de nouveau en modification : « Rouvrir le tracé » remplace « Retirer le dernier sommet »,
+  // et ni la commande ni « Effacer l'emprise » ne bougent.
+  await commande.click();
+  await expect(commande).toHaveText("Terminer");
+  await expect(etudes.getByRole("button", { name: "Rouvrir le tracé" })).toBeVisible();
+  expect(await commande.boundingBox()).toEqual(place);
+  expect(await effacer.boundingBox()).toEqual(placeEffacer);
+  await commande.click();
+  await expect(commande).toHaveText("Modifier l'emprise");
 
   // Changer de méthode n'efface rien : l'emprise dessinée revient.
   await etudes.locator("label", { hasText: "Parcelles" }).click();
