@@ -9,7 +9,7 @@ test("légende : encart replié, ouvert au-dessus de sa commande, à côté du z
   await expect(legende).toBeHidden();
   await page.locator("label[for=vue-cartes]").click();
   await page.locator("#cartes").getByRole("button", { name: "Servitudes" }).click();
-  const electricite = page.getByRole("switch", { name: "Électricité" });
+  const electricite = page.getByRole("switch", { name: "Électricité", exact: true });
   await electricite.click();
   await expect(electricite).toHaveAttribute("aria-checked", "true");
   await expect(legende).toBeVisible();

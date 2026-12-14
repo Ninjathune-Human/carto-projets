@@ -66,7 +66,9 @@ test("légendes réelles : services de la Métropole", async ({ page }) => {
     const lu = await page.evaluate(async (a) => {
       try {
         const j = await (await fetch(a)).json();
-        return { couches: (j.layers ?? []).map((l) => [l.layerId, (l.legend ?? []).length, (l.legend ?? []).every((e) => e.imageData && e.contentType)]) };
+        // Journal : sous-couche, nom, nombre d'entrées, images présentes, premiers libellés.
+        return { couches: (j.layers ?? []).map((l) => [l.layerId, (l.legend ?? []).length, (l.legend ?? []).every((e) => e.imageData && e.contentType),
+          l.layerName, (l.legend ?? []).slice(0, 4).map((e) => e.label)]) };
       } catch (e) {
         return { erreur: String(e) };
       }
