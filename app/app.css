@@ -52,8 +52,9 @@ body {
 #carte { position: fixed; inset: 0; background: var(--fond); }
 
 /* Supprimer le sommet ou l'emprise sélectionnés : en bas de la carte, au centre, toujours à la même place.
-   Seule façon de supprimer sans clavier (iPhone, iPad) ; au clavier, Suppr fait de même. */
-.selection-supprimer {
+   Seule façon de supprimer sans clavier (iPhone, iPad) ; au clavier, Suppr fait de même. Sélecteur à deux
+   classes : bouton-import.css, chargé après, donne à tout .btn position: relative et sa largeur minimale. */
+.btn.selection-supprimer {
   position: fixed; z-index: 10;
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--marge));
   left: 50%; translate: -50% 0;

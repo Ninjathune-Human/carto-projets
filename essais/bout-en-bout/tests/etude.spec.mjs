@@ -39,6 +39,9 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   await expect(resume).toHaveText(/ m² · 4 sommets/);
   await expect(supprimer).toHaveText("Supprimer le sommet");
   const placeSupprimer = await supprimer.boundingBox();
+  // En bas de la carte, au centre.
+  expect(placeSupprimer.y + placeSupprimer.height).toBeGreaterThan(800 - 40);
+  expect(Math.abs(placeSupprimer.x + placeSupprimer.width / 2 - 640)).toBeLessThan(1);
   await page.keyboard.press("Delete");
   await expect(resume).toHaveText(/ m² · 3 sommets/);
   await expect(supprimer).toBeHidden();
