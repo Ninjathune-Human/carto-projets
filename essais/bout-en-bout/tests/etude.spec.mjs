@@ -84,16 +84,15 @@ test("étude : emprise de deux polygones, dessinée, retouchée sur la carte, lu
   const deux = / m² · 2 polygones · 6 sommets/;
   await expect(resume).toHaveText(deux);
 
-  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change.
-  await page.mouse.move(950, 450);
+  // Un sommet tiré dans l'autre polygone : retouche refusée, le message le dit, rien ne change. (Pas le sommet
+  // touché à l'instant pour fermer : appuyer au même endroit aussitôt après serait pour le SDK un double toucher.)
+  await page.mouse.move(1100, 450);
   await page.mouse.down();
-  await page.mouse.move(820, 465, { steps: 5 });
+  await page.mouse.move(900, 465, { steps: 5 });
   await page.mouse.move(700, 480, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(800);
-  console.log(`après le glisser refusé : résumé « ${await resume.textContent()} », messages « ${await page.locator("#messages").textContent()} », `
-    + `sélection ${await supprimer.isVisible() ? `« ${await supprimer.textContent()} »` : "aucune"}`);
   await expect(page.locator("#messages")).toContainText("retouche annulée");
+  await expect(supprimer).toHaveText("Supprimer le sommet");
   await expect(resume).toHaveText(deux);
 
   // L'intérieur du second le sélectionne seul : « Supprimer le polygone », à la même place ; le bandeau le rétablit.
