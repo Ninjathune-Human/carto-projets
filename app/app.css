@@ -335,7 +335,9 @@ body {
 .etude-note > .btn { flex: 1; }
 .etude-relire { align-self: flex-start; }
 .etude-fichier { justify-content: space-between; }
-.etudes-tete > .btn:first-child { flex: 1; }
+/* « Nouvelle étude » et « Ouvrir un fichier d'étude » ne tiennent pas côte à côte (environ 380 px pour 328) :
+   l'un sous l'autre, sur toute la largeur. */
+.etudes-tete > .btn { flex: 1 1 100%; }
 .etudes-vide { margin: 0; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
 .etudes-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
 .etudes-liste:empty { display: none; }
