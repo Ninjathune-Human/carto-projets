@@ -7,7 +7,7 @@
 
 import { creerCarte, stockageLocal } from "./carte.js";
 import { FONDS, fondMemorise } from "./fonds.js";
-import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques, sectionsMemorisees, memoriserSections } from "./calques.js";
+import { CALQUES, groupesCalques, calquesMemorises, memoriserCalques, sectionsMemorisees, memoriserSections, calquesALire } from "./calques.js";
 import { lirePoint, requeteParcelleGeo, lireParcelleGeo, requeteParcellesCoupees, lireParcellesCoupees, nomCommune } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import {
@@ -27,7 +27,11 @@ import { etendueScene } from "./outils.js";
 import { creerStock, supportIndexedDB, supportMemoire, cleProjet, nomAffiche, comparerFiches } from "./stock.js";
 import { creerFile } from "./file-import.js";
 import { boutonImport } from "./bouton-import.js";
-import { ligneProjet, creerBandeau, creerMessages, creerListeCartes, appliquerRestauration } from "./panneau.js";
+import {
+  ligneProjet, creerBandeau, creerMessages, creerListeCartes, appliquerRestauration, creerRecherche,
+  vueMemorisee, memoriserVue, vueInitiale,
+} from "./panneau.js";
+import { chercher as chercherLieu, listeCommunes, positionL93, etendueAutour } from "./recherche.js";
 import { lireScene } from "../essais/commun/scene.js";
 import { creerImporteur, messageErreur } from "../essais/commun/import-projet.js";
 import { empriseACadrer } from "../essais/commun/rendu-scene.js";
@@ -38,6 +42,7 @@ const TEXTE_LISTE_VIDE = "Aucun projet. Importez un ZIP eTransmit.";
 const texteIllisible = nom => `${nom} : projet illisible, supprimez-le et réimportez le ZIP`;
 
 const $ = id => document.getElementById(id);
+const fetchNavigateur = globalThis.fetch.bind(globalThis);
 
 // Boutons aria-disabled : ils restent focusables, le clic ne déclenche rien (cahier des charges §2.7).
 document.addEventListener("click", e => {
@@ -80,8 +85,11 @@ function segment(groupe, valeur, texte, coche, choisir) {
 }
 
 // Vues du panneau : Projets (import et liste des projets), Cartes (liste des cartes thématiques) ou
-// Études. Messages, choix du dessin maître et bandeau restent visibles dans les trois. Projets au
-// démarrage, non mémorisée. Quitter la vue Études termine la modification de l'emprise.
+// Études. Recherche, messages, choix du dessin maître et bandeau restent visibles dans les trois. La
+// dernière vue montrée est mémorisée ; sans mémoire, l'appli s'ouvre sur Études dès qu'il en existe une
+// (vueInitiale, une fois les études chargées). Quitter la vue Études termine la modification de l'emprise.
+const vueDepart = vueMemorisee(stockageLocal());
+let vueChoisie = false; // une vue a été demandée depuis l'ouverture : l'ouverture sur Études ne s'impose plus
 const nombreCartes = document.createElement("span"); // cartes allumées, vide sans carte allumée
 nombreCartes.id = "vue-nombre";
 nombreCartes.className = "vues-nombre";
@@ -97,14 +105,20 @@ $("vues").replaceChildren(
   ...segment("vue", "etudes", "Études", false, montrerVue),
 );
 
-function montrerVue(id) {
+function afficherVue(id) {
   $(`vue-${id}`).checked = true;
   $("import").hidden = id !== "projets";
   $("projets").hidden = id !== "projets";
   $("cartes").hidden = id !== "cartes";
   $("etudes").hidden = id !== "etudes";
+}
+function montrerVue(id) {
+  vueChoisie = true;
+  afficherVue(id);
+  memoriserVue(stockageLocal(), id);
   if (id !== "etudes") terminerEdition();
 }
+afficherVue(vueDepart ?? "projets");
 
 // ---------------------------------------------------------------- carte et fonds
 
@@ -159,12 +173,12 @@ function basculerCalque(id, allume) {
   majNombreCartes();
   if (allume) {
     if (carte) allumerCalque(id); // sinon : appliqué à la carte prête, comme le fond
-    majFicheCalques(true);
+    majFicheCalques();
   } else {
     jetonsCalques[id]++;
     memoriser(id, false);
     carte?.afficherCalque(id, false);
-    majFicheCalques(false);
+    majFicheCalques();
   }
 }
 
@@ -177,19 +191,29 @@ async function allumerCalque(id) {
   } else {
     boutonsCalques[id].setAttribute("aria-checked", "false"); // le message « calque-<id> » est déjà donné
     majNombreCartes();
-    majFicheCalques(false);
+    majFicheCalques();
   }
 }
 
-// Fiche du point touché : dernier point lu, dernier résultat et lecture en cours.
+// Fiche du point touché : dernier point lu, dernier résultat et lecture en cours. Le point lit les cartes
+// allumées ; sans carte allumée, le PLUm et le cadastre ; toutes avec « Lire toutes les cartes », qui vaut
+// tant que la fiche reste ouverte (calquesALire).
 let dernierPoint = null;
 let dernierResultat = null;
 let abandonLecture = null; // AbortController de la lecture en cours
 let jetonLecture = 0;
+let toutLire = false;
 
-const fichePoint = creerFiche($("fiche"), { fermer: fermerFiche });
+const fichePoint = creerFiche($("fiche"), { fermer: fermerFiche, toutLire: basculerToutLire });
 
-const filtrer = resultat => Object.fromEntries(allumes().filter(id => id in resultat).map(id => [id, resultat[id]]));
+const calquesLus = () => calquesALire(allumes(), toutLire);
+// Le dernier résultat couvre les cartes à lire : la fiche se réaffiche sans relire.
+const resultatComplet = () => Boolean(dernierResultat) && calquesLus().every(id => id in dernierResultat);
+function montrerResultat() {
+  const lus = calquesLus();
+  fichePoint.afficher(Object.fromEntries(lus.filter(id => id in dernierResultat).map(id => [id, dernierResultat[id]])),
+    { defaut: !toutLire && !allumes().length });
+}
 
 function abandonnerLecture() {
   abandonLecture?.abort();
@@ -202,6 +226,7 @@ function fermerFiche() {
   abandonnerLecture();
   dernierPoint = null;
   dernierResultat = null;
+  toutLire = false;
   fichePoint.vider();
   carte?.poserRepere(null);
   // La fiche est hors du panneau : panneau replié, le focus revient au bouton qui le déplie.
@@ -219,23 +244,76 @@ function lireDernierPoint() {
   const jeton = jetonLecture;
   abandonLecture = new AbortController();
   fichePoint.lecture();
-  lirePoint({ point: dernierPoint, calques: allumes(), fetch: globalThis.fetch.bind(globalThis), signal: abandonLecture.signal })
+  lirePoint({ point: dernierPoint, calques: calquesLus(), fetch: fetchNavigateur, signal: abandonLecture.signal })
     .then(resultat => {
       if (jeton !== jetonLecture) return;
       abandonLecture = null;
       dernierResultat = resultat;
-      if (allumes().length) fichePoint.afficher(filtrer(resultat)); else fermerFiche();
+      montrerResultat();
     });
 }
 
-// Un calque vient d'être allumé (relire le point) ou éteint (fiche réaffichée sans sa partie, ou
-// fermée s'il n'en reste aucun).
-function majFicheCalques(allume) {
-  if (!dernierPoint) return;
-  if (!allumes().length) fermerFiche();
-  else if (allume) lireDernierPoint();
-  else if (dernierResultat) fichePoint.afficher(filtrer(dernierResultat)); // sinon : filtré à l'arrivée
+// Point touché, résultat de recherche ou position de l'appareil : repère posé, fiche ouverte.
+function lireAu(point) {
+  dernierPoint = point;
+  carte.poserRepere(point);
+  lireDernierPoint();
 }
+
+// Les cartes à lire ont changé (calque allumé ou éteint, « Lire toutes les cartes ») : la fiche ouverte est
+// réaffichée si le dernier résultat les couvre, sinon le point est relu. Une lecture en cours est relancée.
+function majFicheLue() {
+  if (!dernierPoint) return;
+  if (resultatComplet()) montrerResultat(); else lireDernierPoint();
+}
+// Toutes les cartes lues : allumer ou éteindre un calque ne change rien à la fiche.
+function majFicheCalques() {
+  if (!toutLire) majFicheLue();
+}
+function basculerToutLire(actif) {
+  toutLire = actif;
+  majFicheLue();
+}
+
+// ---------------------------------------------------------------- recherche d'un lieu
+
+const TEXTE_LOCALISATION_ABSENTE = "Localisation indisponible sur cet appareil.";
+const TEXTE_LOCALISATION_REFUSEE = "Localisation refusée : autorisez-la dans les réglages du navigateur.";
+const TEXTE_POSITION_INTROUVABLE = "Position introuvable.";
+const TEXTE_HORS_METROPOLE = "Vous êtes hors de la Métropole.";
+const DEMI_VUE_POSITION_M = 150;
+
+// Lieu retenu : la carte le cadre et, pour un numéro de voie, une parcelle ou la position de l'appareil, le lit
+// comme un point touché (pas pendant le tracé d'une emprise, où le toucher édite). Sur un écran étroit le
+// panneau se replie : il couvrirait la carte.
+function allerAuLieu({ etendue, point, lire }) {
+  if (!carte) return;
+  carte.cadrer(etendue);
+  if (lire && !edition) lireAu(point);
+  if (matchMedia("(max-width: 599.98px)").matches) deplier(false);
+}
+
+// Position de l'appareil : rend le message à afficher, vide quand la carte y est allée.
+function localiser() {
+  return new Promise((tenir) => {
+    if (!navigator.geolocation) { tenir(TEXTE_LOCALISATION_ABSENTE); return; }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const point = positionL93(coords);
+        if (point) allerAuLieu({ etendue: etendueAutour(point, DEMI_VUE_POSITION_M), point, lire: true });
+        tenir(point ? "" : TEXTE_HORS_METROPOLE);
+      },
+      erreur => tenir(erreur.code === erreur.PERMISSION_DENIED ? TEXTE_LOCALISATION_REFUSEE : TEXTE_POSITION_INTROUVABLE),
+      { enableHighAccuracy: true, timeout: DELAI_FOND_MS, maximumAge: 60000 },
+    );
+  });
+}
+
+const communes = listeCommunes(fetchNavigateur);
+creerRecherche(
+  { formulaire: $("recherche"), saisie: $("recherche-texte"), etat: $("recherche-etat"), liste: $("recherche-resultats"), localiser: $("localiser") },
+  { chercher: (texte, signal) => chercherLieu({ texte, fetch: fetchNavigateur, signal, communes }), choisir: allerAuLieu, localiser },
+);
 
 // ---------------------------------------------------------------- projets
 
@@ -455,7 +533,10 @@ const pretEtudes = (async () => {
     message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true);
   }
 })();
-pretEtudes.then(() => rendreEtudes());
+pretEtudes.then(() => {
+  rendreEtudes();
+  if (!vueChoisie) afficherVue(vueInitiale(vueDepart, etudes.length));
+});
 
 function persisterEtude(e) {
   pretEtudes.then(() => stockEtudes.enregistrer(e)).catch(() => message("etudes", TEXTE_ETUDES_NON_CONSERVEES, true));
@@ -931,10 +1012,7 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   c.vue.on("click", ev => {
     if (ev.button !== 0) return;
     if (edition) { toucherEmprise([ev.mapPoint.x, ev.mapPoint.y], [ev.x, ev.y]); return; }
-    if (!allumes().length) return;
-    dernierPoint = [ev.mapPoint.x, ev.mapPoint.y];
-    c.poserRepere(dernierPoint);
-    lireDernierPoint();
+    lireAu([ev.mapPoint.x, ev.mapPoint.y]);
   });
   await pret;
   redessiner();

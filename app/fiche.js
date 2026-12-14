@@ -29,12 +29,17 @@ export function texteParcelle({ section, numero, contenance }) {
 /** Libellé, contrainte et lien éventuel d'un type d'élément ; undefined pour un type inconnu. */
 export const texteType = (type) => CONTRAINTES[type] ?? CONTRAINTES_SERVITUDES[type] ?? CONTRAINTES_RISQUES[type] ?? CONTRAINTES_NATURE[type] ?? CONTRAINTES_POLLUTIONS[type] ?? CONTRAINTES_BRUIT[type];
 
+const TEXTE_DEFAUT = "Aucune carte allumée : le PLUm et le cadastre sont lus par défaut.";
+
 /**
- * Fiche dans `conteneur` : { lecture(), afficher(resultat), vider() }.
- * `fermer` est appelé par le bouton « Fermer la fiche ».
+ * Fiche dans `conteneur` : { lecture(), afficher(resultat, { defaut }), vider() }.
+ * `fermer` est appelé par le bouton « Fermer la fiche », `toutLire(actif)` par l'interrupteur « Lire toutes
+ * les cartes », qui garde sa place sous le titre. Allumé, les cartes sans élément sont réunies en une ligne,
+ * « Rien de relevé ici ». `defaut` : mention des cartes lues par défaut, faute de carte allumée.
  */
-export function creerFiche(conteneur, { fermer }) {
+export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
   const doc = conteneur.ownerDocument;
+  let tout = false;
 
   function noeud(balise, classe, texte) {
     const el = doc.createElement(balise);
@@ -68,6 +73,23 @@ export function creerFiche(conteneur, { fermer }) {
     bloc.append(titre, bouton);
     return bloc;
   }
+
+  // Interrupteur de la liste des cartes (app/panneau.js), créé une fois : le même élément est reposé à chaque rendu.
+  const bascule = noeud("button", "carte-ligne fiche-tout");
+  bascule.type = "button";
+  bascule.setAttribute("role", "switch");
+  bascule.setAttribute("aria-checked", "false");
+  const pastille = noeud("span", "interrupteur");
+  pastille.setAttribute("aria-hidden", "true");
+  bascule.append(noeud("span", "carte-nom", "Lire toutes les cartes"), pastille);
+  function basculer(actif) {
+    tout = actif;
+    bascule.setAttribute("aria-checked", String(actif));
+  }
+  bascule.addEventListener("click", () => {
+    basculer(!tout);
+    toutLire(tout);
+  });
 
   const rubrique = (titre, ...lignes) => {
     const bloc = noeud("section", "fiche-rubrique");
@@ -143,28 +165,37 @@ export function creerFiche(conteneur, { fermer }) {
     return rubrique(calque.nom, ...lignes, noeud("p", "fiche-ligne fiche-mention", calque.mention));
   }
 
+  // L'interrupteur reposé perd le focus : il lui est rendu.
   function montrer(...contenu) {
-    conteneur.replaceChildren(entete(), ...contenu);
+    const focus = doc.activeElement === bascule;
+    conteneur.replaceChildren(entete(), bascule, ...contenu);
     conteneur.hidden = false;
+    if (focus) bascule.focus({ preventScroll: true });
   }
 
   return {
     lecture() {
       montrer(noeud("p", "fiche-lecture", "Lecture…"));
     },
-    afficher(resultat) {
+    afficher(resultat, { defaut = false } = {}) {
       const blocs = [];
+      const sansElement = []; // toutes les cartes lues : noms de celles qui n'ont rien, réunis à la fin
       for (const calque of CALQUES) {
         const lu = resultat[calque.id];
         if (!lu) continue;
         if (calque.id === "plum") blocs.push(...rubriquesPlum(lu));
         else if (calque.id === "cadastre") blocs.push(rubriqueParcelle(lu));
-        else if (calque.classer) blocs.push(rubriqueCarte(calque, lu));
+        else if (calque.classer && tout && !lu.erreur && !lu.elements.some((e) => texteType(e.type))) {
+          sansElement.push(calque.couverture ? `${calque.nom} (${calque.couverture})` : calque.nom);
+        } else if (calque.classer) blocs.push(rubriqueCarte(calque, lu));
         else if (calque.mention) blocs.push(rubrique(calque.nom, noeud("p", "fiche-ligne fiche-mention", calque.mention)));
       }
+      if (sansElement.length) blocs.push(rubrique("Rien de relevé ici", ligne(sansElement.join(", "))));
+      if (defaut) blocs.push(noeud("p", "fiche-ligne fiche-mention", TEXTE_DEFAUT));
       montrer(...blocs);
     },
     vider() {
+      basculer(false);
       conteneur.replaceChildren();
       conteneur.hidden = true;
     },

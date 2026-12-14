@@ -297,3 +297,63 @@ test("fiche_calque_seul", () => {
   assert.ok(t.includes("la Métropole n'en documente ni l'unité ni la méthode, aucune valeur n'est lue"), t);
   assert.ok(!/injoignable|undefined|null/i.test(t), t);
 });
+
+// --- « Lire toutes les cartes » et lecture par défaut ---
+
+const interrupteurDe = (c) => chercher(c, (e) => e.attributs?.role === "switch");
+
+test("fiche_tout_lire_interrupteur", () => {
+  const c = conteneurFactice();
+  const appels = [];
+  const fiche = creerFiche(c, { fermer() {}, toutLire: (actif) => appels.push(actif) });
+  fiche.lecture();
+  const i = interrupteurDe(c);
+  assert.equal(texteTotal(i), "Lire toutes les cartes");
+  assert.equal(i.attributs["aria-checked"], "false");
+  i.click();
+  assert.deepEqual(appels, [true]);
+  assert.equal(i.attributs["aria-checked"], "true");
+  // Le même interrupteur reste en place, à la lecture comme à l'affichage : sa place ne change pas.
+  fiche.lecture();
+  assert.equal(interrupteurDe(c), i);
+  fiche.afficher({ cadastre: PARCELLE });
+  assert.equal(interrupteurDe(c), i);
+  assert.equal(c.enfants.indexOf(i), 1);
+  i.click();
+  assert.deepEqual(appels, [true, false]);
+  // Fiche fermée : la prochaine s'ouvre sur la règle ordinaire.
+  i.click();
+  fiche.vider();
+  assert.equal(i.attributs["aria-checked"], "false");
+});
+
+test("fiche_tout_lire_regroupe_les_cartes_sans_element", () => {
+  const c = conteneurFactice();
+  const fiche = creerFiche(c, { fermer() {} });
+  const lu = {
+    plum: { zones: [], prescriptions: [] }, cadastre: PARCELLE,
+    monuments: { elements: [] }, gaz: { elements: [] }, sites: { erreur: true },
+    argiles: { elements: [el("argiles-moyenne", "", "")] },
+  };
+  // Règle ordinaire : une rubrique par carte lue, vide ou non.
+  fiche.afficher(lu);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Monuments historiques", "Gaz", "Argiles (retrait-gonflement)"]);
+  // Toutes les cartes : celles qui n'ont rien sont réunies en une ligne, à la fin.
+  interrupteurDe(c).click();
+  fiche.afficher(lu);
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Parcelle", "Argiles (retrait-gonflement)", "Rien de relevé ici"]);
+  const t = texteTotal(c);
+  assert.ok(t.includes("Monuments historiques, Gaz (Nice seulement)"), t);
+  assert.ok(t.includes("Sites classés et inscrits injoignable"), t);
+  assert.ok(!t.includes("Aucun monument historique"), t);
+});
+
+test("fiche_lecture_par_defaut", () => {
+  const c = conteneurFactice();
+  const fiche = creerFiche(c, { fermer() {} });
+  const mention = "Aucune carte allumée : le PLUm et le cadastre sont lus par défaut.";
+  fiche.afficher({ plum: { zones: [], prescriptions: [] }, cadastre: PARCELLE }, { defaut: true });
+  assert.ok(texteTotal(c).includes(mention), texteTotal(c));
+  fiche.afficher({ cadastre: PARCELLE });
+  assert.ok(!texteTotal(c).includes(mention));
+});

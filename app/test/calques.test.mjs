@@ -403,3 +403,15 @@ test("calque_solaire", () => {
   // Points des toitures : juste au-dessus du cadastre, dont le bâti, opaque, les masquerait (vérifié : 88 % des points).
   assert.deepEqual(ORDRE_CARTE.slice(2, 6), ["bruitindustrie", "cadastre", "solaire", "znieff"]);
 });
+
+// --- cartes lues au point touché ---
+
+test("calques_a_lire", async () => {
+  const { calquesALire, CALQUES_PAR_DEFAUT } = await import("../calques.js");
+  assert.deepEqual(CALQUES_PAR_DEFAUT, ["plum", "cadastre"]);
+  // Sans carte allumée, le toucher lit quand même le PLUm et le cadastre.
+  assert.deepEqual(calquesALire([], false), ["plum", "cadastre"]);
+  assert.deepEqual(calquesALire(["znieff"], false), ["znieff"]);
+  // « Lire toutes les cartes » : toutes, allumées ou non.
+  assert.deepEqual(calquesALire(["znieff"], true), CALQUES.map(c => c.id));
+});

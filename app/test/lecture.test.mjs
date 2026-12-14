@@ -573,3 +573,29 @@ test("lire_point_calque_seul", async () => {
   assert.equal(appels.length, 1);
   assert.match(decodeURIComponent(appels[0]), /typeNames=wfs_sup:assiette_sup_s.*suptype='t1'/);
 });
+
+// --- parcelles par référence (recherche) ---
+
+test("requete_parcelles_reference", async () => {
+  const { requeteParcellesReference } = await import("../lecture.js");
+  const u = new URL(requeteParcellesReference({ section: "kx", numero: 135 }, ["06088", "06027"]));
+  assert.ok(u.pathname.endsWith("/Cadastre/Cadastre/MapServer/8/query"), u.pathname);
+  // Section cadrée à droite sur 5 caractères, comme dans le service (vérifié le 14 décembre 2026).
+  assert.equal(u.searchParams.get("where"), "PARCELLE=135 AND SECT_CAD='   KX' AND CCOCOM IN ('088','027')");
+  assert.equal(u.searchParams.get("outFields"), CHAMPS_GEO);
+  assert.equal(u.searchParams.get("returnGeometry"), "true");
+  assert.equal(u.searchParams.get("outSR"), "2154");
+  assert.equal(new URL(requeteParcellesReference({ section: "A", numero: 8 })).searchParams.get("where"), "PARCELLE=8 AND SECT_CAD='    A'");
+  // Rien qui ne soit une section, un numéro ou un code INSEE ne passe dans la clause.
+  assert.throws(() => requeteParcellesReference({ section: "A'", numero: 8 }));
+  assert.throws(() => requeteParcellesReference({ section: "A", numero: 1.5 }));
+  assert.throws(() => requeteParcellesReference({ section: "A", numero: 8 }, ["06'88"]));
+});
+
+test("lire_parcelles_reference", async () => {
+  const { lireParcellesReference } = await import("../lecture.js");
+  const anneaux = [[[0, 0], [10, 0], [10, 10], [0, 0]]];
+  const lues = lireParcellesReference({ features: [{ ...ENTITE_KX135, geometry: { rings: anneaux } }, { ...ENTITE_KX135, geometry: null }] });
+  assert.deepEqual(lues, [{ ident: "060088KX0135", section: "KX", numero: 135, commune: "06088", contenance: 366, anneaux }]);
+  assert.throws(() => lireParcellesReference({ error: { code: 400 } }));
+});

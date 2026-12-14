@@ -82,6 +82,16 @@ body {
 }
 .corps > * { flex: none; }
 
+/* ---------------------------------------------------------------- recherche d'un lieu */
+
+/* Champ et « Me localiser » sur une ligne ; état dessous, résultats en lignes comme les projets. */
+.recherche { display: flex; align-items: center; gap: 0.5rem; }
+.recherche > .champ-saisie { flex: 1; min-inline-size: 0; -webkit-appearance: none; appearance: none; }
+.recherche > .btn { flex: none; }
+.recherche-etat { margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); overflow-wrap: anywhere; }
+/* Vide : reste dans la page (role="status") sans ajouter d'écart. */
+.recherche-etat:empty { margin-block-start: calc(-1 * var(--pas)); }
+
 /* ---------------------------------------------------------------- sélecteur de fond (contrôle segmenté HIG) */
 
 .segments {
@@ -267,6 +277,8 @@ body {
 }
 .fiche-titre { margin: 0; padding: 0 var(--pad-texte); font-size: 0.9375rem; font-weight: 600; }
 .fiche-entete > .btn { flex: none; }
+/* « Lire toutes les cartes » : l'interrupteur de la liste des cartes, toujours sous le titre. */
+.fiche-tout { margin-block-start: 0.25rem; }
 .fiche-rubrique { margin-block-start: 0.5rem; }
 .fiche-rubrique-titre { margin: 0 0 0.125rem; padding: 0 var(--pad-texte); font-size: 0.8125rem; font-weight: 400; color: var(--gris); }
 .fiche-ligne, .fiche-lecture { margin: 0; padding: 0 var(--pad-texte); color: var(--encre); overflow-wrap: anywhere; }
