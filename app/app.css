@@ -341,6 +341,40 @@ body {
 @media (hover: hover) {
   .fiche-lien:hover { text-decoration-thickness: 2px; }
 }
+/* Principales règles d'une zone qui a sa fiche de règlement : repliées sous sa ligne, chevron comme les sections. */
+.fiche-regles { margin-block: 0.125rem 0.25rem; }
+.fiche-regles-bouton {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  min-block-size: var(--h-petit); padding: 0 var(--pad-texte);
+  border: 0; border-radius: calc(var(--h-petit) / 2);
+  background: transparent; color: var(--gris);
+  font: inherit; line-height: 1.25; text-align: start;
+  cursor: pointer; user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s;
+}
+@media (hover: hover) {
+  .fiche-regles-bouton:hover { background: color-mix(in oklab, transparent, var(--text) 8%); }
+}
+.fiche-regles-bouton:active { background: color-mix(in oklab, transparent, var(--text) 12%); }
+.fiche-regles-bouton:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fiche-regles-bouton > .chevron { flex: none; inline-size: 1rem; block-size: 1rem; transition: rotate .2s; }
+.fiche-regles-bouton[aria-expanded="true"] > .chevron { rotate: 180deg; }
+.fiche-regles-corps { padding-block: 0.125rem 0.5rem; }
+.fiche-sens { color: var(--gris); }
+.fiche-regles-liste { margin: 0; padding: 0 var(--pad-texte); }
+.fiche-regles-liste > dt { margin-block-start: 0.5rem; font-weight: 600; }
+.fiche-regles-liste > dt:first-child { margin-block-start: 0.25rem; }
+.fiche-regles-liste > dd { margin: 0.125rem 0 0; }
+.fiche-regles-item, .fiche-regles-lieu { margin: 0; overflow-wrap: anywhere; }
+.fiche-regles-item + .fiche-regles-item { margin-block-start: 0.125rem; }
+.fiche-regles-lieu { margin-block-start: 0.25rem; color: var(--gris); }
+.fiche-regles-titre { margin: 0.625rem 0 0.125rem; padding: 0 var(--pad-texte); font-size: inherit; font-weight: 600; }
+.fiche-regles-obligations { margin: 0; padding: 0 var(--pad-texte) 0 calc(var(--pad-texte) + 1rem); overflow-wrap: anywhere; }
+.fiche-regles-obligations > li + li { margin-block-start: 0.25rem; }
+@media (prefers-reduced-motion: reduce) {
+  .fiche-regles-bouton, .fiche-regles-bouton > .chevron { transition: none; }
+}
 
 /* ---------------------------------------------------------------- choix du dessin maître */
 

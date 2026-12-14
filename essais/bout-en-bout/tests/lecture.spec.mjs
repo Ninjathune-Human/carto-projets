@@ -68,3 +68,21 @@ test("Échap ferme la fiche", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator("#fiche")).toBeHidden();
 });
+
+test("règlement à l'écran : principales règles de la zone, repliées sous sa ligne", async ({ page }) => {
+  await ouvrir(page, { zonePlum: "UBe", commune: "06027" });
+  await toucherCarte(page);
+  const fiche = page.locator("#fiche");
+  await expect(fiche).toContainText("UBe");
+  const regles = fiche.getByRole("button", { name: "Principales règles" });
+  await expect(regles).toHaveAttribute("aria-expanded", "false");
+  await expect(fiche.getByText("Hauteur", { exact: true })).toBeHidden();
+  await regles.click();
+  await expect(regles).toHaveAttribute("aria-expanded", "true");
+  await expect(fiche.getByText("Hauteur", { exact: true })).toBeVisible();
+  await expect(fiche).toContainText("À Cagnes-sur-Mer");
+  await expect(fiche).toContainText("Obligations");
+  await expect(fiche).not.toContainText("Spécificités locales de la commune non reprises");
+  await regles.click();
+  await expect(fiche.getByText("Hauteur", { exact: true })).toBeHidden();
+});
