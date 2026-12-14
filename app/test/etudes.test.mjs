@@ -93,7 +93,6 @@ test("panneau_etudes", () => {
   // En tête de liste : créer, ou ouvrir un fichier d'étude.
   assert.deepEqual(parClasse(conteneur, "etudes-tete").enfants.filter(x => x.tagName === "BUTTON").map(texteDe), ["Nouvelle étude", "Ouvrir un fichier d'étude"]);
   assert.equal(modifier.getAttribute("aria-pressed"), "false");
-  assert.equal(parClasse(li1, "etude-edition").hidden, true);
   assert.equal(texteDe(parClasse(li1, "etude-resume")), "LA 51 · 745 m²");
 
   p.rendre({ etudes: [e1, e2], ouverte: "e1", edition: true, reglages, resumes: {} });
@@ -101,22 +100,13 @@ test("panneau_etudes", () => {
   assert.equal(empriseBloc.enfants.indexOf(modifier), position, "même place");
   assert.equal(texteDe(modifier), "Terminer");
   assert.equal(modifier.getAttribute("aria-pressed"), "true");
-  assert.equal(parClasse(li1, "etude-edition").hidden, false);
   modifier.click();
   assert.deepEqual(appels.at(-1), ["edition"]);
-  // Pendant le tracé : la commande nomme ce qu'elle retire, « Annuler » reste au bandeau.
-  assert.equal(boutonNomme(li1, "Annuler"), null);
-  const retirer = parClasse(li1, "etude-retirer");
-  assert.equal(texteDe(retirer), "Retirer le dernier sommet");
-  retirer.click();
-  assert.deepEqual(appels.at(-1), ["annuler"]);
-  boutonNomme(li1, "Effacer l'emprise").click();
-  assert.deepEqual(appels.at(-1), ["effacer"]);
-  p.rendre({ etudes: [{ ...e1, emprise: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] }, e2], ouverte: "e1", edition: true, reglages, resumes: {} });
-  assert.equal(texteDe(retirer), "Rouvrir le tracé");
-  p.rendre({ etudes: [{ ...e1, mode: "parcelles" }, e2], ouverte: "e1", edition: true, reglages, resumes: {} });
-  assert.equal(texteDe(retirer), "Retirer la dernière parcelle");
-  assert.equal(parClasse(li1, "etude-retirer"), retirer, "même élément");
+  // Pendant le tracé, rien d'autre que « Terminer » : l'emprise se retouche sur la carte.
+  for (const nom of ["Annuler", "Retirer le dernier sommet", "Rouvrir le tracé", "Effacer l'emprise", "Retirer la dernière parcelle"]) {
+    assert.equal(boutonNomme(li1, nom), null, nom);
+  }
+  assert.equal(parClasse(li1, "etude-edition"), null);
 
   const nom = parClasse(li1, "champ-saisie");
   assert.equal(nom.value, "Villa Martin");

@@ -113,7 +113,7 @@ function renduContour(echelleMin) {
  * « calque-<id> » (un par carte de CALQUES) ; un texte null efface la clé.
  * onFond(id) : fond à l'écran à l'issue d'un choix (« aerien », « plan », null si aucun).
  * Rend { vue, carte, cadrer(emprise), ajouterCouche(couche), choisirFond(id), afficherCalque(id, allume),
- * poserRepere(point), tracerEmprise(trace), reunirAnneaux(liste), elargirAnneaux(anneaux, distance), versEcran(point), modules } quand la
+ * poserRepere(point), tracerEmprise(trace), reunirAnneaux(liste), elargirAnneaux(anneaux, distance), versEcran(point), versCarte(ecran), modules } quand la
  * vue est prête ; rejette si le SDK ou la vue est indisponible (le message « sdk » est déjà donné).
  * - cadrer([xmin, ymin, xmax, ymax]) : emprise en Lambert 93, avec 10 % de marge ;
  * - ajouterCouche(couche) : au-dessus du fond et des calques, sous le repère, le voile et le contour ;
@@ -130,15 +130,19 @@ function renduContour(echelleMin) {
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
  * - poserRepere([x, y] | null) : un seul repère (point plein, liseré clair) en Lambert 93, au-dessus
  *   des projets et sous le voile ; null le retire ;
- * - tracerEmprise({ anneaux, sommets, parcelles, edition }) : emprise de l'étude ouverte, au-dessus du
- *   repère : contour rouge de 2 px (anneaux), aplat rouge à 15 % des parcelles, polygone en cours de
- *   dessin en pointillé avec ses sommets, le premier cerclé en modification ; sans argument : efface ;
+ * - tracerEmprise({ anneaux, sommets, parcelles, edition, poignees, milieux, selection }) : emprise de l'étude
+ *   ouverte, au-dessus du repère : contour rouge de 2 px (anneaux), aplat rouge à 15 % des parcelles, polygone
+ *   en cours de dessin en pointillé avec ses sommets, le premier cerclé en modification ; en modification
+ *   aussi, poignées des sommets de l'emprise fermée (poignees), petites poignées creuses au milieu des côtés
+ *   (milieux), et sélection ({ sommet: i } dans poignees, ou dans sommets s'il n'y a pas de poignées, cerclé ;
+ *   { emprise: true }, aplat et contour épaissi) ; sans argument : efface ;
  * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
  * - elargirAnneaux(anneaux, distance) : emprise élargie de `distance` m, un seul polygone ;
  * - creerMesureur(anneaux) : mesurer(géométrie) → { aire?, distance?, vers? } par rapport à l'emprise ;
  * - creerCapture() : carte cachée de 1 600 × 1 000 px pour les vues de la note, { capturer({ fond, calque,
  *   anneaux, cadre, echelle, signal }) -> JPEG (Uint8Array) ou null, detruire() } ;
  * - versEcran([x, y]) : position à l'écran en pixels, ou null ;
+ * - versCarte([x, y]) : position à l'écran en pixels vers Lambert 93, ou null ;
  * - modules : { Layer, BaseLayerViewGL2D, TileInfo } pour la couche des projets.
  */
 export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () => {} }) {
@@ -526,7 +530,12 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const ROUGE = [211, 47, 47];
   const polygone = anneaux => new Polygon({ rings: anneaux, spatialReference: SR });
 
-  function tracerEmprise({ anneaux = [], sommets = [], parcelles = [], edition = false } = {}) {
+  const poignee = (geometry, symbol) => coucheEmprise.add(new Graphic({ geometry, symbol: { type: "simple-marker", style: "circle", ...symbol } }));
+  const point = ([x, y]) => new Point({ x, y, spatialReference: SR });
+
+  function tracerEmprise({
+    anneaux = [], sommets = [], parcelles = [], edition = false, poignees = [], milieux = [], selection = null,
+  } = {}) {
     coucheEmprise.removeAll();
     for (const p of parcelles) {
       if (!p.anneaux?.length) continue;
@@ -536,10 +545,11 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       }));
     }
     if (anneaux.length) {
-      // 1,5 pt font 2 px.
+      // 1,5 pt font 2 px ; emprise sélectionnée : aplat et 3 px.
+      const choisie = Boolean(selection?.emprise);
       coucheEmprise.add(new Graphic({
         geometry: polygone(anneaux),
-        symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
+        symbol: { type: "simple-fill", color: choisie ? [...ROUGE, 0.18] : [0, 0, 0, 0], outline: { color: ROUGE, width: choisie ? 2.25 : 1.5 } },
       }));
     }
     if (sommets.length > 1) {
@@ -548,20 +558,17 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
         symbol: { type: "simple-line", color: ROUGE, width: 1.5, style: "dash" },
       }));
     }
-    sommets.forEach(([x, y], i) => {
-      const geometry = new Point({ x, y, spatialReference: SR });
-      if (i === 0 && edition && sommets.length >= 3) {
-        // Premier sommet cerclé : on le touche pour fermer.
-        coucheEmprise.add(new Graphic({
-          geometry,
-          symbol: { type: "simple-marker", style: "circle", size: 18, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
-        }));
-      }
-      coucheEmprise.add(new Graphic({
-        geometry,
-        symbol: { type: "simple-marker", style: "circle", size: 9, color: ROUGE, outline: { color: couleurFond(), width: 1.5 } },
-      }));
+    // Milieux des côtés, sous les sommets : 6 pt, creux.
+    for (const m of milieux) poignee(point(m), { size: 6, color: couleurFond(), outline: { color: ROUGE, width: 1.5 } });
+    sommets.forEach((s, i) => {
+      // Premier sommet cerclé : on le touche pour fermer.
+      if (i === 0 && edition && sommets.length >= 3) poignee(point(s), { size: 18, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } });
+      poignee(point(s), { size: 9, color: ROUGE, outline: { color: couleurFond(), width: 1.5 } });
     });
+    for (const s of poignees) poignee(point(s), { size: 9, color: ROUGE, outline: { color: couleurFond(), width: 1.5 } });
+    // Sommet sélectionné : cerclé de 14 pt.
+    const choisi = selection?.sommet != null ? (poignees.length ? poignees : sommets)[selection.sommet] : null;
+    if (choisi) poignee(point(choisi), { size: 14, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 2.25 } });
   }
 
   // Réunion de polygones Lambert 93 (listes d'anneaux) ; [] si la liste est vide.
@@ -734,6 +741,11 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     return p ? [p.x, p.y] : null;
   }
 
+  function versCarte([x, y]) {
+    const p = vue.toMap({ x, y });
+    return p ? [p.x, p.y] : null;
+  }
+
   try {
     await vue.when();
   } catch (e) {
@@ -779,7 +791,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   }
 
   return {
-    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, creerMesureur, versEcran,
+    vue, carte, cadrer, ajouterCouche, choisirFond, afficherCalque, poserRepere, tracerEmprise, reunirAnneaux, elargirAnneaux, creerMesureur, versEcran, versCarte,
     creerCapture,
     modules: { Layer, BaseLayerViewGL2D, TileInfo },
   };

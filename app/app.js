@@ -13,7 +13,8 @@ import { DELAI_FOND_MS } from "./fonds.js";
 import {
   nouvelleEtude, creerStockEtudes, reglagesMemorises, memoriserReglages, versFichier, depuisFichier, nomFichierEtude,
   basculerParcelle, codesCommunes, completerCommunes, communesDepuisTexte, seRecoupe, anneauHoraire, etendueAnneaux,
-  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES, changerModeEmprise, lectureReprise,
+  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES, changerModeEmprise, lectureReprise, sommetsEditables, milieux, appliquerSommets,
+  plusProche, dansAnneaux,
 } from "./etude.js";
 import { creerPanneauEtudes } from "./etudes.js";
 import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
@@ -452,11 +453,12 @@ function demanderPersistance() {
 // ---------------------------------------------------------------- études
 
 const TEXTE_ETUDES_NON_CONSERVEES = "Études non conservées sur cet appareil (stockage indisponible)";
-const TEXTE_RECOUPE = "Le polygone se recoupe : corrigez le dernier sommet (« Retirer le dernier sommet »).";
-const TEXTE_EMPRISE_FERMEE = "Emprise déjà fermée : « Rouvrir le tracé » la rouvre, « Effacer l'emprise » permet de la redessiner.";
+const TEXTE_RECOUPE = "Le polygone se recoupe : déplacez ou supprimez un sommet.";
+const TEXTE_RETOUCHE_RECOUPE = "Le polygone se recouperait : retouche annulée.";
+const TEXTE_TROIS_SOMMETS = "Une emprise garde au moins trois sommets. Pour l'effacer, sélectionnez-la.";
 const FORMAT_DATE_ETUDE = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
-const RAYON_FERMETURE_PX = 22; // cible de 44 px autour du premier sommet
-const ECART_SOMMET_PX = 4; // un toucher aussi près du dernier sommet (double clic) est ignoré
+const RAYON_POIGNEE_PX = 22; // cible de 44 px autour d'un sommet
+const RAYON_MILIEU_PX = 16; // cible de 32 px autour du milieu d'un côté
 const TAILLE_LOGO_PX = 600;
 
 let stockEtudes = null;
@@ -474,6 +476,11 @@ const lectures = new Map();
 // changerModeEmprise.
 const reservesModes = new Map();
 let jetonEmprise = 0;
+// Retouche de l'emprise dessinée, sur la carte, pendant la modification : sélection ({ sommet: i } dans
+// sommetsEditables, ou { emprise: true }) et glisser en cours d'une poignée ({ e, ferme, sommets, i, decalage }).
+let selection = null;
+let glisse = null;
+const boutonSupprimer = $("supprimer-selection");
 const TOLERANCE_LECTURE_M = 0.5;
 const DISTANCE_PROXIMITE_M = 1000;
 // Production de la note, une à la fois : id -> { etape, controle (AbortController) }.
@@ -489,8 +496,6 @@ const panneauEtudes = creerPanneauEtudes($("etudes"), {
   champ: changerChamp,
   mode: changerMode,
   edition: () => (edition ? terminerEdition() : commencerEdition()),
-  annuler: annulerEmprise,
-  effacer: () => { const e = etudeOuverte(); if (e) viderEmprise(e); },
   lire: lireEtude,
   produire: produireNote,
   annulerProduction: id => productions.get(id)?.controle.abort(),
@@ -518,7 +523,28 @@ function rendreEtudes(trace = true) {
   const e = etudeOuverte();
   if (e && carte && !edition && e.emprise.length && !lectures.has(e.id) && !productions.has(e.id)) lireEtude(e.id);
   if (!trace) return;
-  carte?.tracerEmprise(e ? { anneaux: e.emprise, sommets: e.sommets, parcelles: e.parcelles, edition } : undefined);
+  tracerEtude();
+}
+
+// Tracé de l'étude ouverte, et bouton « Supprimer » de la sélection. `retouche` ({ sommets, ferme }) : sommets
+// en cours de glisser, pas encore enregistrés. Hors modification, rien n'est sélectionné.
+function tracerEtude(retouche) {
+  const e = etudeOuverte();
+  const ed = e && edition ? (retouche ?? sommetsEditables(e)) : null;
+  if (!e || !edition) selection = null;
+  else if (selection?.sommet != null && !(ed && selection.sommet < ed.sommets.length)) selection = null;
+  else if (selection?.emprise && !e.emprise.length) selection = null;
+  boutonSupprimer.hidden = !selection;
+  boutonSupprimer.lastElementChild.textContent = selection?.emprise ? "Supprimer l'emprise" : "Supprimer le sommet";
+  if (!e) { carte?.tracerEmprise(); return; }
+  carte?.tracerEmprise({
+    anneaux: ed?.ferme ? [[...ed.sommets, ed.sommets[0]]] : e.emprise,
+    sommets: ed && !ed.ferme ? ed.sommets : e.sommets,
+    parcelles: e.parcelles, edition,
+    poignees: ed?.ferme ? ed.sommets : [],
+    milieux: ed ? milieux(ed.sommets, ed.ferme) : [],
+    selection,
+  });
 }
 
 // Études enregistrées, complétées et typées (une étude illisible est écartée) ; le rendu suit, hors de
@@ -775,26 +801,124 @@ function terminerEdition() {
   rendreEtudes();
 }
 
+// Toucher la carte pendant la modification. Méthode Parcelles : la parcelle touchée est ajoutée ou retirée.
+// Dessin : un sommet touché est sélectionné, ou désélectionné (le premier, sur un tracé de trois sommets ou
+// plus, le ferme) ; le milieu d'un côté devient un sommet ; l'intérieur de l'emprise la sélectionne,
+// l'extérieur ne sélectionne rien ; sur un tracé en cours, un toucher ailleurs pose un sommet.
 function toucherEmprise(point, ecran) {
   const e = etudeOuverte();
   if (!e || !carte) return;
   if (e.mode === "parcelles") { toucherParcelle(e, point); return; }
-  const pres = (sommet, rayon) => {
-    const p = carte.versEcran(sommet);
-    return p && Math.hypot(p[0] - ecran[0], p[1] - ecran[1]) <= rayon;
-  };
-  if (e.sommets.length >= 3 && pres(e.sommets[0], RAYON_FERMETURE_PX)) {
-    if (seRecoupe(e.sommets)) message("etude", TEXTE_RECOUPE, true);
-    else fermerPolygone(e);
-    return;
+  const ed = sommetsEditables(e);
+  if (ed) {
+    const i = plusProche(ed.sommets.map(s => carte.versEcran(s)), ecran, RAYON_POIGNEE_PX);
+    if (i === 0 && !ed.ferme && ed.sommets.length >= 3) {
+      if (seRecoupe(e.sommets)) message("etude", TEXTE_RECOUPE, true);
+      else fermerPolygone(e);
+      return;
+    }
+    if (i >= 0) { selectionner(selection?.sommet === i ? null : { sommet: i }); return; }
+    const cotes = milieux(ed.sommets, ed.ferme);
+    const m = plusProche(cotes.map(p => carte.versEcran(p)), ecran, RAYON_MILIEU_PX);
+    if (m >= 0) { retoucher(e, [...ed.sommets.slice(0, m + 1), cotes[m], ...ed.sommets.slice(m + 1)], ed.ferme, cotes[m]); return; }
   }
-  if (e.sommets.length && pres(e.sommets.at(-1), ECART_SOMMET_PX)) return;
-  // Un toucher de trop ne commence pas un second polygone sur l'emprise fermée.
-  if (!e.sommets.length && e.emprise.length) { message("etude", TEXTE_EMPRISE_FERMEE); return; }
+  if (e.emprise.length) { selectionner(dansAnneaux(point, e.emprise) ? { emprise: true } : null); return; }
+  selection = null;
   message("etude", null);
   e.sommets = [...e.sommets, point];
   enregistrerEtRendre(e);
 }
+
+function selectionner(s) {
+  selection = s;
+  message("etude", null);
+  tracerEtude();
+}
+
+// Retouche des sommets (déplacement, insertion, suppression) ; `choisi` : point gardé sélectionné, ou null.
+// Une emprise fermée qui se recouperait, ou qui tomberait sous trois sommets, est refusée : le message le
+// dit et le tracé revient à l'emprise enregistrée. Rend vrai si la retouche est faite.
+function retoucher(e, sommets, ferme, choisi) {
+  if (ferme && (sommets.length < 3 || seRecoupe(sommets))) {
+    message("etude", sommets.length < 3 ? TEXTE_TROIS_SOMMETS : TEXTE_RETOUCHE_RECOUPE, true);
+    tracerEtude();
+    return false;
+  }
+  Object.assign(e, appliquerSommets(sommets, ferme));
+  if (ferme) e.parcelles = [];
+  const i = choisi ? sommetsEditables(e).sommets.indexOf(choisi) : -1;
+  selection = i >= 0 ? { sommet: i } : null;
+  message("etude", null);
+  enregistrerEtRendre(e);
+  if (ferme) releverParcellesCoupees(e);
+  return true;
+}
+
+// Supprime le sommet sélectionné, ou l'emprise sélectionnée (le bandeau permet de la rétablir).
+function supprimerSelection() {
+  const e = etudeOuverte();
+  if (!e || !edition || !selection) return;
+  if (selection.emprise) { selection = null; viderEmprise(e); return; }
+  const ed = sommetsEditables(e);
+  if (ed) retoucher(e, ed.sommets.filter((_, i) => i !== selection.sommet), ed.ferme, null);
+}
+
+// Glisser une poignée pendant la modification : le sommet suit le doigt au pixel près (l'écart entre le
+// toucher et le centre de la poignée est gardé) ; le milieu d'un côté devient un sommet que l'on tire. La
+// carte ne se déplace pas pendant ce glisser ; partout ailleurs, glisser déplace la carte.
+function glisserEmprise(ev) {
+  if (glisse) {
+    ev.stopPropagation();
+    if (ev.action === "update") suivreGlisse(ev);
+    else if (ev.action === "end") finirGlisse();
+    return;
+  }
+  if (ev.action !== "start" || !edition || ev.button !== 0) return;
+  const e = etudeOuverte();
+  const ed = e && sommetsEditables(e);
+  if (!ed || !carte) return;
+  const origine = [ev.origin.x, ev.origin.y];
+  const ecrans = ed.sommets.map(s => carte.versEcran(s));
+  let i = plusProche(ecrans, origine, RAYON_POIGNEE_PX);
+  let sommets = ed.sommets;
+  let depart = ecrans[i];
+  if (i < 0) {
+    const cotes = milieux(ed.sommets, ed.ferme);
+    const m = plusProche(cotes.map(p => carte.versEcran(p)), origine, RAYON_MILIEU_PX);
+    if (m < 0) return;
+    i = m + 1;
+    sommets = [...ed.sommets.slice(0, i), cotes[m], ...ed.sommets.slice(i)];
+    depart = carte.versEcran(cotes[m]);
+  }
+  if (!depart) return;
+  ev.stopPropagation();
+  glisse = { e, ferme: ed.ferme, sommets, i, decalage: [depart[0] - origine[0], depart[1] - origine[1]] };
+  selection = { sommet: i };
+  suivreGlisse(ev);
+}
+
+function suivreGlisse(ev) {
+  const p = carte.versCarte([ev.x + glisse.decalage[0], ev.y + glisse.decalage[1]]);
+  if (!p) return;
+  glisse.sommets = glisse.sommets.map((s, j) => (j === glisse.i ? p : s));
+  tracerEtude({ sommets: glisse.sommets, ferme: glisse.ferme });
+}
+
+function finirGlisse() {
+  const { e, sommets, ferme, i } = glisse;
+  glisse = null;
+  if (edition && etudeOuverte() === e) retoucher(e, sommets, ferme, sommets[i]);
+  else tracerEtude();
+}
+
+boutonSupprimer.addEventListener("click", supprimerSelection);
+// Suppr ou Retour arrière : supprime la sélection, sauf dans un champ de saisie.
+document.addEventListener("keydown", (ev) => {
+  if (!selection || !edition || (ev.key !== "Delete" && ev.key !== "Backspace")) return;
+  if (ev.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  ev.preventDefault();
+  supprimerSelection();
+});
 
 function fermerPolygone(e) {
   message("etude", null);
@@ -840,26 +964,8 @@ function toucherParcelle(e, point) {
   });
 }
 
-// Annuler : dernière parcelle, dernier sommet, ou réouverture du polygone fermé.
-function annulerEmprise() {
-  const e = etudeOuverte();
-  if (!e) return;
-  if (e.mode === "parcelles") {
-    if (!e.parcelles.length) return;
-    e.parcelles = e.parcelles.slice(0, -1);
-    e.emprise = carte ? carte.reunirAnneaux(e.parcelles.map(p => p.anneaux)) : [];
-  } else if (e.sommets.length) {
-    e.sommets = e.sommets.slice(0, -1);
-  } else if (e.emprise.length) {
-    e.sommets = e.emprise[0].slice(0, -1);
-    e.emprise = [];
-    e.parcelles = [];
-  } else return;
-  message("etude", null);
-  enregistrerEtRendre(e);
-}
 
-// Vide l'emprise (« Effacer l'emprise ») ; le bandeau permet de la rétablir.
+// Vide l'emprise (emprise sélectionnée, puis supprimée) ; le bandeau permet de la rétablir.
 function viderEmprise(e) {
   const avant = { mode: e.mode, emprise: e.emprise, sommets: e.sommets, parcelles: e.parcelles };
   const avaitEmprise = e.emprise.length || e.sommets.length || e.parcelles.length;
@@ -1014,6 +1120,7 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
     if (edition) { toucherEmprise([ev.mapPoint.x, ev.mapPoint.y], [ev.x, ev.y]); return; }
     lireAu([ev.mapPoint.x, ev.mapPoint.y]);
   });
+  c.vue.on("drag", glisserEmprise);
   await pret;
   redessiner();
   await pretEtudes;
