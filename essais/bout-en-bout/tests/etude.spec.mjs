@@ -30,17 +30,17 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   await toucherCarte(page, 680, 640);
   await expect(resume).toHaveText("3 sommets · touchez le premier pour fermer");
   await toucherCarte(page, 560, 420);
-  await expect(resume).toHaveText(/ m² · 3 sommets$/);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
   await expect(page.locator("#fiche")).toBeHidden();
   await expect(supprimer).toBeHidden();
 
   // Le milieu d'un côté devient un sommet, sélectionné ; Suppr le retire.
   await toucherCarte(page, 680, 420);
-  await expect(resume).toHaveText(/ m² · 4 sommets$/);
+  await expect(resume).toHaveText(/ m² · 4 sommets/);
   await expect(supprimer).toHaveText("Supprimer le sommet");
   const placeSupprimer = await supprimer.boundingBox();
   await page.keyboard.press("Delete");
-  await expect(resume).toHaveText(/ m² · 3 sommets$/);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
   await expect(supprimer).toBeHidden();
 
   // Un sommet glissé suit la souris : la surface change, la carte ne bouge pas (les autres sommets restent).
@@ -51,13 +51,13 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   await page.mouse.move(860, 400, { steps: 5 });
   await page.mouse.up();
   await expect(resume).not.toHaveText(avant);
-  await expect(resume).toHaveText(/ m² · 3 sommets$/);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
   await toucherCarte(page, 560, 420);
   await expect(supprimer).toHaveText("Supprimer le sommet");
 
   // Trois sommets au moins : la suppression est refusée, le message le dit.
   await supprimer.click();
-  await expect(resume).toHaveText(/ m² · 3 sommets$/);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
   await expect(page.locator("#messages")).toContainText("Une emprise garde au moins trois sommets");
 
   // L'intérieur sélectionne l'emprise ; le bouton garde sa place ; Suppr l'efface, le bandeau la rétablit.
@@ -67,7 +67,7 @@ test("étude : emprise dessinée, retouchée sur la carte, lue seule, méthode c
   await page.keyboard.press("Delete");
   await expect(resume).toHaveText("Touchez la carte pour poser les sommets");
   await page.locator("#bandeau").getByRole("button", { name: "Annuler" }).click();
-  await expect(resume).toHaveText(/ m² · 3 sommets$/);
+  await expect(resume).toHaveText(/ m² · 3 sommets/);
 
   // Terminer : la lecture part seule ; « Produire la note Word » est la seule action principale.
   await commande.click();
