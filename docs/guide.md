@@ -33,7 +33,7 @@ Les trois lecteurs comptent les entités de l'espace objet seulement, hors `ATTR
 
 ## L'application
 
-La page d'accueil du site est l'application « Projets sur carte » (dossier `app/`). Elle s'ouvre sur la carte en Lambert 93, cadrée sur la Métropole.
+La page d'accueil du site est l'application « Carto Metro » (dossier `app/`). Elle s'ouvre sur la carte en Lambert 93, cadrée sur la Métropole.
 
 - Navigation : le centre de la vue reste dans le rectangle qui englobe la Métropole (le voile montre ce qui en sort) ; au dézoom maximal, la Métropole entière tient dans la vue.
 - Fonds de carte : Photo aérienne (IGN, BD ORTHO 20 cm, attribution IGN) par défaut, et Plan (Métropole Nice Côte d'Azur, attribution Métropole). Le choix est mémorisé dans le navigateur.

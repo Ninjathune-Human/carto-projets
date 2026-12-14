@@ -30,6 +30,8 @@ for (const vue of ["projets", "cartes", "etudes"]) {
 test("haut du panneau : vues, puis fonds, puis recherche ; champ effaçable", async ({ page }) => {
   await simuler(page);
   await page.goto("./");
+  await expect(page).toHaveTitle("Carto Metro");
+  await expect(page.locator("#replier")).toHaveText("Carto Metro");
   const y = async (sel) => (await page.locator(sel).boundingBox()).y;
   expect(await y("#vues")).toBeLessThan(await y("#fonds"));
   expect(await y("#fonds")).toBeLessThan(await y("#recherche"));
