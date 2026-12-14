@@ -1018,6 +1018,8 @@ creerCarte({ conteneur: $("carte"), onMessage: message, onFond: cocherFondAffich
   redessiner();
   await pretEtudes;
   rendreEtudes();
+  // Carte, projets et études prêts : signal lu par les essais de bout en bout (essais/bout-en-bout).
+  document.documentElement.dataset.carte = "prete";
 }, () => { /* message « sdk » déjà affiché ; la liste reste utilisable */ });
 
 // ---------------------------------------------------------------- import

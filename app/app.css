@@ -335,7 +335,9 @@ body {
 .etude-note > .btn { flex: 1; }
 .etude-relire { align-self: flex-start; }
 .etude-fichier { justify-content: space-between; }
-.etudes-tete > .btn:first-child { flex: 1; }
+/* « Nouvelle étude » et « Ouvrir un fichier d'étude » ne tiennent pas côte à côte (environ 380 px pour 328) :
+   l'un sous l'autre, sur toute la largeur. */
+.etudes-tete > .btn { flex: 1 1 100%; }
 .etudes-vide { margin: 0; padding: 0 var(--pad-texte); color: var(--gris); font-size: 0.8125rem; }
 .etudes-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
 .etudes-liste:empty { display: none; }
@@ -363,7 +365,9 @@ body {
 .etude-texte { display: flex; flex-direction: column; gap: 0.125rem; min-inline-size: 0; }
 .etude-nom, .etude-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etude-detail { font-size: 0.8125rem; font-weight: 400; color: var(--gris); font-variant-numeric: tabular-nums; }
-.etude-detail:empty { display: none; }
+/* Ligne réservée même vide : la commune, déduite après la fermeture de l'emprise, ne fait pas descendre
+   le contenu de l'étude ouverte (6 px) sous le doigt. */
+.etude-detail:empty::before { content: "\a0"; }
 .etude-corps { display: flex; flex-direction: column; gap: var(--pas); padding-block: 0.25rem 0.75rem; }
 .etude-champs, .etudes-reglages-corps { display: flex; flex-direction: column; gap: 0.5rem; }
 .etudes-reglages-corps { padding-block-start: 0.25rem; }
@@ -382,10 +386,13 @@ textarea.champ-saisie { border-radius: 1rem; resize: vertical; }
 .champ-saisie:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Emprise : méthode, commande, commandes du tracé en dessous, puis le résumé. */
 .etude-emprise { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* Segments sur toute la largeur : la commande de l'emprise garde ainsi sa place, quel que soit son libellé. */
+/* Segments, commande de l'emprise et commandes du tracé chacun sur toute la largeur : aucune commande ne
+   change de place ni de taille quand son libellé change (« Dessiner l'emprise », « Terminer » ; « Retirer le
+   dernier sommet », « Rouvrir le tracé »). */
 .etude-emprise > .segments { flex: 1 1 100%; }
-.etude-emprise > .etude-modifier { flex: none; }
+.etude-emprise > .etude-modifier { flex: 1 1 100%; }
 .etude-edition { flex-basis: 100%; }
+.etude-edition > .btn { flex: 1 1 100%; }
 .etude-resume { flex-basis: 100%; margin: 0; padding: 0 var(--pad-texte); font-size: 0.8125rem; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .etudes-reglages-titre { margin: 0; font: inherit; }
 .etudes-reglages-titre > .btn { inline-size: 100%; justify-content: space-between; }

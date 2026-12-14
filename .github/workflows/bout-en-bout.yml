@@ -1,0 +1,50 @@
+name: bout-en-bout
+
+# Essais de bout en bout (essais/bout-en-bout) : la page réelle dans Chromium, pilotée comme par un
+# utilisateur, services simulés ; puis, à titre indicatif, les services réels lus depuis une page. Sur
+# chaque pull request et à la demande. Captures d'écran et rapport gardés 14 jours en artefact.
+# Aucun secret ; lecture seule. Ne bloque pas la publication (pages.yml n'appelle que tests.yml).
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: essais/bout-en-bout
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Installer Playwright et Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Essais, services simulés
+        run: npm test
+      # Dépend du réseau et des services du jour : un échec est signalé sans faire échouer le job.
+      - name: Services réels lus depuis une page (indicatif)
+        if: always()
+        continue-on-error: true
+        run: npx playwright test --project=direct --reporter=list --output=resultats-direct
+      - name: Garder captures et rapport
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: essais-bout-en-bout
+          path: |
+            essais/bout-en-bout/resultats/
+            essais/bout-en-bout/rapport/
+            essais/bout-en-bout/resultats-direct/
+          retention-days: 14

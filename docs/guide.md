@@ -55,6 +55,7 @@ La page d'accueil du site est l'application « Projets sur carte » (dossier `ap
 - Limite de Safari : les données du site sont effacées après 7 jours sans visite, sauf si le site est ajouté à l'écran d'accueil.
 - Aucune clé d'API : la clé Esri n'est plus utilisée. Le secret `CLE_ESRI` peut être supprimé des réglages du dépôt.
 - Tests : `node --test 'app/test/*.test.mjs'`.
+- Essais de bout en bout (`essais/bout-en-bout`, Playwright) : la page réelle dans Chromium, pilotée comme par un utilisateur, sur un bureau (1280 × 800) et un téléphone (390 × 844, tactile). Les services lus par l'appli sont simulés (`simulations.mjs`) ; le SDK ArcGIS, les fonds et les images des cartes viennent du réseau. Ils couvrent l'ouverture, la lecture par défaut, « Lire toutes les cartes », la recherche d'une adresse et d'une parcelle, la vue mémorisée et une étude, du tracé de l'emprise à la lecture. Un second jeu, indicatif, lit les services réels depuis une page. Lancés sur chaque pull request par le workflow `bout-en-bout` (captures et rapport en artefact, 14 jours) ; en local : `npm ci`, `npx playwright install chromium`, `npm test` dans ce dossier. L'appli signale qu'elle est prête par `data-carte="prete"` sur `<html>`.
 
 ## Phase 1a : import de projets et visionneuse
 
