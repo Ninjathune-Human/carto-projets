@@ -13,8 +13,8 @@ import { DELAI_FOND_MS } from "./fonds.js";
 import {
   nouvelleEtude, creerStockEtudes, reglagesMemorises, memoriserReglages, versFichier, depuisFichier, nomFichierEtude,
   basculerParcelle, codesCommunes, completerCommunes, communesDepuisTexte, seRecoupe, anneauHoraire, etendueAnneaux,
-  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES, changerModeEmprise, lectureReprise, sommetsEditables, milieux, appliquerSommets,
-  plusProche, dansAnneaux,
+  resumeEmprise, normaliserEtude, CHAMPS_REGLAGES, changerModeEmprise, lectureReprise, contoursEditables, milieux, appliquerContour,
+  fermerTrace, retirerAnneau, chevauche, plusProche, dansAnneaux,
 } from "./etude.js";
 import { creerPanneauEtudes } from "./etudes.js";
 import { lireEmprise, simplifierAnneaux } from "./lecture-emprise.js";
@@ -467,8 +467,10 @@ function demanderPersistance() {
 
 const TEXTE_ETUDES_NON_CONSERVEES = "Études non conservées sur cet appareil (stockage indisponible)";
 const TEXTE_RECOUPE = "Le polygone se recoupe : déplacez ou supprimez un sommet.";
+const TEXTE_CHEVAUCHE = "Le polygone touche ou chevauche un autre polygone de l'emprise : déplacez ou supprimez un sommet.";
 const TEXTE_RETOUCHE_RECOUPE = "Le polygone se recouperait : retouche annulée.";
-const TEXTE_TROIS_SOMMETS = "Une emprise garde au moins trois sommets. Pour l'effacer, sélectionnez-la.";
+const TEXTE_RETOUCHE_CHEVAUCHE = "Le polygone toucherait ou chevaucherait un autre polygone : retouche annulée.";
+const TEXTE_TROIS_SOMMETS = "Un polygone garde au moins trois sommets. Pour l'effacer, sélectionnez-le.";
 const FORMAT_DATE_ETUDE = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 const RAYON_POIGNEE_PX = 22; // cible de 44 px autour d'un sommet
 const RAYON_MILIEU_PX = 16; // cible de 32 px autour du milieu d'un côté
@@ -489,8 +491,9 @@ const lectures = new Map();
 // changerModeEmprise.
 const reservesModes = new Map();
 let jetonEmprise = 0;
-// Retouche de l'emprise dessinée, sur la carte, pendant la modification : sélection ({ sommet: i } dans
-// sommetsEditables, ou { emprise: true }) et glisser en cours d'une poignée ({ e, ferme, sommets, i, decalage }).
+// Retouche de l'emprise dessinée, sur la carte, pendant la modification : sélection ({ contour: k, sommet: i }
+// dans contoursEditables, ou { contour: k } pour un polygone entier) et glisser en cours d'une poignée
+// ({ e, k, contour, sommets, i, decalage }).
 let selection = null;
 let glisse = null;
 const boutonSupprimer = $("supprimer-selection");
@@ -539,24 +542,28 @@ function rendreEtudes(trace = true) {
   tracerEtude();
 }
 
-// Tracé de l'étude ouverte, et bouton « Supprimer » de la sélection. `retouche` ({ sommets, ferme }) : sommets
-// en cours de glisser, pas encore enregistrés. Hors modification, rien n'est sélectionné.
+// Tracé de l'étude ouverte, et bouton « Supprimer » de la sélection. `retouche` ({ k, sommets }) : sommets du
+// contour k en cours de glisser, pas encore enregistrés. Hors modification, rien n'est sélectionné.
 function tracerEtude(retouche) {
   const e = etudeOuverte();
-  const ed = e && edition ? (retouche ?? sommetsEditables(e)) : null;
-  if (!e || !edition) selection = null;
-  else if (selection?.sommet != null && !(ed && selection.sommet < ed.sommets.length)) selection = null;
-  else if (selection?.emprise && !e.emprise.length) selection = null;
+  const contours = e && edition ? contoursEditables(e) : [];
+  if (retouche) contours[retouche.k] = { ...contours[retouche.k], sommets: retouche.sommets };
+  const c = selection ? contours[selection.contour] : null;
+  if (!c || (selection.sommet == null ? !c.ferme : selection.sommet >= c.sommets.length)) selection = null;
   boutonSupprimer.hidden = !selection;
-  boutonSupprimer.lastElementChild.textContent = selection?.emprise ? "Supprimer l'emprise" : "Supprimer le sommet";
+  boutonSupprimer.lastElementChild.textContent = selection?.sommet != null ? "Supprimer le sommet"
+    : e?.emprise.length > 1 || e?.sommets.length ? "Supprimer le polygone" : "Supprimer l'emprise";
   if (!e) { carte?.tracerEmprise(); return; }
+  const fermes = contours.filter(x => x.ferme);
+  const trace = contours.find(x => !x.ferme);
   carte?.tracerEmprise({
-    anneaux: ed?.ferme ? [[...ed.sommets, ed.sommets[0]]] : e.emprise,
-    sommets: ed && !ed.ferme ? ed.sommets : e.sommets,
+    anneaux: edition && e.mode === "dessin" ? fermes.map(x => [...x.sommets, x.sommets[0]]) : e.emprise,
+    anneauChoisi: selection && selection.sommet == null ? fermes.indexOf(contours[selection.contour]) : -1,
+    sommets: edition ? (trace?.sommets ?? []) : e.sommets,
     parcelles: e.parcelles, edition,
-    poignees: ed?.ferme ? ed.sommets : [],
-    milieux: ed ? milieux(ed.sommets, ed.ferme) : [],
-    selection,
+    poignees: fermes.flatMap(x => x.sommets),
+    milieux: contours.flatMap(x => milieux(x.sommets, x.ferme)),
+    sommetChoisi: selection?.sommet != null ? contours[selection.contour].sommets[selection.sommet] : null,
   });
 }
 
@@ -802,40 +809,61 @@ function commencerEdition() {
   rendreEtudes();
 }
 
-// Fin de la modification : un polygone ouvert de trois sommets ou plus est fermé s'il ne se recoupe
-// pas ; s'il se recoupe, il reste ouvert et le message le dit.
+// Fin de la modification : un tracé de trois sommets ou plus est fermé s'il ne se recoupe pas et ne touche
+// aucun autre polygone ; sinon il reste ouvert et le message le dit.
 function terminerEdition() {
   if (!edition) return;
   edition = false;
   const e = etudeOuverte();
   const aFermer = e?.mode === "dessin" && e.sommets.length >= 3;
-  if (aFermer && !seRecoupe(e.sommets)) { fermerPolygone(e); return; }
-  if (aFermer) message("etude", TEXTE_RECOUPE, true);
+  const refus = aFermer ? refusFermeture(e) : null;
+  if (aFermer && !refus) { fermerPolygone(e); return; }
+  if (refus) message("etude", refus, true);
   rendreEtudes();
 }
 
+// Raison de ne pas fermer le tracé en cours, ou null.
+function refusFermeture(e) {
+  if (seRecoupe(e.sommets)) return TEXTE_RECOUPE;
+  if (chevauche(anneauHoraire(e.sommets), e.emprise)) return TEXTE_CHEVAUCHE;
+  return null;
+}
+
 // Toucher la carte pendant la modification. Méthode Parcelles : la parcelle touchée est ajoutée ou retirée.
-// Dessin : un sommet touché est sélectionné, ou désélectionné (le premier, sur un tracé de trois sommets ou
-// plus, le ferme) ; le milieu d'un côté devient un sommet ; l'intérieur de l'emprise la sélectionne,
-// l'extérieur ne sélectionne rien ; sur un tracé en cours, un toucher ailleurs pose un sommet.
+// Dessin, sur l'ensemble des polygones et du tracé en cours : un sommet touché est sélectionné, ou
+// désélectionné (le premier d'un tracé de trois sommets ou plus le ferme) ; le milieu d'un côté devient un
+// sommet ; l'intérieur d'un polygone le sélectionne. Ailleurs, un toucher pose un sommet du tracé en cours,
+// ou en commence un (nouveau polygone) ; s'il n'y a pas de tracé et qu'une sélection est faite, il la défait.
 function toucherEmprise(point, ecran) {
   const e = etudeOuverte();
   if (!e || !carte) return;
   if (e.mode === "parcelles") { toucherParcelle(e, point); return; }
-  const ed = sommetsEditables(e);
-  if (ed) {
-    const i = plusProche(ed.sommets.map(s => carte.versEcran(s)), ecran, RAYON_POIGNEE_PX);
-    if (i === 0 && !ed.ferme && ed.sommets.length >= 3) {
-      if (seRecoupe(e.sommets)) message("etude", TEXTE_RECOUPE, true);
+  const contours = contoursEditables(e);
+  const sommets = contours.flatMap((c, k) => c.sommets.map((p, i) => ({ k, i, p })));
+  const j = plusProche(sommets.map(x => carte.versEcran(x.p)), ecran, RAYON_POIGNEE_PX);
+  if (j >= 0) {
+    const { k, i } = sommets[j];
+    const c = contours[k];
+    if (i === 0 && !c.ferme && c.sommets.length >= 3) {
+      const refus = refusFermeture(e);
+      if (refus) message("etude", refus, true);
       else fermerPolygone(e);
       return;
     }
-    if (i >= 0) { selectionner(selection?.sommet === i ? null : { sommet: i }); return; }
-    const cotes = milieux(ed.sommets, ed.ferme);
-    const m = plusProche(cotes.map(p => carte.versEcran(p)), ecran, RAYON_MILIEU_PX);
-    if (m >= 0) { retoucher(e, [...ed.sommets.slice(0, m + 1), cotes[m], ...ed.sommets.slice(m + 1)], ed.ferme, cotes[m]); return; }
+    selectionner(selection?.contour === k && selection?.sommet === i ? null : { contour: k, sommet: i });
+    return;
   }
-  if (e.emprise.length) { selectionner(dansAnneaux(point, e.emprise) ? { emprise: true } : null); return; }
+  const cotes = contours.flatMap((c, k) => milieux(c.sommets, c.ferme).map((p, i) => ({ k, i, p })));
+  const m = plusProche(cotes.map(x => carte.versEcran(x.p)), ecran, RAYON_MILIEU_PX);
+  if (m >= 0) {
+    const { k, i, p } = cotes[m];
+    const c = contours[k];
+    retoucher(e, k, [...c.sommets.slice(0, i + 1), p, ...c.sommets.slice(i + 1)], p);
+    return;
+  }
+  const dedans = contours.findIndex(c => c.ferme && dansAnneaux(point, [c.sommets]));
+  if (dedans >= 0) { selectionner({ contour: dedans }); return; }
+  if (selection && !e.sommets.length) { selectionner(null); return; }
   selection = null;
   message("etude", null);
   e.sommets = [...e.sommets, point];
@@ -848,32 +876,54 @@ function selectionner(s) {
   tracerEtude();
 }
 
-// Retouche des sommets (déplacement, insertion, suppression) ; `choisi` : point gardé sélectionné, ou null.
-// Une emprise fermée qui se recouperait, ou qui tomberait sous trois sommets, est refusée : le message le
-// dit et le tracé revient à l'emprise enregistrée. Rend vrai si la retouche est faite.
-function retoucher(e, sommets, ferme, choisi) {
-  if (ferme && (sommets.length < 3 || seRecoupe(sommets))) {
-    message("etude", sommets.length < 3 ? TEXTE_TROIS_SOMMETS : TEXTE_RETOUCHE_RECOUPE, true);
-    tracerEtude();
-    return false;
+// Retouche des sommets du contour k (déplacement, insertion, suppression) ; `choisi` : point gardé
+// sélectionné, ou null. Un polygone qui se recouperait, toucherait un autre polygone ou tomberait sous trois
+// sommets est refusé : le message le dit et le tracé revient à l'emprise enregistrée. Rend vrai si la
+// retouche est faite.
+function retoucher(e, k, sommets, choisi) {
+  const contour = contoursEditables(e)[k];
+  if (contour.ferme) {
+    const autres = e.emprise.filter((_, n) => n !== contour.anneau);
+    const refus = sommets.length < 3 ? TEXTE_TROIS_SOMMETS : seRecoupe(sommets) ? TEXTE_RETOUCHE_RECOUPE
+      : chevauche(anneauHoraire(sommets), autres) ? TEXTE_RETOUCHE_CHEVAUCHE : null;
+    if (refus) {
+      message("etude", refus, true);
+      tracerEtude();
+      return false;
+    }
   }
-  Object.assign(e, appliquerSommets(sommets, ferme));
-  if (ferme) e.parcelles = [];
-  const i = choisi ? sommetsEditables(e).sommets.indexOf(choisi) : -1;
-  selection = i >= 0 ? { sommet: i } : null;
+  Object.assign(e, appliquerContour(e, contour, sommets));
+  if (contour.ferme) e.parcelles = [];
+  const i = choisi ? contoursEditables(e)[k].sommets.indexOf(choisi) : -1;
+  selection = i >= 0 ? { contour: k, sommet: i } : null;
   message("etude", null);
   enregistrerEtRendre(e);
-  if (ferme) releverParcellesCoupees(e);
+  if (contour.ferme) releverParcellesCoupees(e);
   return true;
 }
 
-// Supprime le sommet sélectionné, ou l'emprise sélectionnée (le bandeau permet de la rétablir).
+// Supprime le sommet sélectionné, ou le polygone sélectionné : seul (et sans tracé en cours), c'est l'emprise
+// entière qui est effacée ; le bandeau permet de le rétablir.
 function supprimerSelection() {
   const e = etudeOuverte();
   if (!e || !edition || !selection) return;
-  if (selection.emprise) { selection = null; viderEmprise(e); return; }
-  const ed = sommetsEditables(e);
-  if (ed) retoucher(e, ed.sommets.filter((_, i) => i !== selection.sommet), ed.ferme, null);
+  const { contour: k, sommet } = selection;
+  const c = contoursEditables(e)[k];
+  if (!c) return;
+  if (sommet != null) { retoucher(e, k, c.sommets.filter((_, i) => i !== sommet), null); return; }
+  selection = null;
+  if (e.emprise.length === 1 && !e.sommets.length) { viderEmprise(e); return; }
+  retirerPolygone(e, c.anneau);
+}
+
+// Retire un polygone de l'emprise ; le bandeau permet de le rétablir.
+function retirerPolygone(e, anneau) {
+  const avant = { emprise: e.emprise, sommets: e.sommets, parcelles: e.parcelles };
+  Object.assign(e, retirerAnneau(e, anneau), { parcelles: [] });
+  message("etude", null);
+  enregistrerEtRendre(e);
+  if (e.emprise.length) releverParcellesCoupees(e);
+  bandeau.montrer("Polygone effacé", () => { if (presente(e)) { Object.assign(e, avant); enregistrerEtRendre(e); } });
 }
 
 // Glisser une poignée pendant la modification : le sommet suit le doigt au pixel près (l'écart entre le
@@ -888,25 +938,29 @@ function glisserEmprise(ev) {
   }
   if (ev.action !== "start" || !edition || ev.button !== 0) return;
   const e = etudeOuverte();
-  const ed = e && sommetsEditables(e);
-  if (!ed || !carte) return;
+  const contours = e ? contoursEditables(e) : [];
+  if (!contours.length || !carte) return;
   const origine = [ev.origin.x, ev.origin.y];
-  const ecrans = ed.sommets.map(s => carte.versEcran(s));
-  let i = plusProche(ecrans, origine, RAYON_POIGNEE_PX);
-  let sommets = ed.sommets;
-  let depart = ecrans[i];
-  if (i < 0) {
-    const cotes = milieux(ed.sommets, ed.ferme);
-    const m = plusProche(cotes.map(p => carte.versEcran(p)), origine, RAYON_MILIEU_PX);
+  const points = contours.flatMap((c, k) => c.sommets.map((p, i) => ({ k, i, p })));
+  const j = plusProche(points.map(x => carte.versEcran(x.p)), origine, RAYON_POIGNEE_PX);
+  let k, i, sommets, depart;
+  if (j >= 0) {
+    ({ k, i } = points[j]);
+    sommets = contours[k].sommets;
+    depart = carte.versEcran(points[j].p);
+  } else {
+    const cotes = contours.flatMap((c, n) => milieux(c.sommets, c.ferme).map((p, m) => ({ k: n, m, p })));
+    const m = plusProche(cotes.map(x => carte.versEcran(x.p)), origine, RAYON_MILIEU_PX);
     if (m < 0) return;
-    i = m + 1;
-    sommets = [...ed.sommets.slice(0, i), cotes[m], ...ed.sommets.slice(i)];
-    depart = carte.versEcran(cotes[m]);
+    k = cotes[m].k;
+    i = cotes[m].m + 1;
+    sommets = [...contours[k].sommets.slice(0, i), cotes[m].p, ...contours[k].sommets.slice(i)];
+    depart = carte.versEcran(cotes[m].p);
   }
   if (!depart) return;
   ev.stopPropagation();
-  glisse = { e, ferme: ed.ferme, sommets, i, decalage: [depart[0] - origine[0], depart[1] - origine[1]] };
-  selection = { sommet: i };
+  glisse = { e, k, sommets, i, decalage: [depart[0] - origine[0], depart[1] - origine[1]] };
+  selection = { contour: k, sommet: i };
   suivreGlisse(ev);
 }
 
@@ -914,13 +968,13 @@ function suivreGlisse(ev) {
   const p = carte.versCarte([ev.x + glisse.decalage[0], ev.y + glisse.decalage[1]]);
   if (!p) return;
   glisse.sommets = glisse.sommets.map((s, j) => (j === glisse.i ? p : s));
-  tracerEtude({ sommets: glisse.sommets, ferme: glisse.ferme });
+  tracerEtude({ k: glisse.k, sommets: glisse.sommets });
 }
 
 function finirGlisse() {
-  const { e, sommets, ferme, i } = glisse;
+  const { e, k, sommets, i } = glisse;
   glisse = null;
-  if (edition && etudeOuverte() === e) retoucher(e, sommets, ferme, sommets[i]);
+  if (edition && etudeOuverte() === e) retoucher(e, k, sommets, sommets[i]);
   else tracerEtude();
 }
 
@@ -933,10 +987,10 @@ document.addEventListener("keydown", (ev) => {
   supprimerSelection();
 });
 
+// Ferme le tracé en cours : il s'ajoute aux polygones de l'emprise.
 function fermerPolygone(e) {
   message("etude", null);
-  e.emprise = [anneauHoraire(e.sommets)];
-  e.sommets = [];
+  Object.assign(e, fermerTrace(e));
   e.parcelles = [];
   enregistrerEtRendre(e);
   releverParcellesCoupees(e);

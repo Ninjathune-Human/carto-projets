@@ -191,20 +191,31 @@ const references = (parcelles) => {
   return reste > 0 ? `${texte} et ${reste} ${reste > 1 ? "autres" : "autre"}` : texte;
 };
 
-/** Ligne de résumé de l'emprise d'une étude ; `edition` : emprise en cours de modification. */
+/**
+ * Ligne de résumé de l'emprise d'une étude ; `edition` : emprise en cours de modification. Méthode Dessin :
+ * surface des polygones fermés (leur nombre s'ils sont plusieurs), puis le tracé en cours s'il y en a un ; en
+ * modification, le nombre de sommets et comment ajouter un polygone.
+ */
 export function resumeEmprise(etude, edition) {
   if (etude.mode === "parcelles") {
     if (etude.parcelles.length) return `${references(etude.parcelles)} · ${m2(contenanceTotale(etude.parcelles))}`;
     return edition ? "Touchez les parcelles de l'emprise" : "Pas d'emprise";
   }
+  const surface = etude.emprise.length ? m2(surfaceAnneaux(etude.emprise)) : "";
   const n = etude.sommets.length;
-  if (n >= 3 && edition) return `${n} sommets · touchez le premier pour fermer`;
-  if (n) return (n === 1 ? "1 sommet posé" : `${n} sommets posés`) + (edition ? "" : ", polygone non fermé");
-  if (etude.emprise.length) {
-    const reste = etude.parcelles.length ? ` · ${references(etude.parcelles)}` : "";
-    const editables = edition ? sommetsEditables(etude) : null;
-    const nombre = editables ? ` · ${editables.sommets.length} sommets` : "";
-    return m2(surfaceAnneaux(etude.emprise)) + nombre + reste;
+  if (n) {
+    const trace = n >= 3 && edition ? `${n} sommets · touchez le premier pour fermer`
+      : (n === 1 ? "1 sommet posé" : `${n} sommets posés`) + (edition ? "" : ", polygone non fermé");
+    return surface ? `${surface} · ${trace}` : trace;
+  }
+  if (surface) {
+    const p = etude.emprise.length;
+    const parties = [surface];
+    if (p > 1) parties.push(`${p} polygones`);
+    if (edition) parties.push(`${etude.emprise.reduce((t, a) => t + a.length - 1, 0)} sommets`);
+    if (etude.parcelles.length) parties.push(references(etude.parcelles));
+    if (edition) parties.push("touchez ailleurs pour un autre polygone");
+    return parties.join(" · ");
   }
   return edition ? "Touchez la carte pour poser les sommets" : "Pas d'emprise";
 }
@@ -278,15 +289,15 @@ export function etendueAnneaux(anneaux) {
 // ---------------------------------------------------------------- retouche de l'emprise dessinée
 
 /**
- * Sommets que l'on retouche sur la carte : { sommets, ferme }. Tracé en cours (ouvert), ou emprise dessinée
- * d'un seul anneau (fermée, sans son point de fermeture) ; null sinon : méthode Parcelles, pas d'emprise, ou
- * emprise de plusieurs anneaux (venue d'un fichier).
+ * Contours que l'on retouche sur la carte : [{ sommets, ferme, anneau }]. Chaque polygone de l'emprise
+ * dessinée (fermé, sans son point de fermeture ; anneau : son rang dans l'emprise), puis le tracé en cours
+ * (ouvert, anneau null) s'il y en a un. [] en méthode Parcelles.
  */
-export function sommetsEditables(etude) {
-  if (etude.mode !== "dessin") return null;
-  if (etude.sommets.length) return { sommets: etude.sommets, ferme: false };
-  if (etude.emprise.length === 1) return { sommets: etude.emprise[0].slice(0, -1), ferme: true };
-  return null;
+export function contoursEditables(etude) {
+  if (etude.mode !== "dessin") return [];
+  const contours = etude.emprise.map((a, anneau) => ({ sommets: a.slice(0, -1), ferme: true, anneau }));
+  if (etude.sommets.length) contours.push({ sommets: etude.sommets, ferme: false, anneau: null });
+  return contours;
 }
 
 /** Milieu de chaque côté, dans l'ordre des sommets ; fermé, le côté qui revient au premier sommet en dernier. */
@@ -301,11 +312,38 @@ export function milieux(sommets, ferme) {
 }
 
 /**
- * Emprise après retouche : fermée, { emprise: [anneau horaire], sommets: [] } ; ouverte, { sommets }. Les
- * points restent les mêmes objets : un sommet sélectionné se retrouve après une remise en sens horaire.
+ * Emprise après retouche d'un contour (de contoursEditables) : polygone, { emprise } (nouveau tableau, ce
+ * polygone remis en sens horaire à son rang, les autres inchangés) ; tracé en cours, { sommets }. Les points
+ * restent les mêmes objets : un sommet sélectionné se retrouve après une remise en sens horaire.
  */
-export function appliquerSommets(sommets, ferme) {
-  return ferme ? { emprise: [anneauHoraire(sommets)], sommets: [] } : { sommets };
+export function appliquerContour(etude, contour, sommets) {
+  if (!contour.ferme) return { sommets };
+  return { emprise: etude.emprise.map((a, k) => (k === contour.anneau ? anneauHoraire(sommets) : a)) };
+}
+
+/** Tracé en cours fermé : il s'ajoute aux polygones de l'emprise. */
+export function fermerTrace(etude) {
+  return { emprise: [...etude.emprise, anneauHoraire(etude.sommets)], sommets: [] };
+}
+
+/** Emprise sans son polygone de rang `k`. */
+export function retirerAnneau(etude, k) {
+  return { emprise: etude.emprise.filter((_, i) => i !== k) };
+}
+
+/**
+ * Vrai si l'anneau fermé touche ou chevauche l'un des `autres` : deux côtés se coupent ou se touchent, ou
+ * l'un est à l'intérieur de l'autre. Les polygones d'une emprise dessinée restent séparés.
+ */
+export function chevauche(anneau, autres) {
+  return autres.some((autre) => {
+    for (let i = 0; i < anneau.length - 1; i++) {
+      for (let j = 0; j < autre.length - 1; j++) {
+        if (secoupent(anneau[i], anneau[i + 1], autre[j], autre[j + 1])) return true;
+      }
+    }
+    return dansAnneaux(anneau[0], [autre]) || dansAnneaux(autre[0], [anneau]);
+  });
 }
 
 /** Indice du point (à l'écran, null ignoré) le plus proche de `cible` à `rayon` pixels près ; -1 sinon. */

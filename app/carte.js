@@ -130,12 +130,12 @@ function renduContour(echelleMin) {
  *   demande pour un calque compte. Rend une promesse de booléen, jamais rejetée ;
  * - poserRepere([x, y] | null) : un seul repère (point plein, liseré clair) en Lambert 93, au-dessus
  *   des projets et sous le voile ; null le retire ;
- * - tracerEmprise({ anneaux, sommets, parcelles, edition, poignees, milieux, selection }) : emprise de l'étude
- *   ouverte, au-dessus du repère : contour rouge de 2 px (anneaux), aplat rouge à 15 % des parcelles, polygone
- *   en cours de dessin en pointillé avec ses sommets, le premier cerclé en modification ; en modification
- *   aussi, poignées des sommets de l'emprise fermée (poignees), petites poignées creuses au milieu des côtés
- *   (milieux), et sélection ({ sommet: i } dans poignees, ou dans sommets s'il n'y a pas de poignées, cerclé ;
- *   { emprise: true }, aplat et contour épaissi) ; sans argument : efface ;
+ * - tracerEmprise({ anneaux, anneauChoisi, sommets, parcelles, edition, poignees, milieux, sommetChoisi }) : emprise
+ *   de l'étude ouverte, au-dessus du repère : contour rouge de 2 px (anneaux, un ou plusieurs polygones), aplat
+ *   rouge à 15 % des parcelles, polygone en cours de dessin en pointillé avec ses sommets, le premier cerclé en
+ *   modification ; en modification aussi, poignées des sommets des polygones (poignees), petites poignées
+ *   creuses au milieu des côtés (milieux), sommet sélectionné cerclé (sommetChoisi), polygone sélectionné en
+ *   aplat et contour épaissi (anneauChoisi) ; sans argument : efface ;
  * - reunirAnneaux(listeAnneaux) : réunion de polygones Lambert 93, [] pour une liste vide ;
  * - elargirAnneaux(anneaux, distance) : emprise élargie de `distance` m, un seul polygone ;
  * - creerMesureur(anneaux) : mesurer(géométrie) → { aire?, distance?, vers? } par rapport à l'emprise ;
@@ -533,8 +533,10 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
   const poignee = (geometry, symbol) => coucheEmprise.add(new Graphic({ geometry, symbol: { type: "simple-marker", style: "circle", ...symbol } }));
   const point = ([x, y]) => new Point({ x, y, spatialReference: SR });
 
+  // anneaux : polygones fermés ; anneauChoisi : rang du polygone sélectionné (-1 : aucun) ; sommets : tracé en
+  // cours ; poignees : sommets des polygones ; milieux : milieux des côtés ; sommetChoisi : sommet sélectionné.
   function tracerEmprise({
-    anneaux = [], sommets = [], parcelles = [], edition = false, poignees = [], milieux = [], selection = null,
+    anneaux = [], anneauChoisi = -1, sommets = [], parcelles = [], edition = false, poignees = [], milieux = [], sommetChoisi = null,
   } = {}) {
     coucheEmprise.removeAll();
     for (const p of parcelles) {
@@ -545,12 +547,17 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
       }));
     }
     if (anneaux.length) {
-      // 1,5 pt font 2 px ; emprise sélectionnée : aplat et 3 px.
-      const choisie = Boolean(selection?.emprise);
+      // 1,5 pt font 2 px ; polygone sélectionné, par-dessus : aplat et 3 px.
       coucheEmprise.add(new Graphic({
         geometry: polygone(anneaux),
-        symbol: { type: "simple-fill", color: choisie ? [...ROUGE, 0.18] : [0, 0, 0, 0], outline: { color: ROUGE, width: choisie ? 2.25 : 1.5 } },
+        symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: ROUGE, width: 1.5 } },
       }));
+      if (anneaux[anneauChoisi]) {
+        coucheEmprise.add(new Graphic({
+          geometry: polygone([anneaux[anneauChoisi]]),
+          symbol: { type: "simple-fill", color: [...ROUGE, 0.18], outline: { color: ROUGE, width: 2.25 } },
+        }));
+      }
     }
     if (sommets.length > 1) {
       coucheEmprise.add(new Graphic({
@@ -567,8 +574,7 @@ export async function creerCarte({ conteneur, onMessage = () => {}, onFond = () 
     });
     for (const s of poignees) poignee(point(s), { size: 9, color: ROUGE, outline: { color: couleurFond(), width: 1.5 } });
     // Sommet sélectionné : cerclé de 14 pt.
-    const choisi = selection?.sommet != null ? (poignees.length ? poignees : sommets)[selection.sommet] : null;
-    if (choisi) poignee(point(choisi), { size: 14, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 2.25 } });
+    if (sommetChoisi) poignee(point(sommetChoisi), { size: 14, color: [0, 0, 0, 0], outline: { color: ROUGE, width: 2.25 } });
   }
 
   // Réunion de polygones Lambert 93 (listes d'anneaux) ; [] si la liste est vide.
