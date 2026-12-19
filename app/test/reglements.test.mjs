@@ -272,6 +272,8 @@ test("fiche_sismique_fidele", () => {
 // spécificités locales.
 const CAGNES = { code: "06027", nom: "Cagnes-sur-Mer" };
 const NICE = { code: "06088", nom: "Nice" };
+// Commune qu'aucun chapitre des fiches de base ne cite : la règle de la sous-zone seule.
+const ILONSE = { code: "06072", nom: "Ilonse" };
 
 // Sous-zones de Cagnes-sur-Mer (tome 1 : UA à UD ; tome 2 : UE, UF, UL, UM ; tome 3 : UP, UZ, 2AU ; tome 4 : A, N).
 const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UEa", "UEc", "UEd", "UEn", "UEp", "UEq",
@@ -364,6 +366,18 @@ test("reglement_plum_tous_les_codes", () => {
   assert.match(ficheZonesPlum(["Ab"], []).fiche.zones.Ab.dispositions.Hauteur, /^7 m à l'égout/);
 });
 
+// Lot 5 : les fiches de Cagnes-sur-Mer portent aussi les spécificités des autres communes de leur chapitre,
+// chargées à la demande (app/reglements-plum-cmp-*.js) ; l'entrée de Cagnes-sur-Mer reste celle de la fiche.
+test("reglement_plum_fiches_cagnes_completees", () => {
+  const communes = (code) => Object.keys(REGLEMENT_PLUM.zones[code].communes);
+  for (const code of ZONES_PLUM) assert.ok(communes(code).includes("06027"), code);
+  assert.ok(communes("ULd").includes("06159"), "Villefranche-sur-Mer en ULd");
+  assert.ok(communes("UBe").includes("06011"), "Beaulieu-sur-Mer en UBe");
+  assert.ok(communes("Nb").length > 20, "Nb : 29 communes et Cagnes");
+  const villefranche = ficheZonesPlum(["ULd"], [{ code: "06159", nom: "Villefranche-sur-Mer" }]).fiche.zones.ULd.dispositions.Hauteur;
+  assert.match(villefranche, /À Villefranche-sur-Mer : .*7 m/);
+});
+
 test("reglement_plum_cagnes", () => {
   // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les codes inconnus (UXa, UXb, NXc)
   // n'en ont pas.
@@ -377,7 +391,7 @@ test("reglement_plum_cagnes", () => {
 test("reglement_plum_fidele_cagnes", () => {
   // Règles chiffrées recoupées dans le texte du règlement (tomes 1 à 4), zone par zone.
   const { fiche } = ficheZonesPlum(ZONES_PLUM, [CAGNES]);
-  const sansCagnes = ficheZonesPlum(ZONES_PLUM, [NICE]).fiche;
+  const sansCagnes = ficheZonesPlum(ZONES_PLUM, [ILONSE]).fiche;
   const d = (zone, sujet) => fiche.zones[zone].dispositions[sujet];
   const z = (zone, sujet) => sansCagnes.zones[zone].dispositions[sujet];
   const o = (zone) => fiche.zones[zone].obligations.join("\n");
@@ -518,7 +532,9 @@ test("reglement_plum_fidele_cagnes", () => {
   const admises = (code) => z(code, "Destinations admises sous conditions");
   const admisesCagnes = (code) => d(code, "Destinations admises sous conditions");
   assert.match(admises("Aa"), /^Équipements d'intérêt collectif et services publics compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte à la sauvegarde des espaces naturels et des paysages ; équipements d'intérêt collectif et services publics relevant de la sous-destination locaux techniques et industriels des administrations publiques ; dans la zone de protection de la nappe alluviale du Var/);
-  assert.doesNotMatch(admises("Aa"), /agricoles? nécessaires|logements|extensions|annexes/);
+  assert.doesNotMatch(admises("Aa").replace(/communes du Haut-Pays : [^;]*/, ""), /agricoles? nécessaires|logements|extensions|annexes/);
+  // Haut-Pays seulement : extensions mesurées des constructions existantes (art. 1.2.4, tome 4 p. 13).
+  assert.match(admises("Aa"), /communes du Haut-Pays : extensions mesurées des constructions existantes, compatibles avec l'activité agricole/);
   assert.match(admises("Na"), /, ou relevant des locaux techniques et industriels des administrations publiques ; activités agricoles, pastorales et forestières sans construction ou installation ; aménagements et équipements d'intérêt public liés à la gestion du fleuve Var et des cours d'eau, ou aux infrastructures de transports du Plan de Déplacements Urbains ; affouillements et exhaussements liés à une opération autorisée ; /);
   assert.match(admises("Nc"), /^Constructions et installations nécessaires à l'exploitation agricole, pastorale ou forestière ; extensions mesurées des habitations ; annexes aux habitations sans atteinte aux paysages ; changement de destination en habitation des constructions au triangle vert du zonage et équipements d'intérêt collectif et services publics, s'ils sont compatibles avec l'activité agricole, pastorale ou forestière du terrain et sans atteinte aux espaces naturels et aux paysages ; locaux techniques et industriels des administrations publiques ; /);
   assert.match(z("Ac", "Destinations interdites"), /dans les zones 1 et 2 de la trame verte et bleue \(enjeux écologiques très fort et fort\), annexes aux habitations, sauf celles nécessaires à l'activité agricole \(art\. 1\.1\)$/);
@@ -541,7 +557,7 @@ test("reglement_plum_fidele_cagnes", () => {
   assert.doesNotMatch(JSON.stringify(REGLEMENT_PLUM.zones.Nc), /Ncp|refuge/);
   // Nc : le chapitre ne porte aucune spécificité de Cagnes-sur-Mer ; la commune y figure, vide, pour que la note
   // ne dise pas ses spécificités non reprises.
-  assert.deepEqual(REGLEMENT_PLUM.zones.Nc.communes, { "06027": { nom: "Cagnes-sur-Mer", dispositions: {}, obligations: [] } });
+  assert.deepEqual(REGLEMENT_PLUM.zones.Nc.communes["06027"], { nom: "Cagnes-sur-Mer", dispositions: {}, obligations: [] });
   assert.deepEqual(ficheZonesPlum(["Nc"], [CAGNES]).sansSpecificites, []);
   assert.deepEqual(ficheZonesPlum(["Nc"], [NICE]).sansSpecificites, ["Nice"]);
   // Emprise au sol.
@@ -688,12 +704,12 @@ test("reglement_plum_zones_et_communes", () => {
   const hauteur = fiche.zones.UPh.dispositions.Hauteur;
   assert.match(hauteur, /^15 m au plus, sauf hauteur portée au plan de zonage \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
   // Ailleurs : la règle de la sous-zone seule, et la commune est dite sans spécificités reprises.
-  const ailleurs = ficheZonesPlum(["UPh"], [NICE]);
+  const ailleurs = ficheZonesPlum(["UPh"], [ILONSE]);
   assert.equal(ailleurs.fiche.zones.UPh.dispositions.Hauteur, "15 m au plus, sauf hauteur portée au plan de zonage (art. 2.1.2)");
-  assert.deepEqual(ailleurs.sansSpecificites, ["Nice"]);
+  assert.deepEqual(ailleurs.sansSpecificites, ["Ilonse"]);
   assert.ok(!JSON.stringify(ailleurs.fiche).includes("Cagnes-sur-Mer : 30 m"));
   // Deux communes dont une connue : ses spécificités sont nommées, l'autre est signalée.
-  assert.deepEqual(ficheZonesPlum(["UPh"], [NICE, CAGNES]).sansSpecificites, ["Nice"]);
+  assert.deepEqual(ficheZonesPlum(["UPh"], [ILONSE, CAGNES]).sansSpecificites, ["Ilonse"]);
   // Commune saisie à la main : sans code INSEE, elle est reconnue à son nom, quelle qu'en soit la graphie.
   for (const nom of ["Cagnes-sur-Mer", "cagnes sur mer"]) {
     const saisie = ficheZonesPlum(["UPh"], [{ code: "", nom }]);
