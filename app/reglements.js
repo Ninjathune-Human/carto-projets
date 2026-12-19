@@ -12,6 +12,7 @@ import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
 import { REGLEMENTS_SISMIQUE } from "./reglements-sismique.js";
 import { REGLEMENT_PLUM } from "./reglements-plum.js";
+import { CONTRADICTIONS_PLUM } from "./contradictions-plum.js";
 
 /** « A », « A et B », « A, B et C ». */
 export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).join(", ")} et ${liste.at(-1)}` : liste[0] ?? "");
@@ -160,7 +161,12 @@ export function ficheZonesPlum(codes, communes = []) {
       dispositions[s] = morceaux.map((m) => (m.lieu ? `À ${m.lieu} : ${m.texte}` : m.texte)).join(". ");
     }
     const prefixe = (l, o) => (communes.length > 1 ? `À ${l.nom} : ${o.charAt(0).toLowerCase()}${o.slice(1)}` : o);
-    zones[code] = { famille: "g", sens: z.sens, dispositions, parties, obligations: [...z.obligations, ...locales.flatMap((l) => l.obligations.map((o) => prefixe(l, o)))] };
+    const contradictions = CONTRADICTIONS_PLUM.filter((k) => k.zones.includes(code));
+    const touchees = (k) => communes.filter((c) => c.code === k.commune);
+    zones[code] = { famille: "g", sens: z.sens, dispositions, parties, obligations: [...z.obligations,
+      ...contradictions.filter((k) => !k.commune).map((k) => k.texte),
+      ...locales.flatMap((l) => l.obligations.map((o) => prefixe(l, o))),
+      ...contradictions.flatMap((k) => touchees(k).map((c) => prefixe(c, k.texte)))] };
   }
   return {
     fiche: { ...document, familles: { g: { libelle: "toutes zones", dispositions: generales } }, zones },
