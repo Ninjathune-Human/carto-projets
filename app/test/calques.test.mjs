@@ -23,7 +23,7 @@ function stockage(valeurs = {}) {
 }
 
 test("calques_descriptions", () => {
-  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "natura2000", "znieff", "continuite", "captages", "ppri", "submersion",
+  assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "natura2000", "znieff", "continuite", "tvbplum", "captages", "ppri", "submersion",
     "sismicite", "pprsismique", "argiles", "cavites", "mvt", "pprmvt", "radon", "pprif", "pprt", "icpe", "aerien", "radio", "gaz", "electricite",
     "voiesferrees", "monuments", "sites", "spr", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
@@ -90,7 +90,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 
@@ -141,7 +141,15 @@ test("cartes_milieux_naturels", () => {
   assert.deepEqual([continuite.couches, continuite.entites, Object.keys(continuite.styles)], [[0, 1, 2], true, ["0", "1", "2"]]);
   assert.deepEqual(continuite.proches, { couches: [0], rayon: 50 });
   assert.deepEqual(continuite.styles[0].rendu.uniqueValueInfos.map((u) => u.value), ["corridor à conserver", "corridor à restaurer"]);
-  for (const id of ["natura2000", "znieff", "continuite"]) assert.equal(par[id].groupe, "Biodiversité et milieux naturels", id);
+  // Trame verte et bleue du PLUm : service en cache, dessiné par entités ; lignes au-dessus de la bande
+  // tampon puis des surfaces ; lignes lues jusqu'à 10 m du point ; symbologie du service sauf la bande.
+  const [tvb] = par.tvbplum.services;
+  assert.equal(tvb.url, "https://cartes.nicecotedazur.org/heberge2/rest/services/PLU/Trame_Verte_et_Bleue_PLUm/MapServer");
+  assert.deepEqual([tvb.couches, tvb.entites, Object.keys(tvb.styles)], [[0, 2, 1], true, ["2"]]);
+  assert.deepEqual(tvb.proches, { couches: [0], rayon: 10 });
+  assert.equal(par.tvbplum.nom, "Trame verte et bleue (PLUm)");
+  assert.match(par.tvbplum.mention, /document n° 5/);
+  for (const id of ["natura2000", "znieff", "continuite", "tvbplum"]) assert.equal(par[id].groupe, "Biodiversité et milieux naturels", id);
   // Hors site, l'évaluation des incidences peut s'imposer aux projets listés (C. env., R. 414-19 II).
   assert.match(par.natura2000.mention, /hors site.*R\. 414-19/);
   // Corridors cherchés dans un carré de 100 m de côté : « à proximité », jamais une distance promise.
@@ -288,7 +296,7 @@ test("cartes_dessinees_par_entites", () => {
   const SERV = "https://cartes.nicecotedazur.org/heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const duServiceServitudes = CALQUES.filter((c) => c.services[0].url === SERV).map((c) => c.id);
   assert.deepEqual(duServiceServitudes, ["captages", "aerien", "radio", "gaz"]);
-  const parEntites = [...duServiceServitudes, "peb", "continuite"];
+  const parEntites = [...duServiceServitudes, "peb", "continuite", "tvbplum"];
   for (const c of CALQUES) assert.equal(c.services[0].entites === true, parEntites.includes(c.id), c.id);
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
   for (const id of ["gaz", "aerien", "captages"]) assert.equal(par[id].services[0].etiquettes, undefined, id);

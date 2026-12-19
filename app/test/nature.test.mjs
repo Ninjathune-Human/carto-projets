@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONTRAINTES_NATURE, classerNatura2000, classerZnieff, classerContinuite } from "../nature.js";
+import { CONTRAINTES_NATURE, classerNatura2000, classerZnieff, classerContinuite, classerTvbPlum } from "../nature.js";
 
 test("classer_natura2000", () => {
   const r = [
@@ -40,4 +40,24 @@ test("classer_continuite", () => {
   assert.equal(CONTRAINTES_NATURE.zsc.lien, "Fiche INPN");
   assert.equal(CONTRAINTES_NATURE["corridor-conserver"].libelle, "Corridor écologique à conserver, à proximité");
   assert.equal(CONTRAINTES_NATURE["corridor-restaurer"].libelle, "Corridor écologique à restaurer, à proximité");
+});
+
+// Trame verte et bleue du PLUm : lignes (0), surfaces (1) et bande tampon de 50 m des corridors (2),
+// classées par le libellé de la prescription ; un libellé inconnu reste visible sous son nom.
+test("classer_tvb_plum", () => {
+  const l = (layerId, LIBELLE) => ({ layerId, attributes: { LIBELLE } });
+  assert.deepEqual(classerTvbPlum([
+    l(1, "Relais paysager avec rôle écologique potentiel"), l(1, "Réservoir de biodiversité marine"),
+    l(0, "Relais écologiques (canaux et fossés)"), l(0, "Cours d'eau (fleuves, rivières, vallons)"), l(0, "Enjeu écologique très fort - Corridors"),
+    { layerId: 2, attributes: { TYPE: "x" } },
+    l(1, "Zones humides"), l(1, "Enjeu écologique en milieux anthropisés ou en développement"), l(1, "Enjeu écologique secondaire"),
+    l(1, "Enjeu écologique fort"), l(1, "Enjeu écologique très fort - Réservoirs de biodiversité"), l(1, "Autre chose"), null,
+  ]).map((e) => [e.type, e.nom]), [
+    ["tvb-zone1", ""], ["tvb-zone2", ""], ["tvb-zone3", ""], ["tvb-zone4", ""], ["tvb-zones-humides", ""],
+    ["tvb-corridor", ""], ["tvb-bande-corridor", ""], ["tvb-cours-eau", ""], ["tvb-canaux", ""],
+    ["tvb-relais-paysager", ""], ["tvb-marin", ""], ["tvb-autre", "Autre chose"],
+  ]);
+  assert.match(CONTRAINTES_NATURE["tvb-bande-corridor"].contrainte, /inconstructible/);
+  assert.match(CONTRAINTES_NATURE["tvb-zone1"].contrainte, /0,50 m/);
+  assert.match(CONTRAINTES_NATURE["tvb-relais-paysager"].libelle, /hors trame verte et bleue/);
 });

@@ -50,6 +50,10 @@ test("legende_parties", () => {
   assert.deepEqual(partiesLegende(par.peb).map((p) => p.libelle), ["Zone A", "Zone B", "Zone C", "Zone D"]);
   assert.deepEqual(partiesLegende(par.continuite).map((p) => p.libelle),
     ["Corridor à conserver", "Corridor à restaurer", "Réservoir de biodiversité, zone cœur", "Réservoir de biodiversité, zone élargie"]);
+  // Trame verte et bleue du PLUm : légende du service pour les lignes et les surfaces, rendu de l'appli pour la bande.
+  const TVB = "https://cartes.nicecotedazur.org/heberge2/rest/services/PLU/Trame_Verte_et_Bleue_PLUm/MapServer";
+  assert.deepEqual(partiesLegende(par.tvbplum).map((p) => p.libelle ?? `${p.service}/${p.couche}`),
+    [`${TVB}/0`, "Bande tampon de corridor écologique (50 m de part et d'autre)", `${TVB}/1`]);
   assert.deepEqual(partiesLegende(par.natura2000).map((p) => p.libelle), ["Directive Habitats (ZSC)", "Directive Oiseaux (ZPS)"]);
   assert.deepEqual(partiesLegende(par.sites).map((p) => p.libelle), ["Site classé", "Site inscrit"]);
   assert.deepEqual(partiesLegende(par.electricite).map((p) => p.libelle), ["Zone de servitude (I4)", "Ligne aérienne", "Ligne souterraine"]);
