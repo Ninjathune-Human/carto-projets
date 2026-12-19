@@ -281,7 +281,11 @@ const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UEa", "UEc", "UEd
 const ZONES_T1 = ["UAa", "UAb", "UAc", "UAd", "UAe", "UAf", "UBa", "UBb", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UBb${n}`),
   "UBc", "UBd", "UBd1", "UBd2", "UBe", "UBf", "UBg", "UBh", "UBi", "UBj", "UBj1", "UBj2", "UBk", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `UBl${n}`),
   "UCa", "UCb", "UCc", "UCd", "UCe", "UCf", "UCg", "UCh", "UCi", "UDa", "UDb", "UDc", "UDd", "UDe", "UDf", "UDg", "UDh"];
-const TOUTES_ZONES = [...ZONES_T1, ...ZONES_PLUM.filter((c) => !ZONES_T1.includes(c))];
+// Tome 2 : tous les codes UE, UF, UL, UM du plan de zonage.
+const ZONES_T2 = ["UEa", "UEb", "UEc", "UEd", "UEe", "UEf", "UEg", "UEh", "UEi", "UEj", "UEk", "UEk1", "UEl", "UEm", "UEm1", "UEn", "UEp", "UEq", "UEr",
+  ...[1, 2, 3, 4].map((n) => `UFa${n}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UFb${n}`), ...[1, 2, 3, 4, 5, 6].map((n) => `UFc${n}`), "UFd1", "UFd2", "UFd3",
+  "ULa", "ULb", "ULc", "ULd", "UMa", "UMb", "UMc", "UMd", "UMe"];
+const TOUTES_ZONES = [...new Set([...ZONES_T1, ...ZONES_T2, ...ZONES_PLUM])];
 await chargerZonesPlum(TOUTES_ZONES); // fiches par tome, chargées à la demande
 
 test("reglement_plum_forme", () => {
@@ -325,14 +329,23 @@ test("reglement_plum_tome1_fidele", () => {
   assert.equal(zone("UBb5", []).dispositions["Destinations interdites"], zone("UBb", []).dispositions["Destinations interdites"]);
 });
 
+// Tome 2 (lot 2) : quelques règles relues contre le texte.
+test("reglement_plum_tome2_fidele", () => {
+  const zone = (code, communes) => ficheZonesPlum([code], communes).fiche.zones[code];
+  assert.match(zone("UEm1", []).dispositions.Hauteur, /^28 m à l'égout/);
+  assert.match(zone("UFb8", [{ code: "06157", nom: "Vence" }]).dispositions.Stationnement, /À Vence : .*moins de 60 m², 2 places par logement de plus de 60/);
+  assert.match(zone("UMc", [{ code: "06032", nom: "Cap-d'Ail" }]).dispositions.Hauteur, /À Cap-d'Ail : 7 m à l'égout ou R\+1 au plus/);
+  assert.deepEqual(Object.keys(zone("UFd2", []).communes ?? {}), []);
+});
+
 test("reglement_plum_cagnes", () => {
-  // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les sous-zones absentes de la commune (Ab, Ns, UFa1)
+  // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les sous-zones absentes de la commune (Ab, Ns) et un code inconnu (UXa)
   // n'en ont pas.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "Ab", "Ns", "UFa1"], [CAGNES]);
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "Ab", "Ns", "UXa"], [CAGNES]);
   assert.deepEqual(codes, ZONES_PLUM);
   assert.deepEqual(Object.keys(fiche.zones), ZONES_PLUM);
   assert.deepEqual(sansSpecificites, []);
-  for (const code of ["Ab", "Ns", "UFa1"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
+  for (const code of ["Ab", "Ns", "UXa"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
 });
 
 test("reglement_plum_fidele_cagnes", () => {
@@ -640,11 +653,11 @@ test("reglement_plum_obligations_cagnes_coherentes", () => {
 
 test("reglement_plum_zones_et_communes", () => {
   // Zones sans fiche écartées ; l'ordre des codes demandés est gardé.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UFa1", "UPh"], [CAGNES]);
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum(["UBe", "UXa", "UPh"], [CAGNES]);
   assert.deepEqual(codes, ["UBe", "UPh"]);
   assert.deepEqual(Object.keys(fiche.zones), ["UBe", "UPh"]);
   assert.deepEqual(sansSpecificites, []);
-  assert.equal(ficheZonesPlum(["UFa1"], [CAGNES]).fiche, null);
+  assert.equal(ficheZonesPlum(["UXa"], [CAGNES]).fiche, null);
   // Spécificités locales : à la suite de la règle de la sous-zone, sous le nom de la commune.
   const hauteur = fiche.zones.UPh.dispositions.Hauteur;
   assert.match(hauteur, /^15 m au plus, sauf hauteur portée au plan de zonage \(art\. 2\.1\.2\)\. À Cagnes-sur-Mer : 30 m admis sur 10 % au plus de l'emprise de la zone/);
