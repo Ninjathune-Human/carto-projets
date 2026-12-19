@@ -6,13 +6,13 @@
 // ArcGIS : construit les adresses, lit le JSON, lance les requêtes en parallèle avec un fetch injecté.
 // app/fiche.js affiche le résultat.
 
-import { CALQUES, COUCHES_PLUM, COUCHE_ZONAGE_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, COUCHE_ZONAGE_PLUM, URL_PLUM, URL_GPU, URL_GEORISQUES_API, typeWfs } from "./calques.js";
 import { lirePrescription, clePrescription } from "./plum.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
+import { requeteParcellesPlumPoint, lireParcellesPlum } from "./parcelles-plum.js";
 
-const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 
 const COUCHE_ZONAGE = COUCHE_ZONAGE_PLUM;
@@ -394,7 +394,8 @@ export async function lireService(fetchFn, requete, analyser, delai, externe, li
 /**
  * Lit le point [x, y] pour les calques allumés (identifiants de CALQUES), en parallèle.
  * Ne rejette jamais. Une clé par calque demandé : plum { zones, prescriptions, commune } (commune : code
- * INSEE du point, pour les spécificités locales du règlement ; null si inconnue) et/ou
+ * INSEE du point, pour les spécificités locales du règlement ; null si inconnue ; parcelles : données du PLUm
+ * par parcelle publiées par la Métropole, indicatives, null si illisibles) et/ou
  * cadastre { parcelle } et/ou, pour chaque carte classée (monuments, gaz, argiles...), { elements: [{ type,
  * numero, nom, detail }] }, ou { erreur: true } pour un service en échec (pour une carte du GPU, une seule
  * de ses couches en échec suffit : pas de liste partielle). Les identifiants sans lecture sont ignorés.
@@ -407,7 +408,11 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     taches.push(Promise.all([
       lireService(fetchFn, requeteIdentifyPlum(URL_PLUM, point), lirePlum, delai, signal),
       lireService(fetchFn, requeteCommune(point), codeCommune, delai, signal),
-    ]).then(([r, commune]) => { resultat.plum = r.erreur ? r : { ...r, commune: typeof commune === "string" && commune ? commune : null }; }));
+      lireService(fetchFn, requeteParcellesPlumPoint(point), lireParcellesPlum, delai, signal),
+    ]).then(([r, commune, parcelles]) => {
+      resultat.plum = r.erreur ? r
+        : { ...r, commune: typeof commune === "string" && commune ? commune : null, parcelles: Array.isArray(parcelles) ? parcelles : null };
+    }));
   }
   if (calques.includes("cadastre")) {
     taches.push(lireService(fetchFn, requeteParcelle(URL_CADASTRE, point), (j) => ({ parcelle: lireParcelle(j) }), delai, signal)

@@ -5,8 +5,7 @@ import {
   CLE_SECTIONS, sectionsMemorisees, memoriserSections,
   texteCalqueInjoignable, COUCHES_PLUM, MENTION_UDAP, MENTION_SERVITUDE, groupesCalques,
   couchesDessinees, couchesTraits, URL_GPU, EMPRISE_METROPOLE, NICE_SEULEMENT, parametresGpu,
-  URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES,
-} from "../calques.js";
+  URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES, URL_PLUM } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { ENJEUX } from "../enjeux.js";
 import { classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
@@ -30,7 +29,12 @@ test("calques_descriptions", () => {
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
   const par = Object.fromEntries(CALQUES.map((c) => [c.id, c]));
-  assert.deepEqual(par.plum.services, [{ url: racine + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM, legende: [25] }]);
+  // PLUm : le zonage en couleurs par zone (service dynamique, dessous, sa légende), puis le PLUm complet par-dessus.
+  assert.deepEqual(par.plum.services, [
+    { url: racine + "inscrit2/rest/services/PLU/PLUm_Zonages/MapServer", couches: [1], seules: true },
+    { url: racine + "heberge2/rest/services/PLU/PLUm/MapServer", couches: COUCHES_PLUM, legende: [] },
+  ]);
+  assert.equal(URL_PLUM, racine + "heberge2/rest/services/PLU/PLUm/MapServer");
   assert.equal(COUCHES_PLUM.length, 86);
   assert.deepEqual(COUCHES_PLUM.slice(-3), [83, 95, 96]);
   assert.equal(par.cadastre.services[0].url, racine + "heberge2/rest/services/Cadastre/Cadastre/MapServer");
@@ -56,7 +60,7 @@ test("calques_descriptions", () => {
   assert.equal(par.submersion.mention, "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes");
   assert.deepEqual(par.pprsismique.services, [{ url: PPR, couches: [10], seules: true }]);
   assert.deepEqual([par.pprsismique.nom, par.pprsismique.vide, par.pprsismique.classer], ["PPR sismique", "Aucune zone du PPR sismique", classerPprSismique]);
-  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 9, "six cartes du service PPR, trois cartes de bruit");
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 10, "six cartes du service PPR, trois cartes de bruit, le zonage du PLUm");
   // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
     assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);

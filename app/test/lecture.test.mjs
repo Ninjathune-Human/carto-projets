@@ -6,9 +6,8 @@ import {
   requeteCommune, requeteCommunes, lireParCommunes,
 } from "../lecture.js";
 import { versL93 } from "../l93.js";
-import { CALQUES, COUCHES_PLUM } from "../calques.js";
+import { CALQUES, COUCHES_PLUM, URL_PLUM, URL_PARCELLES_PLUM } from "../calques.js";
 
-const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
 const POINT = [1043452, 6298612];
 
@@ -151,7 +150,7 @@ test("lire_point", async () => {
   const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre"], fetch: f });
   assert.deepEqual(r.plum.zones.map((z) => z.code), ["UBa"]);
   assert.deepEqual(r.cadastre, { parcelle: { section: "LA", numero: 51, contenance: 745 } });
-  assert.equal(f.appels.length, 3, "PLUm, commune du point, cadastre");
+  assert.equal(f.appels.length, 4, "PLUm, commune du point, données de la parcelle du PLUm, cadastre");
 });
 
 // Le PLUm lu au point porte la commune (code INSEE, geo.api.gouv.fr) : la fiche du point y prend les
@@ -169,6 +168,23 @@ test("lire_point_commune_du_plum", async () => {
   }
   r = await lirePoint({ point: POINT, calques: ["cadastre"], fetch: geo(ok([{ code: "06027" }])) });
   assert.ok(!("plum" in r));
+});
+
+// Le PLUm lu au point porte aussi les données de la parcelle publiées par la Métropole (indicatives) ;
+// service illisible ou injoignable : null, le PLUm reste lu.
+test("lire_point_parcelles_du_plum", async () => {
+  const parcelle = { attributes: { SECT_CAD: "   AA", PARCELLE: 326, CODE_INSEE: "06027", COMMUNE: "CAGNES-SUR-MER",
+    LIB_TAUX: "UFc1 : zones pavillonnaires", HAUTEUR_MAX: "7", CES: "10" } };
+  const avec = (reponse) => async (adresse) => (adresse.startsWith(URL_PLUM) ? ok(REPONSE_PLUM)
+    : adresse.startsWith(URL_PARCELLES_PLUM) ? (typeof reponse === "function" ? reponse() : reponse) : ok([{ code: "06027" }]));
+  let r = await lirePoint({ point: POINT, calques: ["plum"], fetch: avec(ok({ features: [parcelle] })) });
+  assert.deepEqual(r.plum.parcelles.map((p) => [p.section, p.numero, p.hauteur, p.emprise]), [["AA", 326, "7", "10"]]);
+  assert.equal(r.plum.commune, "06027");
+  for (const reponse of [ok({}), ok({ error: { code: 500 } }), () => { throw new TypeError("réseau"); }]) {
+    r = await lirePoint({ point: POINT, calques: ["plum"], fetch: avec(reponse) });
+    assert.equal(r.plum.parcelles, null);
+    assert.ok(r.plum.zones.length);
+  }
 });
 
 test("lire_point_un_seul_calque", async () => {
@@ -356,7 +372,7 @@ test("lire_point_sans_carte_lue", async () => {
   const f = fetchFactice({ plum: ok(REPONSE_PLUM), cadastre: ok(REPONSE_CADASTRE) });
   const r = await lirePoint({ point: POINT, calques: ["plum", "cadastre", "inconnue"], fetch: f });
   assert.deepEqual(Object.keys(r).sort(), ["cadastre", "plum"]);
-  assert.equal(f.appels.length, 3, "PLUm et sa commune, cadastre ; rien pour la carte inconnue");
+  assert.equal(f.appels.length, 4, "PLUm, sa commune et ses données par parcelle, cadastre ; rien pour la carte inconnue");
 });
 
 test("lire_point_ppr_metropole", async () => {

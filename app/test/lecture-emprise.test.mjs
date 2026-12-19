@@ -122,6 +122,9 @@ function fetchEmprise() {
     if (adresse.includes("/PLUm/MapServer/identify")) {
       return json({ results: [{ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "Zone urbaine", URLFIC: "" } }] });
     }
+    if (adresse.includes("/PLUm_Parcelles_Data/MapServer/0/query")) {
+      return json({ features: [{ attributes: { SECT_CAD: "   KX", PARCELLE: 135, CODE_INSEE: "06088", COMMUNE: "NICE", LIB_TAUX: "UEl : zone urbaine", HAUTEUR_MAX: "12", CES: "Non réglementé" } }] });
+    }
     if (adresse.includes("/Cadastre/MapServer/8/query")) {
       return json({ features: [{ attributes: { CODEIDENT: "060088 KX0135", CCODEP: "06", CCOCOM: "088", SECT_CAD: " KX", PARCELLE: 135, SURFACE: 366 } }] });
     }
@@ -166,7 +169,9 @@ test("lire_emprise", async () => {
   const f = fetchEmprise();
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000 });
   const classees = CALQUES.filter((c) => c.classer).map((c) => c.id);
-  assert.deepEqual(Object.keys(r).sort(), ["altitude", "cadastre", "plum", ...classees].sort());
+  assert.deepEqual(Object.keys(r).sort(), ["altitude", "cadastre", "plum", "plumParcelles", ...classees].sort());
+  // Données du PLUm par parcelle (Métropole), indicatives : une ligne par parcelle de l'emprise.
+  assert.deepEqual(r.plumParcelles.parcelles.map((p) => [p.section, p.numero, p.zonage, p.hauteur]), [["KX", 135, "UEl : zone urbaine", "12"]]);
   // Altitude du terrain (IGN) au centre et aux sommets ; une valeur absente (-99999) est écartée.
   const alti = new URL(f.appels.find((a) => a.includes("/altimetrie/")));
   assert.equal(alti.origin + alti.pathname, "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json");
@@ -200,6 +205,7 @@ test("lire_emprise_sans_rejet", async () => {
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: () => { throw new Error("réseau"); }, delai: 1000 });
   assert.deepEqual(r.plum, { erreur: true });
   assert.deepEqual(r.altitude, { erreur: true });
+  assert.deepEqual(r.plumParcelles, { erreur: true });
   assert.ok(CALQUES.filter((c) => c.classer).every((c) => r[c.id].erreur === true));
 });
 
