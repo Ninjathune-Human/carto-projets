@@ -59,8 +59,8 @@ export function lireParcellesPlum(json) {
   return [...vues.values()].sort((a, b) => a.insee.localeCompare(b.insee) || a.section.localeCompare(b.section) || a.numero - b.numero);
 }
 
-// « (100%) » → « 100 % ».
-const parts = (t) => t.replace(/\(\s*(\d+(?:[.,]\d+)?)\s*%\s*\)/g, "$1 %").replace(/\s+/g, " ").trim();
+// « B1a : (51%);B1 : (49%) » (forme du service) → « B1a : 51 %, B1 : 49 % ».
+const parts = (t) => t.replace(/\(\s*(\d+(?:[.,]\d+)?)\s*%\s*\)/g, "$1 %").replace(/\s*;\s*/g, ", ").replace(/\s+/g, " ").trim();
 // Valeur numérique suivie de son unité (règlement du PLUm : hauteur en m, emprise au sol en %), texte sinon.
 const mesure = (t, unite) => (/^\d+(?:[.,]\d+)?$/.test(t) ? `${t.replace(".", ",")} ${unite}` : t);
 

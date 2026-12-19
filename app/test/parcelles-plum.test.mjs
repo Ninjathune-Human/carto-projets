@@ -16,7 +16,7 @@ const AA326 = {
 const AA66 = {
   SECT_CAD: "   AA", PARCELLE: 66, CODE_INSEE: "06027", COMMUNE: "CAGNES-SUR-MER", LIB_TAUX: "Na : zone naturelle inconstructible",
   HAUTEUR_MAX: "Non réglementé", CES: "Non réglementé", ER: null, MARGE_RECUL: null, EBC: "Espaces Boisés Classés : (100%)",
-  PREEMPTION_URBAIN: null, PPRIF: "B1a : (60%), R : (40%)", PPRI: null, URL_GPU: "",
+  PREEMPTION_URBAIN: null, PPRIF: "B1a : (60%);R : (40%)", PPRI: null, URL_GPU: "",
 };
 const reponse = (...attributs) => ({ features: attributs.map((attributes) => ({ attributes })) });
 
