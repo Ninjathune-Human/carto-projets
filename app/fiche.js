@@ -14,6 +14,7 @@ import { CONTRAINTES_POLLUTIONS } from "./pollutions.js";
 import { CONTRAINTES_BRUIT } from "./bruit.js";
 import { ficheReglement, ficheZonesPlum, reglesDeZone } from "./reglements.js";
 import { chevron } from "./panneau.js";
+import { lignesParcellePlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
 
 const FORMAT_NOMBRE = new Intl.NumberFormat("fr");
 const ESPACE_SVG = "http://www.w3.org/2000/svg";
@@ -176,7 +177,29 @@ export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
       ? plum.zones.flatMap((z) => [ligneZone(z), ...(codes.includes(z.code) ? [blocRegles(fiche, z.code, { reserve })] : [])])
       : [vide("Aucune zone")];
     const prescriptions = plum.prescriptions.length ? plum.prescriptions.map((p) => ligne(textePrescription(p))) : [vide("Aucune prescription")];
-    return [rubrique("Zone", ...zones), rubrique("Prescriptions", ...prescriptions)];
+    return [rubrique("Zone", ...zones), rubrique("Prescriptions", ...prescriptions), ...(plum.parcelles?.length ? [rubriqueDonnees(plum.parcelles)] : [])];
+  }
+
+  // Données du PLUm par parcelle publiées par la Métropole : par parcelle, zonage puis valeurs lues, la
+  // mention indicative et le lien vers la fiche de la parcelle du Géoportail de l'urbanisme.
+  function rubriqueDonnees(parcelles) {
+    const parties = parcelles.flatMap((p) => {
+      const liste = noeud("dl", "fiche-regles-liste");
+      for (const [sujet, valeur] of [["Zonage", p.zonage], ...lignesParcellePlum(p)].filter(([, v]) => v)) {
+        liste.append(noeud("dt", "", sujet), noeud("dd", "", valeur));
+      }
+      const titre = noeud("p", "fiche-ligne fiche-zone");
+      titre.append(noeud("span", "fiche-libelle", `Section ${p.section} n° ${p.numero}`));
+      if (p.gpu) {
+        const lien = noeud("a", "fiche-lien", "Géoportail");
+        lien.href = p.gpu;
+        lien.target = "_blank";
+        lien.rel = "noopener";
+        titre.append(lien);
+      }
+      return [titre, liste];
+    });
+    return rubrique("Données de la parcelle", ...parties, noeud("p", "fiche-ligne fiche-mention", MENTION_PARCELLES_PLUM));
   }
 
   // Un échec de service remplace les rubriques par une seule ligne, sans titre de rubrique.

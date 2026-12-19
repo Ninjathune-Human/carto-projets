@@ -41,7 +41,7 @@ test("legende_adresses", () => {
 
 test("legende_parties", () => {
   // PLUm : le zonage seul ; PPR : les sous-couches de la carte, dans leur ordre.
-  assert.deepEqual(partiesLegende(par.plum), [{ service: PLUM, couche: 25 }]);
+  assert.deepEqual(partiesLegende(par.plum), [{ service: "https://cartes.nicecotedazur.org/inscrit2/rest/services/PLU/PLUm_Zonages/MapServer", couche: 1 }]);
   assert.deepEqual(partiesLegende(par.ppri), [{ service: PPR, couche: 2 }, { service: PPR, couche: 3 }]);
   // Service entier (cadastre) ; raster de bruit : la sous-couche dessinée (Lden) seule.
   assert.deepEqual(partiesLegende(par.cadastre), [{ service: par.cadastre.services[0].url, couche: null }]);

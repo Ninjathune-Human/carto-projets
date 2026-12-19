@@ -96,6 +96,29 @@ test("fiche_complete", () => {
   assert.equal(lien.rel, "noopener");
 });
 
+// Données du PLUm par parcelle (Métropole) : rubrique après les prescriptions, une parcelle par sous-titre,
+// ses données en liste, la mention indicative et le lien vers la fiche du Géoportail de l'urbanisme.
+test("fiche_parcelles_du_plum", () => {
+  const c = conteneurFactice();
+  const gpu = "https://www.geoportail-urbanisme.gouv.fr/map/parcel-info/06_027_000_000_AA_0326/";
+  creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [], prescriptions: [], commune: "06027", parcelles: [
+    { section: "AA", numero: 326, insee: "06027", commune: "Cagnes-sur-Mer", zonage: "UFc1 : zones pavillonnaires", hauteur: "7", emprise: "10",
+      reserve: "", marge: "", ebc: "", preemption: "", pprif: "B1 : (100%)", ppri: "", gpu },
+  ] } });
+  assert.deepEqual(titresDe(c), ["Zone", "Prescriptions", "Données de la parcelle"]);
+  const t = texteTotal(c);
+  for (const s of ["Section AA n° 326", "Zonage", "UFc1 : zones pavillonnaires", "Hauteur maximale", "7 m", "Emprise au sol", "10 %",
+    "PPR incendies de forêt", "B1 : 100 %", "Indicatif : données du PLUm par parcelle"]) assert.ok(t.includes(s), `${s} : ${t}`);
+  const liens = []; (function p(e) { if (e.tagName === "A") liens.push(e); for (const f of e.enfants ?? []) p(f); })(c);
+  assert.deepEqual(liens.map((l) => [l.textContent, l.href, l.target, l.rel]), [["Géoportail", gpu, "_blank", "noopener"]]);
+  // Sans donnée lue (service injoignable) ou hors parcelle : pas de rubrique.
+  for (const parcelles of [null, []]) {
+    const d = conteneurFactice();
+    creerFiche(d, { fermer() {} }).afficher({ plum: { zones: [], prescriptions: [], commune: null, parcelles } });
+    assert.deepEqual(titresDe(d), ["Zone", "Prescriptions"]);
+  }
+});
+
 test("fiche_sans_lien_sans_url", () => {
   const c = conteneurFactice();
   creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [{ code: "UB", libelle: "Zone urbaine", url: null }], prescriptions: [] } });

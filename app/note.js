@@ -11,6 +11,10 @@ import { enumeration, ficheReglement, tableauxDocument, ficheZonesPlum, elements
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
+import { tableauParcellesPlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
+
+/** Nombre de parcelles au plus dans le tableau des données du PLUm par parcelle de la note. */
+export const MAX_PARCELLES_NOTE = 30;
 
 const POUCE_M = 0.0254;
 const DPI = 96;
@@ -410,7 +414,7 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
  * `reglement` : fiche d'un document par son identifiant (app/reglements.js), remplaçable pour les essais ;
  * `altitude` : { min, max } du terrain en m NGF (lireEmprise), ou rien.
  */
-export function planNote({ etude, reglages, synthese, cadastre, date, reglement = ficheReglement, altitude = null }) {
+export function planNote({ etude, reglages, synthese, cadastre, date, reglement = ficheReglement, altitude = null, plumParcelles = null }) {
   const blocs = [];
   const dateTexte = FORMAT_DATE.format(date);
   const communes = texteCommunes(etude.communes);
@@ -515,6 +519,14 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
         if (doc.obligations.length) parDocument.push({ titre: doc.nomCourt, items: doc.obligations });
       }
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
+      // PLUm : données par parcelle publiées par la Métropole, indicatives, après la référence du règlement.
+      const parcelles = c.id === "plum" ? (plumParcelles?.parcelles ?? []) : [];
+      if (parcelles.length) {
+        blocs.push({ type: "tableau", ...tableauParcellesPlum(parcelles.slice(0, MAX_PARCELLES_NOTE)) },
+          { type: "paragraphe", texte: MENTION_PARCELLES_PLUM });
+        const reste = parcelles.length - MAX_PARCELLES_NOTE;
+        if (reste > 0) blocs.push({ type: "paragraphe", texte: `Données des ${reste} autres parcelles non reproduites ; elles se lisent au toucher sur la carte.` });
+      }
       for (const t of d) if (!dispositions.includes(t)) dispositions.push(t);
     }
     for (const x of enjeu.cartes) if (x.etat === "a-verifier" && !dispositions.includes(x.disposition)) dispositions.push(x.disposition);

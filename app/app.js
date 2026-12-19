@@ -778,7 +778,7 @@ async function produireNote(id) {
     const date = new Date();
     const docx = await chargerDocx();
     arreter();
-    const blob = await composerDocx(planNote({ etude: instantane, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date, altitude: resultat.altitude }), images, docx);
+    const blob = await composerDocx(planNote({ etude: instantane, reglages: reglagesArchitecte, synthese, cadastre: resultat.cadastre, date, altitude: resultat.altitude, plumParcelles: resultat.plumParcelles }), images, docx);
     arreter();
     telecharger(blob, nomFichierNote(instantane, date));
     if (presente(e)) {

@@ -16,13 +16,19 @@ import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
-const PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer";
+/** PLUm complet (zonage, prescriptions, informations), image en cache ; lu au toucher et sur l'emprise. */
+export const URL_PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm/MapServer";
+const PLUM = URL_PLUM;
 const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
 const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
 const BRUIT = SERVEUR + "heberge2/rest/services/Bruit/Cartographie_Bruit/MapServer"; // cartes de bruit stratégiques (rasters)
 const SOLAIRE = SERVEUR + "heberge2/rest/services/Environnement/Potentiel_Solaire/MapServer"; // points des toitures, sans unité documentée
+/** Zonage du PLUm en vigueur, dessiné par le serveur en couleurs par zone (service dynamique, sous-couche 1). */
+export const URL_ZONAGE_PLUM = SERVEUR + "inscrit2/rest/services/PLU/PLUm_Zonages/MapServer";
+/** Données du PLUm par parcelle (hauteur, emprise au sol, emplacements réservés, risques), publiées par la Métropole. */
+export const URL_PARCELLES_PLUM = SERVEUR + "heberge2/rest/services/PLU/PLUm_Parcelles_Data/MapServer/0";
 const ATTRIBUTION = "Métropole Nice Côte d'Azur";
 const ATTRIBUTION_PPR = "Métropole Nice Côte d'Azur ; DDTM";
 
@@ -217,7 +223,7 @@ const installationsGeorisques = (rendu) => ({ installations: URL_GEORISQUES_API,
  * - reserve : ce que la donnée ne couvre pas, rappelé quand la carte ne relève rien (voies ferrées).
  */
 export const CALQUES = [
-  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: PLUM, couches: COUCHES_PLUM, legende: [COUCHE_ZONAGE_PLUM] }], opacite: 0.8, attribution: ATTRIBUTION },
+  { id: "plum", nom: "PLUm", groupe: "Urbanisme", services: [{ url: URL_ZONAGE_PLUM, couches: [1], seules: true }, { url: PLUM, couches: COUCHES_PLUM, legende: [] }], opacite: 0.8, attribution: ATTRIBUTION },
   { id: "cadastre", nom: "Cadastre", groupe: "Urbanisme", services: [{ url: SERVEUR + "heberge2/rest/services/Cadastre/Cadastre/MapServer", traits: { couches: [5, 7, 8, 10], facteur: 2 } }], opacite: 1, attribution: null },
   // Calque seul : dessiné, jamais lu (ni unité ni méthode documentées) ; sa mention le dit dans la fiche du point.
   { id: "solaire", nom: "Potentiel solaire des toitures", groupe: "Urbanisme", services: [{ url: SOLAIRE }], opacite: 0.8, attribution: ATTRIBUTION,

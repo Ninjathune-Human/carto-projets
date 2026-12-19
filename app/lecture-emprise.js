@@ -3,13 +3,14 @@
 // échantillon de points), requêtes et lecture de toutes les cartes. Module pur, sans ArcGIS ; pendant
 // de lirePoint (app/lecture.js), dont il reprend les classements.
 
-import { CALQUES, COUCHES_PLUM, URL_GPU, typeWfs } from "./calques.js";
+import { CALQUES, COUCHES_PLUM, URL_GPU, URL_PLUM, typeWfs } from "./calques.js";
 import {
   CHAMPS_PARCELLE_GEO, MAX_ENTITES_GPU, lireService, lirePlum, lireGpu, lireParcellesCoupees, requeteGeorisques, corpsGeorisques, mesureSure, lireParCommunes, listeComplete, requeteIdentify,
 } from "./lecture.js";
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
 import { versWgs84 } from "./l93.js";
+import { requeteParcellesPlumEmprise, lireParcellesPlum } from "./parcelles-plum.js";
 
 const aireSignee = (anneau) => {
   let s = 0;
@@ -222,7 +223,6 @@ export function lireAltitude(json) {
 
 // ------------------------------------------------------------------ lecture de toutes les cartes
 
-const URL_PLUM = CALQUES.find((c) => c.id === "plum").services[0].url;
 /** Cartes lues aussi sur l'emprise élargie : leurs éléments proches portent `proche: true`. */
 export const CARTES_PROCHES = new Set(["natura2000", "znieff", "continuite"]);
 const ORDRE_RISQUES = Object.keys(CONTRAINTES_RISQUES);
@@ -306,7 +306,8 @@ function plusForte(listes) {
 /**
  * Lit toutes les cartes sur l'emprise (anneaux Lambert 93, déjà simplifiés) et, pour CARTES_PROCHES, sur
  * l'emprise élargie `elargie`. Ne rejette jamais. Rend plum { zones, prescriptions }, cadastre { parcelles },
- * altitude { min, max } (m NGF, au centre et aux sommets) ou { erreur: true }
+ * altitude { min, max } (m NGF, au centre et aux sommets) ou { erreur: true }, plumParcelles { parcelles }
+ * (données du PLUm par parcelle publiées par la Métropole, indicatives) ou { erreur: true }
  * et, pour chaque carte classée, { elements } ou { erreur: true } (une requête de la carte en échec
  * suffit). Géorisques : argiles et sismicité lues au centre et aux sommets (pointsEchantillon), la plus
  * forte exposition retenue ; objets recensés dans le rayon de l'emprise plus celui de la carte, mesurés
@@ -375,6 +376,7 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
     lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, avec), (j) => lirePlum(j, mesure))).then((r) => { resultat.plum = r; }),
     lireMesuree((avec, mesure) => lire(requeteParcellesEmprise(emprise, avec), (j) => ({ parcelles: lireParcellesCoupees(j, mesure) }))).then((r) => { resultat.cadastre = r; }),
     lire(requeteAltitude(pointsEchantillon(emprise)), lireAltitude).then((r) => { resultat.altitude = r; }),
+    lire(requeteParcellesPlumEmprise(emprise), (j) => ({ parcelles: lireParcellesPlum(j) })).then((r) => { resultat.plumParcelles = r; }),
   ];
   for (const c of CALQUES) {
     if (!c.classer) continue;

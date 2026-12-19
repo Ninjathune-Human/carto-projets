@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance, texteElement } from "../note.js";
+import { echelleVue, echelleSituation, echelleEcran, barreEchelle, resolutionEchelle, vuesNote, planNote, nomFichierNote, texteParcelles, orientation, texteDistance, texteElement, MAX_PARCELLES_NOTE } from "../note.js";
 import { syntheseEnjeux } from "../enjeux.js";
 import { lirePlum } from "../lecture.js";
 import { CALQUES } from "../calques.js";
 import { nouvelleEtude } from "../etude.js";
+import { MENTION_PARCELLES_PLUM } from "../parcelles-plum.js";
 
 test("echelles", () => {
   // Échelles sur le papier : la vue de 1 600 px est imprimée sur 17 cm.
@@ -459,6 +460,28 @@ test("plan_note_altitude", () => {
   assert.match(planNote({ ...entreesNote(resultat), altitude: { min: 12.04, max: 12.04 } }).map(texte).join("\n"), /^Altitude du terrain : 12,0 m NGF \(/m);
   for (const altitude of [undefined, { erreur: true }]) {
     assert.doesNotMatch(planNote({ ...entreesNote(resultat), altitude }).map(texte).join("\n"), /Altitude du terrain/);
+  }
+});
+
+// Données du PLUm par parcelle (Métropole) : tableau indicatif sous le PLUm, dans l'urbanisme ; au-delà de
+// MAX_PARCELLES_NOTE parcelles, les suivantes sont comptées, pas reproduites.
+test("plan_note_parcelles_du_plum", () => {
+  const resultat = resultatEssai();
+  const p = (numero) => ({ section: "KX", numero, insee: "06088", commune: "Nice", zonage: "UEl : zone urbaine", hauteur: "12", emprise: "",
+    reserve: "", marge: "", ebc: "", preemption: "", pprif: "", ppri: "", gpu: "" });
+  const urba = (plumParcelles) => section(planNote({ ...entreesNote(resultat), plumParcelles }), "1 – Urbanisme", "2 – Biodiversité et milieux naturels");
+  let blocs = urba({ parcelles: [p(135), p(136)] });
+  const t = blocs.find((b) => b.type === "tableau" && b.titre.startsWith("Données du PLUm par parcelle"));
+  assert.deepEqual(t.lignes, [["KX 135", "UEl : zone urbaine", "12 m", "", ""], ["KX 136", "UEl : zone urbaine", "12 m", "", ""]]);
+  const apres = blocs[blocs.indexOf(t) + 1];
+  assert.equal(apres.texte, MENTION_PARCELLES_PLUM);
+  const avant = blocs.slice(0, blocs.indexOf(t)).map(texte).join("\n");
+  assert.match(avant, /^PLUm :$/m, "après le PLUm");
+  blocs = urba({ parcelles: Array.from({ length: MAX_PARCELLES_NOTE + 3 }, (_, i) => p(i + 1)) });
+  assert.equal(blocs.find((b) => b.type === "tableau" && b.titre.startsWith("Données du PLUm")).lignes.length, MAX_PARCELLES_NOTE);
+  assert.match(blocs.map(texte).join("\n"), /Données des 3 autres parcelles non reproduites ; elles se lisent au toucher sur la carte\./);
+  for (const plumParcelles of [undefined, { erreur: true }, { parcelles: [] }]) {
+    assert.ok(!urba(plumParcelles).some((b) => b.type === "tableau" && b.titre.startsWith("Données du PLUm")));
   }
 });
 

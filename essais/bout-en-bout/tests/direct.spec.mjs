@@ -58,11 +58,12 @@ test("recherche réelle d'une adresse, de bout en bout", async ({ page }) => {
   await expect(page.locator("#recherche-etat")).toContainText("Avenue de Nice", { timeout: 30_000 });
 });
 
-// Légendes réelles : celle du PLUm (zonage, sous-couche 25) et celle des PPR, lues depuis une page (CORS) ;
+// Légendes réelles : celle du zonage du PLUm en couleurs (PLUm_Zonages, sous-couche 1, une entrée par zone)
+// et celle des PPR, lues depuis une page (CORS) ;
 // images de légende du WMS de Géorisques (GetLegendGraphic) pour chaque couche dessinée en image.
 test("légendes réelles : services de la Métropole", async ({ page }) => {
   await page.goto("./");
-  for (const [service, couches] of [["heberge2/rest/services/PLU/PLUm/MapServer", [25]], ["heberge/rest/services/PPR/MapServer", [2, 3, 4, 5, 6, 7, 9, 10]]]) {
+  for (const [service, couches] of [["inscrit2/rest/services/PLU/PLUm_Zonages/MapServer", [1]], ["heberge/rest/services/PPR/MapServer", [2, 3, 4, 5, 6, 7, 9, 10]]]) {
     const lu = await page.evaluate(async (a) => {
       try {
         const j = await (await fetch(a)).json();
@@ -82,6 +83,23 @@ test("légendes réelles : services de la Métropole", async ({ page }) => {
       expect(c[2]).toBe(true);
     }
   }
+});
+
+// Données réelles du PLUm par parcelle (Métropole), lues depuis une page (CORS) : à un sommet de la parcelle
+// AA 326 de Cagnes-sur-Mer (zone UFc1, relevée le 19 décembre 2026), la parcelle est rendue et lisible.
+test("données réelles du PLUm par parcelle", async ({ page }) => {
+  await page.goto("./");
+  const { requeteParcellesPlumPoint, lireParcellesPlum } = await import("../../../app/parcelles-plum.js");
+  const json = await page.evaluate(async (a) => {
+    try { return await (await fetch(a)).json(); } catch (e) { return { erreur: String(e) }; }
+  }, requeteParcellesPlumPoint([1033483.98, 6295049.96]));
+  const parcelles = lireParcellesPlum(json);
+  console.log(`parcelles : ${JSON.stringify(parcelles)}`);
+  const aa = parcelles.find((p) => p.section === "AA" && p.numero === 326);
+  expect(aa, "parcelle AA 326").toBeTruthy();
+  expect(aa.zonage).toMatch(/^UFc1/);
+  expect(aa.insee).toBe("06027");
+  expect(aa.hauteur).toBe("7");
 });
 
 test("légendes réelles : images du WMS de Géorisques", async ({ page }) => {
