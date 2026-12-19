@@ -13,6 +13,7 @@ import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
 import { tableauParcellesPlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
 import { proceduresDesCommunes, texteProcedures } from "./procedures-plum.js";
+import { derogationsDesCommunes, texteDerogations } from "./derogations-plum.js";
 
 /** Nombre de parcelles au plus dans le tableau des données du PLUm par parcelle de la note. */
 export const MAX_PARCELLES_NOTE = 30;
@@ -521,8 +522,12 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
       }
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
       // PLUm : procédures propres aux communes de l'étude (déclarations de projet, mises en compatibilité).
-      const procedures = c.id === "plum" ? texteProcedures(proceduresDesCommunes(etude.communes.map((x) => x.code).filter(Boolean))) : "";
+      // et études dérogatoires (discontinuité loi Montagne, UTN…) des mêmes communes.
+      const codesCommunes = etude.communes.map((x) => x.code).filter(Boolean);
+      const procedures = c.id === "plum" ? texteProcedures(proceduresDesCommunes(codesCommunes)) : "";
       if (procedures) blocs.push({ type: "paragraphe", texte: procedures });
+      const derogations = c.id === "plum" ? texteDerogations(derogationsDesCommunes(codesCommunes)) : "";
+      if (derogations) blocs.push({ type: "paragraphe", texte: derogations });
       // PLUm : données par parcelle publiées par la Métropole, indicatives, après la référence du règlement.
       const parcelles = c.id === "plum" ? (plumParcelles?.parcelles ?? []) : [];
       if (parcelles.length) {
