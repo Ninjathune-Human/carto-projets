@@ -449,7 +449,7 @@ test("fiche_regles_zone_plum_commune", () => {
 
 test("fiche_regles_zone_sans_fiche", () => {
   const c = conteneurFactice();
-  creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [{ code: "UAa", libelle: "Zone UAa", url: null }], prescriptions: [], commune: "06088" } });
+  creerFiche(c, { fermer() {} }).afficher({ plum: { zones: [{ code: "UEb", libelle: "Zone UEb", url: null }], prescriptions: [], commune: "06088" } });
   assert.equal(regles(c), null);
 });
 

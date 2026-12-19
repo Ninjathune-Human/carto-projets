@@ -277,9 +277,14 @@ const NICE = { code: "06088", nom: "Nice" };
 const ZONES_PLUM = ["UAc", "UBe", "UCf", "UDc", "UDf", "UDh", "UEa", "UEc", "UEd", "UEn", "UEp", "UEq",
   "UFb2", "UFb4", "UFb7", "UFc1", "ULd", "UMd", "UPh", "UPm1", "UZa6", "UZc", "UZd1", "2AU",
   "Aa", "Ac", "Na", "Nb", "Nc", "Nd", "Ne", "Nf", "Nlr", "Nn", "Np"];
+// Tome 1 : tous les codes UA à UD du plan de zonage (service PLU/PLUm_Zonages, secteurs numérotés compris).
+const ZONES_T1 = ["UAa", "UAb", "UAc", "UAd", "UAe", "UAf", "UBa", "UBb", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UBb${n}`),
+  "UBc", "UBd", "UBd1", "UBd2", "UBe", "UBf", "UBg", "UBh", "UBi", "UBj", "UBj1", "UBj2", "UBk", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `UBl${n}`),
+  "UCa", "UCb", "UCc", "UCd", "UCe", "UCf", "UCg", "UCh", "UCi", "UDa", "UDb", "UDc", "UDd", "UDe", "UDf", "UDg", "UDh"];
+const TOUTES_ZONES = [...ZONES_T1, ...ZONES_PLUM.filter((c) => !ZONES_T1.includes(c))];
 
 test("reglement_plum_forme", () => {
-  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), ZONES_PLUM);
+  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), TOUTES_ZONES);
   assert.match(REGLEMENT_PLUM.approbation, /modification simplifiée n° 3 du 11 juillet 2025/);
   assert.match(REGLEMENT_PLUM.approbation, /27 juillet 2026/);
   assert.equal(REGLEMENT_PLUM.lien, "https://www.nicecotedazur.org/services/urbanisme/plum/plu-metropolitain-en-vigueur/");
@@ -288,7 +293,7 @@ test("reglement_plum_forme", () => {
     "Espaces verts et abords", "Stationnement", "Performance énergétique", "Équipements d'intérêt collectif et services publics"]);
   // Chaque fiche tirée du règlement est saine : sujets connus, articles cités, pas de tiret cadratin.
   for (const communes of [[CAGNES], [NICE], []]) {
-    const { fiche } = ficheZonesPlum(ZONES_PLUM, communes);
+    const { fiche } = ficheZonesPlum(TOUTES_ZONES, communes);
     assert.deepEqual(problemesFiche(fiche), [], communes.map((c) => c.nom).join());
   }
   // Chaque sous-zone dit au moins ses destinations, son gabarit, ses implantations et son stationnement.
@@ -305,6 +310,18 @@ test("reglement_plum_forme", () => {
       for (const t of [...Object.values(c.dispositions), ...c.obligations]) assert.match(t, REFERENCE, t.slice(0, 40));
     }
   }
+});
+
+// Tome 1 (lot 1) : quelques règles relues contre le texte, une par famille de fiches.
+test("reglement_plum_tome1_fidele", () => {
+  const zone = (code, communes) => ficheZonesPlum([code], communes).fiche.zones[code];
+  assert.match(zone("UDe", [{ code: "06157", nom: "Vence" }]).dispositions.Stationnement, /À Vence : .*moins de 40 m² de surface de plancher/);
+  assert.match(zone("UDa", [NICE]).dispositions["Destinations interdites"], /entrepôts \(sauf à Nice\)/);
+  assert.match(zone("UBb9", []).dispositions["Implantation par rapport aux voies"], /1,20 m de saillie/);
+  assert.match(zone("UAb", []).dispositions.Hauteur, /communes du Haut-Pays, hors Isola/);
+  // Secteurs : ils reprennent leur sous-zone (sens propre, règles de la sous-zone).
+  assert.match(zone("UBl3", []).sens, /UBl3/);
+  assert.equal(zone("UBb5", []).dispositions["Destinations interdites"], zone("UBb", []).dispositions["Destinations interdites"]);
 });
 
 test("reglement_plum_cagnes", () => {
