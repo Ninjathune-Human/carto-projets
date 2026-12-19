@@ -285,7 +285,13 @@ const ZONES_T1 = ["UAa", "UAb", "UAc", "UAd", "UAe", "UAf", "UBa", "UBb", ...[1,
 const ZONES_T2 = ["UEa", "UEb", "UEc", "UEd", "UEe", "UEf", "UEg", "UEh", "UEi", "UEj", "UEk", "UEk1", "UEl", "UEm", "UEm1", "UEn", "UEp", "UEq", "UEr",
   ...[1, 2, 3, 4].map((n) => `UFa${n}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UFb${n}`), ...[1, 2, 3, 4, 5, 6].map((n) => `UFc${n}`), "UFd1", "UFd2", "UFd3",
   "ULa", "ULb", "ULc", "ULd", "UMa", "UMb", "UMc", "UMd", "UMe"];
-const TOUTES_ZONES = [...new Set([...ZONES_T1, ...ZONES_T2, ...ZONES_PLUM])];
+// Tome 3 : tous les codes UP, US, UT, UZ, 1AU, 2AU du plan de zonage.
+const ZONES_T3 = ["UPa", "UPa1", "UPb", "UPbr", "UPc", "UPd", "UPf", "UPg1", "UPh", "UPi", "UPj", "UPj1", "UPj2", "UPk",
+  "UPm1", "UPm2", "UPm3", "UPm4", "UPn", "UPo1", "UPo2", "UPps", "UPv", "US",
+  "UTa", "UTb", "UTc", "UTd", "UTe", "UTf", "UTg", "UTh", "UTj", "UTk", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `UTm${n}`),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UZa${n}`), ...[1, 2, 3, 4, 5, 6, 7].map((n) => `UZb${n}`), "UZc", "UZd1", "UZd2", "UZd3", "UZd4", "UZe",
+  "1AUa", "1AUb", "1AUc1", "1AUc2", "1AUc3", "1AUc4", "1AUd", "1AUe", "1AUph", "2AU"];
+const TOUTES_ZONES = [...new Set([...ZONES_T1, ...ZONES_T2, ...ZONES_T3, ...ZONES_PLUM])];
 await chargerZonesPlum(TOUTES_ZONES); // fiches par tome, chargées à la demande
 
 test("reglement_plum_forme", () => {
@@ -336,6 +342,15 @@ test("reglement_plum_tome2_fidele", () => {
   assert.match(zone("UFb8", [{ code: "06157", nom: "Vence" }]).dispositions.Stationnement, /À Vence : .*moins de 60 m², 2 places par logement de plus de 60/);
   assert.match(zone("UMc", [{ code: "06032", nom: "Cap-d'Ail" }]).dispositions.Hauteur, /À Cap-d'Ail : 7 m à l'égout ou R\+1 au plus/);
   assert.deepEqual(Object.keys(zone("UFd2", []).communes ?? {}), []);
+});
+
+// Tome 3 (lot 3) : quelques règles relues contre le texte.
+test("reglement_plum_tome3_fidele", () => {
+  const zone = (code) => ficheZonesPlum([code], []).fiche.zones[code];
+  assert.match(zone("UTm1").dispositions.Hauteur, /^25 m à l'égout, hauteur frontale de 50 m au plus/);
+  assert.match(zone("UZb4").dispositions["Emprise au sol"], /^75 % au plus/);
+  assert.match(zone("1AUc4").dispositions.Hauteur, /^21,50 m à l'égout et 25 m au faîtage/);
+  assert.match(zone("UPg1").dispositions.Hauteur, /sur 30 % au plus du terrain d'assiette du projet, 55 m/);
 });
 
 test("reglement_plum_cagnes", () => {
