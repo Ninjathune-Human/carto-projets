@@ -11,6 +11,7 @@ import { lirePrescription, clePrescription } from "./plum.js";
 import { versWgs84 } from "./l93.js";
 import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
+import { chargerZonesPlum } from "./reglements-plum.js";
 import { requeteParcellesPlumPoint, lireParcellesPlum } from "./parcelles-plum.js";
 
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
@@ -409,7 +410,8 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
       lireService(fetchFn, requeteIdentifyPlum(URL_PLUM, point), lirePlum, delai, signal),
       lireService(fetchFn, requeteCommune(point), codeCommune, delai, signal),
       lireService(fetchFn, requeteParcellesPlumPoint(point), lireParcellesPlum, delai, signal),
-    ]).then(([r, commune, parcelles]) => {
+    ]).then(async ([r, commune, parcelles]) => {
+      if (!r.erreur) await chargerZonesPlum(r.zones.map((z) => z.code)); // fiches de règlement des zones lues
       resultat.plum = r.erreur ? r
         : { ...r, commune: typeof commune === "string" && commune ? commune : null, parcelles: Array.isArray(parcelles) ? parcelles : null };
     }));

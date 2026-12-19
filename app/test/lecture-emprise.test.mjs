@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { REGLEMENT_PLUM } from "../reglements-plum.js";
 import {
   simplifierAnneaux, versWkt, centreAnneaux, pointsEchantillon, rayonEmprise,
   requeteFormulaire, requeteIdentifyEmprise, requeteParcellesEmprise, requeteGpuEmprise, lireEmprise, lireAltitude, elementsMesures, mesurerRecenses,
@@ -120,7 +121,8 @@ function fetchEmprise() {
   const f = async (adresse, options) => {
     appels.push(adresse);
     if (adresse.includes("/PLUm/MapServer/identify")) {
-      return json({ results: [{ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "Zone urbaine", URLFIC: "" } }] });
+      return json({ results: [{ layerId: 25, attributes: { LIBELLE: "UEl", LIBELONG: "Zone urbaine", URLFIC: "" } },
+        { layerId: 25, attributes: { LIBELLE: "UDg", LIBELONG: "Zone urbaine", URLFIC: "" } }] });
     }
     if (adresse.includes("/PLUm_Parcelles_Data/MapServer/0/query")) {
       return json({ features: [{ attributes: { SECT_CAD: "   KX", PARCELLE: 135, CODE_INSEE: "06088", COMMUNE: "NICE", LIB_TAUX: "UEl : zone urbaine", HAUTEUR_MAX: "12", CES: "Non réglementé" } }] });
@@ -170,6 +172,8 @@ test("lire_emprise", async () => {
   const r = await lireEmprise({ emprise: EMPRISE, elargie: ELARGIE, fetch: f, delai: 1000 });
   const classees = CALQUES.filter((c) => c.classer).map((c) => c.id);
   assert.deepEqual(Object.keys(r).sort(), ["altitude", "cadastre", "plum", "plumParcelles", ...classees].sort());
+  // Fiches de règlement des zones lues, chargées avec la lecture (module du tome 1 pour UDg).
+  assert.match(REGLEMENT_PLUM.zones.UDg.sens, /UDg/);
   // Données du PLUm par parcelle (Métropole), indicatives : une ligne par parcelle de l'emprise.
   assert.deepEqual(r.plumParcelles.parcelles.map((p) => [p.section, p.numero, p.zonage, p.hauteur]), [["KX", 135, "UEl : zone urbaine", "12"]]);
   // Altitude du terrain (IGN) au centre et aux sommets ; une valeur absente (-99999) est écartée.
@@ -180,7 +184,7 @@ test("lire_emprise", async () => {
   assert.match(alti.searchParams.get("lon").split("|")[0], /^7\.\d{6}$/);
   assert.match(alti.searchParams.get("lat").split("|")[0], /^43\.\d{6}$/);
   assert.deepEqual(r.altitude, { min: 6.27, max: 10.27 });
-  assert.deepEqual(r.plum.zones.map((z) => z.code), ["UEl"]);
+  assert.deepEqual(r.plum.zones.map((z) => z.code), ["UEl", "UDg"]);
   assert.deepEqual(r.cadastre.parcelles.map((p) => p.ident), ["060088KX0135"]);
   assert.deepEqual(r.monuments, { erreur: true }, "une couche en échec");
   assert.deepEqual(r.sites, { elements: [] });
