@@ -498,6 +498,18 @@ test("plan_note_procedures_du_plum", () => {
   assert.ok(!urba([{ code: "06033", nom: "Eze" }]).some((t) => /^Procédures? du PLUm propres? à la commune/.test(t)));
 });
 
+// Études dérogatoires (loi Montagne, UTN…) des communes de l'étude : une phrase après les procédures.
+test("plan_note_derogations_du_plum", () => {
+  const resultat = resultatEssai();
+  const urba = (communes) => section(planNote(entreesNote(resultat, { communes })), "1 – Urbanisme", "2 – Biodiversité et milieux naturels").map(texte);
+  const lignes = urba([{ code: "06122", nom: "Saint-Jeannet" }]);
+  const i = lignes.findIndex((t) => t.startsWith("Étude dérogatoire ou dossier propre à la commune"));
+  assert.ok(i > 0, lignes.join("\n"));
+  assert.match(lignes[i], /« Coteaux du Var »/);
+  assert.match(lignes[i - 1], /^Référence : Plan local d'urbanisme métropolitain/);
+  assert.ok(!urba([{ code: "06027", nom: "Cagnes-sur-Mer" }]).some((t) => /^Études? dérogatoires?/.test(t)));
+});
+
 test("plan_note_plum_detaille", () => {
   const p = (couche, nom, o = {}) => prescription(couche, nom, { date: "20191025", ...o });
   const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
