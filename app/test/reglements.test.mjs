@@ -291,7 +291,10 @@ const ZONES_T3 = ["UPa", "UPa1", "UPb", "UPbr", "UPc", "UPd", "UPf", "UPg1", "UP
   "UTa", "UTb", "UTc", "UTd", "UTe", "UTf", "UTg", "UTh", "UTj", "UTk", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `UTm${n}`),
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `UZa${n}`), ...[1, 2, 3, 4, 5, 6, 7].map((n) => `UZb${n}`), "UZc", "UZd1", "UZd2", "UZd3", "UZd4", "UZe",
   "1AUa", "1AUb", "1AUc1", "1AUc2", "1AUc3", "1AUc4", "1AUd", "1AUe", "1AUph", "2AU"];
-const TOUTES_ZONES = [...new Set([...ZONES_T1, ...ZONES_T2, ...ZONES_T3, ...ZONES_PLUM])];
+// Tome 4 : tous les codes A et N du plan de zonage.
+const ZONES_T4 = ["Aa", "Ab", "Ac", "Ae", "Na", "Nap", "Nb", "Nc", "Ncp", "Nd", "Ne", "Nf", "Nh1", "Nh2", "Nh3",
+  "Nj", "Njp", "Nlr", "Nm", "Nml", "Nn", "Np", "Ns", "Nt1", "Nt2"];
+const TOUTES_ZONES = [...new Set([...ZONES_T1, ...ZONES_T2, ...ZONES_T3, ...ZONES_T4, ...ZONES_PLUM])];
 await chargerZonesPlum(TOUTES_ZONES); // fiches par tome, chargées à la demande
 
 test("reglement_plum_forme", () => {
@@ -353,14 +356,22 @@ test("reglement_plum_tome3_fidele", () => {
   assert.match(zone("UPg1").dispositions.Hauteur, /sur 30 % au plus du terrain d'assiette du projet, 55 m/);
 });
 
+// Les 204 codes du plan de zonage (service PLU/PLUm_Zonages, 19 décembre 2026) ont tous leur fiche.
+test("reglement_plum_tous_les_codes", () => {
+  assert.equal(TOUTES_ZONES.length, 204);
+  for (const code of TOUTES_ZONES) assert.ok(ficheZonesPlum([code], []).fiche, code);
+  assert.match(ficheZonesPlum(["Ncp"], []).fiche.zones.Ncp.dispositions["Destinations interdites"], /piscines/i);
+  assert.match(ficheZonesPlum(["Ab"], []).fiche.zones.Ab.dispositions.Hauteur, /^7 m à l'égout/);
+});
+
 test("reglement_plum_cagnes", () => {
-  // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les sous-zones absentes de la commune (Ab, Ns) et un code inconnu (UXa)
+  // Les trente-cinq zones de Cagnes-sur-Mer ont leur fiche ; les codes inconnus (UXa, UXb, NXc)
   // n'en ont pas.
-  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "Ab", "Ns", "UXa"], [CAGNES]);
+  const { fiche, codes, sansSpecificites } = ficheZonesPlum([...ZONES_PLUM, "UXa", "UXb", "NXc"], [CAGNES]);
   assert.deepEqual(codes, ZONES_PLUM);
   assert.deepEqual(Object.keys(fiche.zones), ZONES_PLUM);
   assert.deepEqual(sansSpecificites, []);
-  for (const code of ["Ab", "Ns", "UXa"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
+  for (const code of ["UXa", "UXb", "NXc"]) assert.equal(ficheZonesPlum([code], [CAGNES]).fiche, null, code);
 });
 
 test("reglement_plum_fidele_cagnes", () => {
