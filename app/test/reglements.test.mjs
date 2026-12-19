@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { REFERENCE, ficheReglement, problemesFiche, tableauxDocument, ficheZonesPlum } from "../reglements.js";
-import { REGLEMENT_PLUM } from "../reglements-plum.js";
+import { REGLEMENT_PLUM, chargerZonesPlum } from "../reglements-plum.js";
 
 // Fiche d'essai : deux familles, une zone sans disposition (NR), « Espaces verts » rempli en B3 seulement.
 const FICHE = {
@@ -282,9 +282,10 @@ const ZONES_T1 = ["UAa", "UAb", "UAc", "UAd", "UAe", "UAf", "UBa", "UBb", ...[1,
   "UBc", "UBd", "UBd1", "UBd2", "UBe", "UBf", "UBg", "UBh", "UBi", "UBj", "UBj1", "UBj2", "UBk", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `UBl${n}`),
   "UCa", "UCb", "UCc", "UCd", "UCe", "UCf", "UCg", "UCh", "UCi", "UDa", "UDb", "UDc", "UDd", "UDe", "UDf", "UDg", "UDh"];
 const TOUTES_ZONES = [...ZONES_T1, ...ZONES_PLUM.filter((c) => !ZONES_T1.includes(c))];
+await chargerZonesPlum(TOUTES_ZONES); // fiches par tome, chargées à la demande
 
 test("reglement_plum_forme", () => {
-  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones), TOUTES_ZONES);
+  assert.deepEqual(Object.keys(REGLEMENT_PLUM.zones).sort(), [...TOUTES_ZONES].sort());
   assert.match(REGLEMENT_PLUM.approbation, /modification simplifiée n° 3 du 11 juillet 2025/);
   assert.match(REGLEMENT_PLUM.approbation, /27 juillet 2026/);
   assert.equal(REGLEMENT_PLUM.lien, "https://www.nicecotedazur.org/services/urbanisme/plum/plu-metropolitain-en-vigueur/");

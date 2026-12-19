@@ -6,6 +6,7 @@ import {
   requeteCommune, requeteCommunes, lireParCommunes,
 } from "../lecture.js";
 import { versL93 } from "../l93.js";
+import { REGLEMENT_PLUM } from "../reglements-plum.js";
 import { CALQUES, COUCHES_PLUM, URL_PLUM, URL_PARCELLES_PLUM } from "../calques.js";
 
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
@@ -172,6 +173,16 @@ test("lire_point_commune_du_plum", async () => {
 
 // Le PLUm lu au point porte aussi les données de la parcelle publiées par la Métropole (indicatives) ;
 // service illisible ou injoignable : null, le PLUm reste lu.
+// Les fiches de règlement des zones lues sont chargées avec la lecture (modules par tome, à la demande) :
+// la fiche du point et la note les trouvent ensuite.
+test("lire_point_charge_les_fiches_des_zones", async () => {
+  assert.ok(!("UCa" in REGLEMENT_PLUM.zones), "fiche du tome 1 pas encore chargée");
+  const plum = { results: [{ ...ZONE, attributes: { ...ZONE.attributes, LIBELLE: "UCa" } }] };
+  const r = await lirePoint({ point: POINT, calques: ["plum"], fetch: fetchFactice({ plum: ok(plum), cadastre: ok(REPONSE_CADASTRE) }) });
+  assert.deepEqual(r.plum.zones.map((z) => z.code), ["UCa"]);
+  assert.match(REGLEMENT_PLUM.zones.UCa.sens, /UCa/);
+});
+
 test("lire_point_parcelles_du_plum", async () => {
   const parcelle = { attributes: { SECT_CAD: "   AA", PARCELLE: 326, CODE_INSEE: "06027", COMMUNE: "CAGNES-SUR-MER",
     LIB_TAUX: "UFc1 : zones pavillonnaires", HAUTEUR_MAX: "7", CES: "10" } };

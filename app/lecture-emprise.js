@@ -10,6 +10,7 @@ import {
 import { DELAI_FOND_MS } from "./fonds.js";
 import { CONTRAINTES_RISQUES } from "./risques.js";
 import { versWgs84 } from "./l93.js";
+import { chargerZonesPlum } from "./reglements-plum.js";
 import { requeteParcellesPlumEmprise, lireParcellesPlum } from "./parcelles-plum.js";
 
 const aireSignee = (anneau) => {
@@ -373,7 +374,10 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
 
   const resultat = {};
   const taches = [
-    lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, avec), (j) => lirePlum(j, mesure))).then((r) => { resultat.plum = r; }),
+    lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, avec), (j) => lirePlum(j, mesure))).then(async (r) => {
+      if (!r.erreur) await chargerZonesPlum(r.zones.map((z) => z.code)); // fiches de règlement des zones lues
+      resultat.plum = r;
+    }),
     lireMesuree((avec, mesure) => lire(requeteParcellesEmprise(emprise, avec), (j) => ({ parcelles: lireParcellesCoupees(j, mesure) }))).then((r) => { resultat.cadastre = r; }),
     lire(requeteAltitude(pointsEchantillon(emprise)), lireAltitude).then((r) => { resultat.altitude = r; }),
     lire(requeteParcellesPlumEmprise(emprise), (j) => ({ parcelles: lireParcellesPlum(j) })).then((r) => { resultat.plumParcelles = r; }),

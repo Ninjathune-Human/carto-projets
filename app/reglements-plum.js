@@ -24,10 +24,6 @@ const GENERALES = {
 import {
   RISQUES_ET_BRUIT, CONDITIONS_RISQUES_ET_BRUIT, NAPPE_DU_VAR, MIXITE_REGLES, MIXITE, COURS_D_EAU, TOITURES_TERRASSES, CLIMATISEURS, CLOTURES, DEMOLITION_SECTEURS, DEMOLITION_CAGNES, EQUIPEMENTS_HORS_2_2, SOUTENEMENTS_TRANSPORT, ARTICLE_2_2_CAGNES, BDM_CAGNES, T1_T2, VELOS_CAGNES, RETRAIT_CAGNES, O_OAP, O_COMPOSTAGE, O_PLUVIAL, O_AUTOROUTE, O_BDM, O_T1_T2, O_PLEINE_TERRE_40, A8_BRETELLES, INTERDITS_A_N, ASPECT_A_N, ARTICLE_2_2_OMBRIERES_CAGNES, O_A8_BRETELLES, O_COURS_D_EAU,
 } from "./reglements-plum-communs.js";
-import { ZONES as T1_UA } from "./reglements-plum-t1-ua.js";
-import { ZONES as T1_UB1 } from "./reglements-plum-t1-ub1.js";
-import { ZONES as T1_UB2 } from "./reglements-plum-t1-ub2.js";
-import { ZONES as T1_UCD } from "./reglements-plum-t1-ucd.js";
 
 // Sous-zone UPh, zone de projets (tome 3, pages 109 à 119).
 const UPH = {
@@ -1464,12 +1460,37 @@ export const REGLEMENT_PLUM = {
   sujets: SUJETS,
   generales: GENERALES,
   zones: {
-    // Tome 1 : zones UA à UD, rangées par code.
-    ...Object.fromEntries(Object.entries({ ...T1_UA, UAc: UAC, ...T1_UB1, UBe: UBE, ...T1_UB2, ...T1_UCD, UCf: UCF, UDc: UDC, UDf: UDF, UDh: UDH })
-      .sort(([a], [b]) => a.localeCompare(b, "fr", { numeric: true }))),
+    UAc: UAC, UBe: UBE, UCf: UCF, UDc: UDC, UDf: UDF, UDh: UDH,
     UEa: UEA, UEc: UEC, UEd: UED, UEn: UEN, UEp: UEP, UEq: UEQ,
     UFb2: UFB2, UFb4: UFB4, UFb7: UFB7, UFc1: UFC1, ULd: ULD, UMd: UMD,
     UPh: UPH, UPm1: UPM1, UZa6: UZA6, UZc: UZC, UZd1: UZD1, "2AU": Z2AU,
     Aa: AA, Ac: AC, Na: NA, Nb: NB, Nc: NC, Nd: ND, Ne: NE, Nf: NF, Nlr: NLR, Nn: NN, Np: NP,
   },
 };
+
+// Fiches par tome, chargées à la demande (le corpus complet pèse plusieurs centaines de Ko) : famille de codes
+// du plan de zonage → module. Les fiches de base ci-dessus restent prioritaires.
+const MODULES_ZONES = [
+  [/^UA/, () => import("./reglements-plum-t1-ua.js")],
+  [/^UB[a-d]/, () => import("./reglements-plum-t1-ub1.js")],
+  [/^UB[f-l]/, () => import("./reglements-plum-t1-ub2.js")],
+  [/^U[CD]/, () => import("./reglements-plum-t1-ucd.js")],
+];
+const chargements = new Map();
+
+/**
+ * Charge les fiches des codes de zone qui ne sont pas encore au corpus (une fois par module) et les ajoute à
+ * REGLEMENT_PLUM.zones. Ne lève pas : un module injoignable sera retenté au prochain appel, la zone restant
+ * sans fiche d'ici là.
+ */
+export async function chargerZonesPlum(codes) {
+  const utiles = MODULES_ZONES.filter(([famille]) => codes.some((c) => famille.test(c) && !(c in REGLEMENT_PLUM.zones)));
+  await Promise.all(utiles.map(([famille, charger]) => {
+    if (!chargements.has(famille)) {
+      chargements.set(famille, charger().then(({ ZONES }) => {
+        for (const [code, fiche] of Object.entries(ZONES)) if (!(code in REGLEMENT_PLUM.zones)) REGLEMENT_PLUM.zones[code] = fiche;
+      }, () => { chargements.delete(famille); }));
+    }
+    return chargements.get(famille);
+  }));
+}
