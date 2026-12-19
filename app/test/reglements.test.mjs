@@ -787,3 +787,20 @@ test("reglement_plum_parties", () => {
   // Autre commune : la règle de la sous-zone seule.
   assert.deepEqual(ficheZonesPlum(["UPh"], [NICE]).fiche.zones.UPh.parties.Hauteur, [zone]);
 });
+
+// Contradictions du règlement non tranchées (document des passages ambigus) : signalées en obligation,
+// à confirmer auprès de la Métropole ; celles d'une commune seulement quand la commune est touchée.
+test("reglement_plum_contradictions", () => {
+  const obligations = (code, communes = []) => ficheZonesPlum([code], communes).fiche.zones[code].obligations;
+  const signalee = (o) => /^Règlement contradictoire .* : règle à confirmer auprès de la Métropole avant le dépôt \(art\./.test(o);
+  for (const code of ["UBb", "UFb9", "UFc6", "UTe", "Nm", "UZb1", "UZe"]) assert.equal(obligations(code).filter(signalee).length, 1, code);
+  assert.match(obligations("UFc6").find(signalee), /0,80 m .* 0,50 m/);
+  const COLOMARS = { code: "06046", nom: "Colomars" };
+  assert.equal(obligations("UFa4").filter(signalee).length, 0, "Colomars non touchée");
+  assert.equal(obligations("UFa4", [COLOMARS]).filter(signalee).length, 1);
+  assert.equal(obligations("UFa4", [COLOMARS, CAGNES]).filter((o) => /^À Colomars : règlement contradictoire/.test(o)).length, 1, "préfixe de commune");
+  for (const code of ["UPi", "UPk"]) assert.equal(obligations(code, [{ code: "06033", nom: "Carros" }]).filter(signalee).length, 1, code);
+  assert.equal(obligations("UEa", [{ code: "06159", nom: "Villefranche-sur-Mer" }]).filter(signalee).length, 1);
+  assert.equal(obligations("UBa").filter(signalee).length, 0, "zone sans contradiction");
+  for (const communes of [[CAGNES], [NICE], []]) assert.deepEqual(problemesFiche(ficheZonesPlum(TOUTES_ZONES, communes).fiche), []);
+});
