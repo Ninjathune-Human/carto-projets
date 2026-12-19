@@ -1484,6 +1484,8 @@ const MODULES_ZONES = [
   [/^UT/, () => import("./reglements-plum-t3-ut.js")],
   [/^UZ/, () => import("./reglements-plum-t3-uz.js")],
   [/^1AU/, () => import("./reglements-plum-t3-au.js")],
+  [/^(A[be]|Nap|Ncp|Nh)/, () => import("./reglements-plum-t4-1.js")],
+  [/^N[jmst]/, () => import("./reglements-plum-t4-2.js")],
 ];
 const chargements = new Map();
 
