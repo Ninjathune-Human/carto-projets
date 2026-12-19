@@ -59,5 +59,6 @@ test("classer_tvb_plum", () => {
   ]);
   assert.match(CONTRAINTES_NATURE["tvb-bande-corridor"].contrainte, /inconstructible/);
   assert.match(CONTRAINTES_NATURE["tvb-zone1"].contrainte, /0,50 m/);
+  assert.match(CONTRAINTES_NATURE["tvb-bande-corridor"].contrainte, /; murs et clôtures/, "pas de majuscule après le point-virgule");
   assert.match(CONTRAINTES_NATURE["tvb-relais-paysager"].libelle, /hors trame verte et bleue/);
 });
