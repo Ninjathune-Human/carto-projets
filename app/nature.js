@@ -15,7 +15,7 @@ const DG = "(PLUm, dispositions générales)";
 const REGLES_TVB = "Murs et clôtures perméables à la petite faune, murs-bahuts de 0,50 m au plus ; haies de plusieurs espèces, "
   + `aucune espèce végétale envahissante ; haies, fossés et arbres isolés maintenus, déplacés ou remplacés ${DG}`;
 const CORRIDOR = "Corridor et bande de 50 m de part et d'autre inconstructibles, sauf projet qui en garantit la fonctionnalité, "
-  + `démontré par une analyse conclusive (étude approfondie dans une OAP sectorielle) ; ${REGLES_TVB}`;
+  + `démontré par une analyse conclusive (étude approfondie dans une OAP sectorielle) ; ${REGLES_TVB.charAt(0).toLowerCase()}${REGLES_TVB.slice(1)}`;
 const HORS_TVB = "Élément informatif de la carte, hors des règles de la trame verte et bleue";
 
 /** Types des milieux naturels : libellé, contrainte et texte du lien éventuel, dans l'ordre d'affichage. */
