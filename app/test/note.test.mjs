@@ -485,6 +485,19 @@ test("plan_note_parcelles_du_plum", () => {
   }
 });
 
+// Procédures du PLUm propres aux communes de l'étude (déclarations de projet, mises en compatibilité) : une
+// phrase après la référence du PLUm ; rien pour une commune qui n'en a pas.
+test("plan_note_procedures_du_plum", () => {
+  const resultat = resultatEssai();
+  const urba = (communes) => section(planNote(entreesNote(resultat, { communes })), "1 – Urbanisme", "2 – Biodiversité et milieux naturels").map(texte);
+  const lignes = urba([{ code: "06011", nom: "Beaulieu-sur-Mer" }]);
+  const i = lignes.findIndex((t) => t.startsWith("Procédure du PLUm propre à la commune"));
+  assert.ok(i > 0, lignes.join("\n"));
+  assert.match(lignes[i], /« Villa Eiffel », approuvée le 27 mars 2023/);
+  assert.match(lignes[i - 1], /^Référence : Plan local d'urbanisme métropolitain/);
+  assert.ok(!urba([{ code: "06033", nom: "Eze" }]).some((t) => /^Procédures? du PLUm propres? à la commune/.test(t)));
+});
+
 test("plan_note_plum_detaille", () => {
   const p = (couche, nom, o = {}) => prescription(couche, nom, { date: "20191025", ...o });
   const resultat = Object.fromEntries(CALQUES.map((c) => [c.id, { elements: [] }]));
