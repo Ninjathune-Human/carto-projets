@@ -12,6 +12,7 @@ import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
 import { tableauParcellesPlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
+import { proceduresDesCommunes, texteProcedures } from "./procedures-plum.js";
 
 /** Nombre de parcelles au plus dans le tableau des données du PLUm par parcelle de la note. */
 export const MAX_PARCELLES_NOTE = 30;
@@ -519,6 +520,9 @@ export function planNote({ etude, reglages, synthese, cadastre, date, reglement 
         if (doc.obligations.length) parDocument.push({ titre: doc.nomCourt, items: doc.obligations });
       }
       if (reference) blocs.push({ type: "paragraphe", texte: reference.replace(/\.?$/, ".") });
+      // PLUm : procédures propres aux communes de l'étude (déclarations de projet, mises en compatibilité).
+      const procedures = c.id === "plum" ? texteProcedures(proceduresDesCommunes(etude.communes.map((x) => x.code).filter(Boolean))) : "";
+      if (procedures) blocs.push({ type: "paragraphe", texte: procedures });
       // PLUm : données par parcelle publiées par la Métropole, indicatives, après la référence du règlement.
       const parcelles = c.id === "plum" ? (plumParcelles?.parcelles ?? []) : [];
       if (parcelles.length) {
