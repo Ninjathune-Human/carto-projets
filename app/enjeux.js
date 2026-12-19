@@ -7,7 +7,7 @@ import { enjeuPrescription } from "./plum.js";
 /** Enjeux dans l'ordre de la note, avec leurs cartes (le cadastre sert au contexte, pas à un enjeu). */
 export const ENJEUX = [
   { id: "urbanisme", intitule: "Urbanisme", cartes: ["plum"] },
-  { id: "biodiversite", intitule: "Biodiversité et milieux naturels", cartes: ["natura2000", "znieff", "continuite"] },
+  { id: "biodiversite", intitule: "Biodiversité et milieux naturels", cartes: ["natura2000", "znieff", "continuite", "tvbplum"] },
   { id: "eau", intitule: "Ressource en eau", cartes: ["captages"] },
   { id: "inondation", intitule: "Risque inondation", cartes: ["ppri", "submersion"] },
   { id: "sismique", intitule: "Risque sismique", cartes: ["sismicite", "pprsismique"] },

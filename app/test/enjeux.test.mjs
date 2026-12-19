@@ -116,7 +116,7 @@ test("synthese_prescriptions_reparties", () => {
   assert.deepEqual(cartePlum(s, "urbanisme").resultat.prescriptions, [er], "l'urbanisme ne garde que ses prescriptions");
   assert.equal(cartePlum(s, "urbanisme").sansVue, undefined);
   assert.equal(enjeu(s, "biodiversite").etat, "releve", "relevé par la seule prescription du PLUm");
-  assert.deepEqual(enjeu(s, "biodiversite").cartes.map((c) => c.id), ["natura2000", "znieff", "continuite", "plum"], "carte PLUm en dernier");
+  assert.deepEqual(enjeu(s, "biodiversite").cartes.map((c) => c.id), ["natura2000", "znieff", "continuite", "tvbplum", "plum"], "carte PLUm en dernier");
   assert.deepEqual(cartePlum(s, "biodiversite"), {
     id: "plum", nom: "PLUm", etat: "releve", couverture: null, resultat: { zones: [], prescriptions: [ebc] }, sansVue: true, report: false,
   });

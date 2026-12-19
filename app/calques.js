@@ -12,7 +12,7 @@ import {
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
 import { SOURCES_BRUIT, classerBruit } from "./bruit.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "./pollutions.js";
-import { classerNatura2000, classerZnieff, classerContinuite } from "./nature.js";
+import { classerNatura2000, classerZnieff, classerContinuite, classerTvbPlum } from "./nature.js";
 import { trame } from "./styles.js";
 
 const SERVEUR = "https://cartes.nicecotedazur.org/";
@@ -23,6 +23,7 @@ const SERV = SERVEUR + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServ
 const SPR = SERVEUR + "heberge/rest/services/PLU/AVAP_SPR/MapServer";
 const PPR = SERVEUR + "heberge/rest/services/PPR/MapServer"; // zonages des PPR de toute la Métropole
 const CONTINUITE = SERVEUR + "heberge2/rest/services/Environnement/Continuite_Ecologique/MapServer";
+const TVB_PLUM = SERVEUR + "heberge2/rest/services/PLU/Trame_Verte_et_Bleue_PLUm/MapServer"; // carte réglementaire du PLUm (document n° 5)
 const BRUIT = SERVEUR + "heberge2/rest/services/Bruit/Cartographie_Bruit/MapServer"; // cartes de bruit stratégiques (rasters)
 const SOLAIRE = SERVEUR + "heberge2/rest/services/Environnement/Potentiel_Solaire/MapServer"; // points des toitures, sans unité documentée
 /** Zonage du PLUm en vigueur, dessiné par le serveur en couleurs par zone (service dynamique, sous-couche 1). */
@@ -98,6 +99,9 @@ const RENDU_ZNIEFF1 = surface([160, 150, 40, 0.22], [130, 120, 20, 0.9], 1.25, "
 const RENDU_ZNIEFF2 = { type: "simple", label: "ZNIEFF de type 2", symbol: trame({ style: "solid", couleur: [0, 0, 0, 0], contour: [130, 120, 20, 0.9], largeur: 1.25, styleContour: "dash" }) };
 const RENDU_RESERVOIR_COEUR = surface([20, 120, 80, 0.3], [20, 120, 80, 0.8], 1, "Réservoir de biodiversité, zone cœur");
 const RENDU_RESERVOIR_ELARGI = surface([20, 120, 80, 0.12], [20, 120, 80, 0.5], 0.75, "Réservoir de biodiversité, zone élargie");
+// Bande tampon des corridors du PLUm : contour tireté vert sur fond léger (le service la remplit d'un vert opaque).
+const RENDU_BANDE_CORRIDOR = { type: "simple", label: "Bande tampon de corridor écologique (50 m de part et d'autre)",
+  symbol: trame({ style: "solid", couleur: [56, 168, 0, 0.08], contour: [56, 168, 0, 0.9], largeur: 1.25, styleContour: "dash" }) };
 const rond = (rgb) => ({ type: "simple-marker", style: "circle", size: 8, color: [...rgb, 0.95], outline: { color: [255, 255, 255, 1], width: 1 } });
 const RENDU_CORRIDORS = {
   type: "unique-value", field: "enjeu_lib", defaultSymbol: rond([120, 120, 120]),
@@ -241,6 +245,12 @@ export const CALQUES = [
       entites: true, proches: { couches: [0], rayon: 50 },
       styles: { 0: { rendu: RENDU_CORRIDORS }, 1: { rendu: RENDU_RESERVOIR_COEUR }, 2: { rendu: RENDU_RESERVOIR_ELARGI } },
     }),
+  // Trame verte et bleue du PLUm : service en cache, d'où le dessin par entités, avec sa symbologie sauf la
+  // bande tampon ; lignes (corridors, cours d'eau, canaux) cherchées jusqu'à 10 m du point.
+  carteLue("tvbplum", "Trame verte et bleue (PLUm)", NATURE, TVB_PLUM, [0, 2, 1], classerTvbPlum,
+    "Hors de la trame verte et bleue du PLUm", "Carte de la trame verte et bleue, document n° 5 du PLUm ; règles des dispositions générales et de l'article 2.4 de chaque zone", {
+      entites: true, proches: { couches: [0], rayon: 10 }, styles: { 2: { rendu: RENDU_BANDE_CORRIDOR } },
+    }),
   carteLue("captages", "Captages d'eau", EAU, SERV, [23], classerCaptages, "Aucun périmètre de captage", MENTION_SERVITUDE,
     { couverture: NICE_SEULEMENT }),
   carteLue("ppri", "PPR inondation", INONDATION, PPR, [2, 3], classerPprInondation, "Aucune zone du PPR inondation", MENTION_SERVITUDE,
@@ -355,7 +365,7 @@ export function typeWfs(gpu) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas ; potentiel solaire juste au-dessus du cadastre, dont le bâti le masquerait). */
-export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**

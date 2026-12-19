@@ -13,6 +13,8 @@ const PEB_FORT = "Aucun logement nouveau ne sera créé, hors exceptions prévue
 const INCIDENCES = "Une évaluation des incidences Natura 2000 sera produite si le projet figure sur les listes nationale ou locales (C. env., art. L. 414-4)";
 const INVENTAIRE = "L'inventaire, sans portée réglementaire directe, sera pris en compte, le cas échéant, dans l'étude d'impact du projet";
 const TRAME = "Le projet prendra en compte la trame verte et bleue de la Métropole";
+const TVB = "Les murs et clôtures laisseront passer la petite faune, murs-bahuts de 0,50 m au plus, et les plantations excluront les espèces envahissantes (PLUm, dispositions générales)";
+const TVB_CORRIDOR = "Le projet démontrera par une analyse conclusive qu'il préserve la fonctionnalité du corridor écologique, faute de quoi le corridor et sa bande de 50 m de part et d'autre resteront inconstructibles";
 const ABF = "l'accord de l'ABF sera requis dans la plupart des cas";
 const SEVESO = "Les zones d'effets de l'établissement Seveso seront vérifiées auprès de la DREAL (plan de prévention des risques technologiques ou porter à connaissance)";
 const ICPE = "Les dangers et les nuisances des installations classées relevées (bruit, trafic, rejets) seront pris en compte dans la conception du projet";
@@ -81,6 +83,14 @@ export const DISPOSITIONS = {
   "zsc": INCIDENCES, "zps": INCIDENCES,
   "znieff1": INVENTAIRE, "znieff2": INVENTAIRE,
   "reservoir-coeur": TRAME, "reservoir-elargi": TRAME, "corridor-conserver": TRAME, "corridor-restaurer": TRAME,
+  "tvb-zone1": TVB, "tvb-zone2": TVB, "tvb-zone3": TVB, "tvb-zone4": TVB,
+  "tvb-corridor": TVB_CORRIDOR, "tvb-bande-corridor": TVB_CORRIDOR,
+  "tvb-zones-humides": "Aucune construction ni installation ne sera réalisée dans la zone humide, hors ouvrages admis par les dispositions générales du PLUm",
+  "tvb-cours-eau": "Aucune construction, sous-sol, saillie ni clôture ne sera réalisé dans la marge de recul du cours d'eau, hors ouvrages admis par les dispositions générales du PLUm",
+  "tvb-canaux": "Le canal ou le fossé restera à ciel ouvert, bordé d'une bande végétalisée en pleine terre de 2,5 m de chaque côté ou de 4 m d'un seul",
+  "tvb-relais-paysager": "Les espaces boisés classés et éléments de paysage du relais paysager seront préservés selon leurs règles propres",
+  "tvb-marin": "Le projet prendra en compte le réservoir de biodiversité marine",
+  "tvb-autre": "La prescription de la carte de la trame verte et bleue du PLUm sera vérifiée",
 };
 
 /** Disposition d'un type de contrainte ; null pour un type inconnu. */

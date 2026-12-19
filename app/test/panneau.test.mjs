@@ -156,7 +156,7 @@ test("liste_cartes", () => {
   (function parcourir(e) { if (e.classes?.has("cartes-groupe-nom")) titres.push(e.textContent); for (const f of e.enfants ?? []) parcourir(f); })(c);
   assert.deepEqual(titres, ["Urbanisme", "Biodiversité et milieux naturels", "Ressource en eau", "Risque inondation", "Risque sismique",
     "Sols et autres risques naturels", "Risques incendie et technologique", "Servitudes", "Patrimoine", "Pollutions et nuisances"]);
-  assert.equal(Object.keys(boutons).length, 32);
+  assert.equal(Object.keys(boutons).length, 33);
   const b = boutons.monuments;
   assert.equal(b.tagName, "BUTTON");
   assert.equal(b.type, "button");
