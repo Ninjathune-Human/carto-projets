@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOC7, PMS } from "../doc7-plum.js";
-import { repereDoc7, pieceDoc7, completerPrescriptions, SOURCES_DOC7 } from "../prescriptions-doc7.js";
+import { repereDoc7, pieceDoc7, piecePatrimoine, completerPrescriptions, SOURCES_DOC7 } from "../prescriptions-doc7.js";
 import { lirePrescription, textePrescription } from "../plum.js";
 
 const donnees = { DOC7, PMS };
@@ -62,4 +62,22 @@ test("doc7_prescription_et_texte", async () => {
     + "bénéficiaire : Métropole Nice Côte d’Azur ; 2\u202f604 m² (liste des emplacements réservés du PLUm)");
   const [sans] = await completerPrescriptions([lirePrescription(74, "Espaces Boisés Classés", { LIBELLE: "Espaces Boisés Classés", TXT: "EBC" })]);
   assert.equal("piece" in sans, false);
+});
+
+// Patrimoine bâti remarquable (sous-couche 20) : fiche de l'annexe patrimoniale retrouvée par la commune et
+// le numéro du plan, avec ses éléments remarquables, la règle de l'article 17.2 et la page citée.
+test("patrimoine_piece", async () => {
+  const { PATRIMOINE } = await import("../patrimoine-plum.js");
+  const p = piecePatrimoine({ couche: 20, code: "51", insee: "06159" }, { PATRIMOINE });
+  assert.equal(p.source, "annexe patrimoniale du PLUm, tome 3, fiche n°\u00a051, p.\u00a0105");
+  assert.equal(p.textes[0], "Villa La Pinède, AV 156, 25, Boulevard de la Corne d’Or ; éléments remarquables : façades principales, accomp. ext.");
+  assert.match(p.textes[1], /^Démolition interdite .* \(dispositions générales, art\. 17\.2\)$/);
+  assert.equal(piecePatrimoine({ couche: 20, code: "7", insee: "06073" }, { PATRIMOINE }).textes[0], "Moulin communal, B 730, Rue de la Liberté");
+  for (const q of [{ couche: 20, code: "1", insee: "06088" }, { couche: 20, code: "999", insee: "06159" }, { couche: 21, code: "51", insee: "06159" }])
+    assert.equal(piecePatrimoine(q, { PATRIMOINE }), null, JSON.stringify(q));
+  const [complete] = await completerPrescriptions([{ couche: 20, nom: "Patrimoine bâti remarquable", code: "51", details: ["Bâti remarquable"], insee: "06159" }]);
+  assert.match(textePrescription(complete), /^Patrimoine bâti remarquable \(n°\u00a051\) : Villa La Pinède, .* \(annexe patrimoniale du PLUm, tome 3, fiche n°\u00a051, p\.\u00a0105\)$/);
+  let n = 0;
+  for (const fiches of Object.values(PATRIMOINE)) for (const [titre, , , tome, page] of Object.values(fiches)) { assert.ok(titre && [2, 3].includes(tome) && page > 0); n++; }
+  assert.equal(n, 685);
 });

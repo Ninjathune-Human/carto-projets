@@ -1,7 +1,8 @@
-// Prescriptions du PLUm rattachées aux listes du document n° 7 (app/doc7-plum.js) : emplacements réservés,
-// emplacements réservés pour mixité sociale, servitudes de localisation et d'attente de projet, périmètres de
-// mixité sociale. Le service ne donne qu'un objet coupé à 80 caractères et un code de bénéficiaire ; la liste
-// donne l'objet entier, le type, le bénéficiaire et la surface. Les listes sont chargées à la demande.
+// Prescriptions du PLUm rattachées à leur pièce : listes du document n° 7 (app/doc7-plum.js) pour les
+// emplacements réservés, emplacements réservés pour mixité sociale, servitudes de localisation et d'attente de
+// projet et périmètres de mixité sociale ; annexe patrimoniale (app/patrimoine-plum.js) pour le patrimoine bâti
+// remarquable. Le service ne donne qu'un objet coupé à 80 caractères et un code de bénéficiaire, ou le seul
+// numéro de la fiche ; la pièce donne le reste. Pièces chargées à la demande.
 
 /** Pièce du document n° 7 par sous-couche du service PLU/PLUm. */
 const PIECES = { 4: "er", 5: "er", 6: "erms", 51: "sp", 53: "pms", 55: "sap" };
@@ -44,19 +45,45 @@ export function pieceDoc7({ couche, code, insee }, { DOC7, PMS }) {
   return { source: SOURCES_DOC7[piece], textes: [texte] };
 }
 
-let chargement = null;
-/** Listes du document n° 7, chargées une fois ; un échec est retenté au prochain appel. */
-export function chargerDoc7() {
-  chargement ??= import("./doc7-plum.js").catch((e) => { chargement = null; throw e; });
-  return chargement;
+const COUCHE_PATRIMOINE = 20;
+// Règle des bâtiments identifiés, résumée de l'article 17.2 des dispositions générales.
+const REGLE_PATRIMOINE = "Démolition interdite sauf éléments sans incidence sur ses caractéristiques remarquables ; travaux "
+  + "respectant ses caractéristiques structurelles et architecturales (toitures, modénature, baies, menuiseries, devantures) ; "
+  + "extension limitée, sans remettre en cause son équilibre architectural (dispositions générales, art. 17.2)";
+
+/**
+ * Fiche de l'annexe patrimoniale d'un patrimoine bâti remarquable { couche: 20, code: n° de fiche, insee } :
+ * { source, textes : [appellation, cadastre, adresse et éléments remarquables ; règle] } ou null.
+ */
+export function piecePatrimoine({ couche, code, insee }, { PATRIMOINE }) {
+  if (couche !== COUCHE_PATRIMOINE || !insee) return null;
+  const fiche = PATRIMOINE[insee]?.[String(code ?? "").replace(/^0+(?=\d)/, "")];
+  if (!fiche) return null;
+  const [titre, cadastre, adresse, tome, page, elements] = fiche;
+  const premier = [titre, cadastre, adresse].filter(Boolean).join(", ")
+    + (elements.length ? ` ; éléments remarquables : ${elements.map((e) => e.charAt(0).toLowerCase() + e.slice(1)).join(", ")}` : "");
+  return { source: `annexe patrimoniale du PLUm, tome ${tome}, fiche n°\u00a0${code}, p.\u00a0${page}`, textes: [premier, REGLE_PATRIMOINE] };
 }
 
-/** Prescriptions complétées de leur pièce (`piece`) quand une liste la donne ; les autres inchangées. */
+const chargements = new Map();
+// Pièce chargée une fois ; un échec est retenté au prochain appel.
+const charger = (nom, importer) => {
+  if (!chargements.has(nom)) chargements.set(nom, importer().catch((e) => { chargements.delete(nom); throw e; }));
+  return chargements.get(nom);
+};
+/** Listes du document n° 7. */
+export const chargerDoc7 = () => charger("doc7", () => import("./doc7-plum.js"));
+/** Annexe patrimoniale. */
+export const chargerPatrimoine = () => charger("patrimoine", () => import("./patrimoine-plum.js"));
+
+/** Prescriptions complétées de leur pièce (`piece`) quand une pièce la donne ; les autres inchangées. */
 export async function completerPrescriptions(prescriptions) {
-  if (!prescriptions?.some((p) => p.couche in PIECES)) return prescriptions;
-  const donnees = await chargerDoc7();
+  const doc7 = prescriptions?.some((p) => p.couche in PIECES);
+  const patrimoine = prescriptions?.some((p) => p.couche === COUCHE_PATRIMOINE);
+  if (!doc7 && !patrimoine) return prescriptions;
+  const [listes, annexe] = await Promise.all([doc7 ? chargerDoc7() : null, patrimoine ? chargerPatrimoine() : null]);
   return prescriptions.map((p) => {
-    const piece = pieceDoc7(p, donnees);
+    const piece = (listes && pieceDoc7(p, listes)) || (annexe && piecePatrimoine(p, annexe));
     return piece ? { ...p, piece } : p;
   });
 }
