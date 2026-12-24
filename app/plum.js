@@ -54,7 +54,8 @@ function dateValide(valeur) {
  * Prescription lue d'un objet de la sous-couche `couche` (nom `nomCouche`) : { couche, nom, code, details,
  * date }. nom : libellé de l'objet, à défaut nom de la sous-couche ; code : repère du plan (champ TXT), vide
  * pour un sigle en capitales (« EBC ») ; details : valeurs utiles, telles quelles, « … » à la suite d'une
- * valeur coupée par le champ ; date : validation de l'objet (« AAAAMMJJ ») ou null.
+ * valeur coupée par le champ ; date : validation de l'objet (« AAAAMMJJ ») ou null ; insee : commune de l'objet,
+ * quand le service la donne (rattachement aux listes du document n° 7).
  */
 export function lirePrescription(couche, nomCouche, attributs) {
   const a = attributs ?? {};
@@ -71,7 +72,8 @@ export function lirePrescription(couche, nomCouche, attributs) {
     connus.push(v.toLowerCase());
     details.push(String(brut).length >= LIMITE_VALEUR ? `${v}…` : v);
   }
-  return { couche, nom, code, details, date: dateValide(a.DATVALID) };
+  const insee = propre(a.INSEE_SIREN);
+  return { couche, nom, code, details, date: dateValide(a.DATVALID), ...(/^\d{5}$/.test(insee) ? { insee } : {}) };
 }
 
 /**
@@ -92,8 +94,11 @@ export const estInformation = (p) => INFORMATIONS.has(p.couche);
 export const texteRepere = (code) => (/^\d+$/.test(code) ? `n°\u00a0${code}` : code);
 
 /** « Nom (repère) : « détail » ; « détail » ». */
-export function textePrescription({ nom, code, details }) {
-  return nom + (code ? ` (${texteRepere(code)})` : "") + (details.length ? ` : ${details.map((d) => `«\u00a0${d}\u00a0»`).join(" ; ")}` : "");
+export function textePrescription({ nom, code, details, piece }) {
+  const repere = nom + (code ? ` (${texteRepere(code)})` : "");
+  // Pièce du document n° 7 : son texte entier remplace les valeurs coupées du service.
+  if (piece) return `${repere} : ${piece.textes.join(" / ")} (${piece.source})`;
+  return repere + (details.length ? ` : ${details.map((d) => `«\u00a0${d}\u00a0»`).join(" ; ")}` : "");
 }
 
 /** Clé d'une prescription : deux objets de même sous-couche, nom, repère et détails n'en font qu'une. */
