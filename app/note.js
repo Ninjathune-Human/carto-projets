@@ -14,6 +14,7 @@ import { textePrescription, texteRepere, estInformation } from "./plum.js";
 import { tableauParcellesPlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
 import { proceduresDesCommunes, texteProcedures } from "./procedures-plum.js";
 import { derogationsDesCommunes, texteDerogations } from "./derogations-plum.js";
+import { CPA_PLUM, SUJETS_CPA, cpaDesCommunes } from "./cpa-plum.js";
 
 /** Nombre de parcelles au plus dans le tableau des données du PLUm par parcelle de la note. */
 export const MAX_PARCELLES_NOTE = 30;
@@ -375,6 +376,16 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
         ...obligationsDesZones(fiche, avecFiche)],
       reserve: ailleurs ? `Les spécificités locales ${ailleurs} ne sont pas reprises : voir les articles cités du règlement.` : "",
     }];
+    // Cahier des prescriptions architecturales : compléments de l'article 2.2 propres aux communes de l'étude.
+    const cpa = codes.length ? cpaDesCommunes(communes.map((x) => x.code)) : [];
+    if (cpa.length) documents.push({
+      entete: [phrase(`${CPA_PLUM.nom}, ${CPA_PLUM.approbation}`), phrase(CPA_PLUM.reserve)].join(" "),
+      nomCourt: CPA_PLUM.nom, sens: [], tableaux: [], obligations: [], reserve: "",
+      regles: cpa.map((x) => ({
+        titre: `${x.nom} – compléments de l'article 2.2 (${x.pages})`,
+        lignes: lignesRegles(SUJETS_CPA, Object.fromEntries(Object.entries(x.dispositions).map(([s, t]) => [s, [{ lieu: null, texte: t }]]))),
+      })),
+    });
     const dispositions = [];
     if (sansFiche.length) dispositions.push(`Le projet devra respecter le règlement ${sansFiche.length > 1 ? "des zones" : "de la zone"} ${enumeration(sansFiche)} du PLUm`);
     // Un périmètre d'information (opération d'intérêt national) ne prescrit rien ; un report renvoie à son document.
