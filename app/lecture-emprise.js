@@ -12,6 +12,7 @@ import { CONTRAINTES_RISQUES } from "./risques.js";
 import { versWgs84 } from "./l93.js";
 import { chargerZonesPlum } from "./reglements-plum.js";
 import { completerPrescriptions } from "./prescriptions-doc7.js";
+import { chargerCpa } from "./cpa-plum.js";
 import { requeteParcellesPlumEmprise, lireParcellesPlum } from "./parcelles-plum.js";
 
 const aireSignee = (anneau) => {
@@ -378,6 +379,7 @@ export async function lireEmprise({ emprise, elargie, fetch: fetchFn, signal, de
     lireMesuree((avec, mesure) => lire(requeteIdentifyEmprise(URL_PLUM, emprise, COUCHES_PLUM, avec), (j) => lirePlum(j, mesure))).then(async (r) => {
       if (!r.erreur) await chargerZonesPlum(r.zones.map((z) => z.code)); // fiches de règlement des zones lues
       if (!r.erreur) r.prescriptions = await completerPrescriptions(r.prescriptions); // listes du document n° 7
+      if (!r.erreur && r.zones.length) await chargerCpa().catch(() => {}); // cahier des prescriptions architecturales, pour la note
       resultat.plum = r;
     }),
     lireMesuree((avec, mesure) => lire(requeteParcellesEmprise(emprise, avec), (j) => ({ parcelles: lireParcellesCoupees(j, mesure) }))).then((r) => { resultat.cadastre = r; }),

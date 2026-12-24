@@ -13,6 +13,7 @@ import { sousDelai, DELAI_FOND_MS } from "./fonds.js";
 import { texte } from "./patrimoine.js";
 import { chargerZonesPlum } from "./reglements-plum.js";
 import { completerPrescriptions } from "./prescriptions-doc7.js";
+import { chargerCpa } from "./cpa-plum.js";
 import { requeteParcellesPlumPoint, lireParcellesPlum } from "./parcelles-plum.js";
 
 const URL_CADASTRE = CALQUES.find((c) => c.id === "cadastre").services[0].url;
@@ -414,6 +415,7 @@ export async function lirePoint({ point, calques, fetch: fetchFn, signal, delai 
     ]).then(async ([r, commune, parcelles]) => {
       if (!r.erreur) await chargerZonesPlum(r.zones.map((z) => z.code)); // fiches de règlement des zones lues
       if (!r.erreur) r.prescriptions = await completerPrescriptions(r.prescriptions); // listes du document n° 7
+      if (!r.erreur && r.zones.length) await chargerCpa().catch(() => {}); // cahier des prescriptions architecturales, pour la note
       resultat.plum = r.erreur ? r
         : { ...r, commune: typeof commune === "string" && commune ? commune : null, parcelles: Array.isArray(parcelles) ? parcelles : null };
     }));
