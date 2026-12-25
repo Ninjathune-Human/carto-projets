@@ -15,6 +15,7 @@ import { tableauParcellesPlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.j
 import { proceduresDesCommunes, texteProcedures } from "./procedures-plum.js";
 import { derogationsDesCommunes, texteDerogations } from "./derogations-plum.js";
 import { CPA_PLUM, SUJETS_CPA, cpaDesCommunes } from "./cpa-plum.js";
+import { OAP_PLUM, SUJETS_OAP, oapDesPrescriptions, orientationsCommunes } from "./oap-plum.js";
 
 /** Nombre de parcelles au plus dans le tableau des données du PLUm par parcelle de la note. */
 export const MAX_PARCELLES_NOTE = 30;
@@ -386,6 +387,23 @@ function faitsEtDispositions(c, reglement, n, surface, communes = []) {
         lignes: lignesRegles(SUJETS_CPA, Object.fromEntries(Object.entries(x.dispositions).map(([s, t]) => [s, [{ lieu: null, texte: t }]]))),
       })),
     });
+    // OAP sectorielles touchées : leurs orientations par sujet, puis les orientations communes à toutes et les
+    // OAP thématiques qu'elles doivent respecter ; compatibilité exigée, en obligation.
+    const oap = oapDesPrescriptions(prescriptions);
+    if (oap.length) {
+      const enParties = (o) => Object.fromEntries(Object.entries(o).map(([s, t]) => [s, [{ lieu: null, texte: t }]]));
+      const { generales, thematiques } = orientationsCommunes();
+      documents.push({
+        entete: [phrase(`${OAP_PLUM.nom}, ${OAP_PLUM.approbation}`), phrase(OAP_PLUM.reserve)].join(" "),
+        nomCourt: OAP_PLUM.nom, sens: [], tableaux: [], reserve: "",
+        regles: [
+          ...oap.map((o) => ({ titre: `${o.nom} (${o.pages})`, lignes: lignesRegles(SUJETS_OAP, enParties(o.orientations)) })),
+          ...(Object.keys(generales).length ? [{ titre: "Toutes les OAP sectorielles – orientations communes", lignes: lignesRegles(Object.keys(generales), enParties(generales)) }] : []),
+          ...thematiques.map((t) => ({ titre: `${t.nom} (${t.pages})`, lignes: lignesRegles(Object.keys(t.orientations), enParties(t.orientations)) })),
+        ],
+        obligations: [`Le projet devra être compatible avec ${oap.length > 1 ? `les OAP ${enumeration(oap.map((o) => o.nom.replace(/^OAP (thématique )?/, "")))}` : `l'${oap[0].nom}`} et avec les orientations communes aux OAP sectorielles`],
+      });
+    }
     const dispositions = [];
     if (sansFiche.length) dispositions.push(`Le projet devra respecter le règlement ${sansFiche.length > 1 ? "des zones" : "de la zone"} ${enumeration(sansFiche)} du PLUm`);
     // Un périmètre d'information (opération d'intérêt national) ne prescrit rien ; un report renvoie à son document.
