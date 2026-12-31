@@ -7,7 +7,7 @@ import { CALQUES } from "./calques.js";
 import { FONDS } from "./fonds.js";
 import { texteType } from "./fiche.js";
 import { surfaceAnneaux, contenanceTotale, texteCommunes } from "./etude.js";
-import { enumeration, ficheReglement, tableauxDocument, ficheZonesPlum, elementsRegle } from "./reglements.js";
+import { cleZone, enumeration, ficheReglement, tableauxDocument, ficheZonesPlum, elementsRegle } from "./reglements.js";
 import { dispositionType } from "./dispositions.js";
 import { lienNote, hote } from "./typo.js";
 import { textePrescription, texteRepere, estInformation } from "./plum.js";
@@ -228,11 +228,12 @@ function documentsDesElements(elements, reglement, surface) {
   const restants = [];
   for (const e of elements) {
     const fiche = e.ppr ? reglement(e.ppr) : null;
-    if (!fiche?.zones[e.nom]) { restants.push(e); continue; }
+    const nom = cleZone(fiche, e);
+    if (!fiche?.zones[nom]) { restants.push(e); continue; }
     if (!documents.has(fiche.id)) documents.set(fiche.id, { fiche, aires: new Map() });
     const { aires } = documents.get(fiche.id);
     // Même zone sous deux types : aires sommées ; une aire inconnue laisse la zone sans mesure.
-    aires.set(e.nom, aires.has(e.nom) ? (typeof aires.get(e.nom) === "number" && typeof e.aire === "number" ? aires.get(e.nom) + e.aire : undefined) : e.aire);
+    aires.set(nom, aires.has(nom) ? (typeof aires.get(nom) === "number" && typeof e.aire === "number" ? aires.get(nom) + e.aire : undefined) : e.aire);
   }
   const blocs = [...documents.values()].map(({ fiche, aires }) => {
     const zones = parPart([...aires].map(([code, aire]) => ({ code, part: partDe(aire, surface) })));
