@@ -1,6 +1,13 @@
-// Fiches des PPR incendies de forêt de Nice et de Cagnes-sur-Mer, rédigées à partir des règlements en vigueur ;
+// Fiches des PPR incendies de forêt de la Métropole (Nice et Cagnes-sur-Mer ici, les quinze autres communes dans
+// app/reglements-incendie-1.js à -5.js), rédigées à partir des règlements en vigueur ;
 // modèle et usage : app/reglements.js. Résumés du titre II (projets nouveaux et existants) ; les mesures de
 // prévention, de protection et de sauvegarde à la charge des collectivités restent au règlement.
+
+import { FICHES as F1 } from "./reglements-incendie-1.js";
+import { FICHES as F2 } from "./reglements-incendie-2.js";
+import { FICHES as F3 } from "./reglements-incendie-3.js";
+import { FICHES as F4 } from "./reglements-incendie-4.js";
+import { FICHES as F5 } from "./reglements-incendie-5.js";
 
 // Sujets des tableaux des PPR incendies de forêt.
 const SUJETS_IF = ["Nouveaux projets interdits", "Accès et voirie", "Défense en eau", "Débroussaillement",
@@ -237,4 +244,4 @@ const IF_CAGNES = {
 };
 
 /** Fiches des documents incendies de forêt, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_INCENDIE = [IF_NICE, IF_CAGNES];
+export const REGLEMENTS_INCENDIE = [IF_NICE, IF_CAGNES, ...F1, ...F2, ...F3, ...F4, ...F5];
