@@ -47,6 +47,16 @@ export function reglesDeZone(fiche, code) {
   return { sens: z.sens, lignes, obligations: z.obligations ?? [] };
 }
 
+/**
+ * Clé de la zone d'un élément (`{ type, nom }`) dans sa fiche : un nom porté à la fois par une zone rouge et par
+ * une zone bleue (« R » : zone rouge, ou ravinement en zone bleue) a dans la fiche sa variante bleue
+ * « R (zone bleue) », prise pour une zone bleue ; sinon le nom seul.
+ */
+export function cleZone(fiche, e) {
+  const bleue = `${e.nom} (zone bleue)`;
+  return /-bleue$/.test(e.type ?? "") && fiche?.zones[bleue] ? bleue : e.nom;
+}
+
 /** Fiche du document d'identifiant `id` (ID_GASPAR), ou null. */
 export function ficheReglement(id) {
   return FICHES.get(id) ?? null;

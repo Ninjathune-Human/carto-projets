@@ -113,6 +113,12 @@ test("classer_ppr_mouvements", () => {
   ]), [el("pprmvt-rouge", "", "R"), el("pprmvt-bleue", "", "SEb"), el("pprmvt", "", "C"), el("pprmvt", "", "GAEb3Ra3")].map((e) => doc(e)));
 });
 
+// Certains PPR distinguent bleu clair (BC) et bleu foncé (BF) : ce sont des zones bleues.
+test("classer_ppr_mouvements_bleu_clair_fonce", () => {
+  assert.deepEqual(classerPprMouvements([zone(4, "R", "BC", "LR_MT_2014"), zone(4, "Eb*", "BF", "ST_MT_2008")]).map((e) => [e.type, e.nom]),
+    [["pprmvt-bleue", "R"], ["pprmvt-bleue", "Eb*"]]);
+});
+
 // Cavités de Cimiez (sous-couche 5) lues avec la carte des mouvements de terrain ; chaque zone garde son document.
 test("classer_ppr_mouvements_cimiez", () => {
   assert.deepEqual(classerPprMouvements([zone(5, "B1", "B", "NI_MT_2005"), zone(4, "Eb", "B", "NI_MT_2020")]).map((e) => [e.type, e.nom, e.ppr]),

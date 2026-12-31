@@ -146,7 +146,7 @@ export function classerCaptages(resultats) {
 // bleue s'il vaut B (casse et espaces ignorés), sinon zone sans couleur ; nom = « Nom de la Zone » (code de la zone, par exemple R1).
 function zonePpr(prefixe, a) {
   const code = texte(a["Code de la Zone"]).toUpperCase();
-  return el(code === "R" ? `${prefixe}-rouge` : code === "B" ? `${prefixe}-bleue` : prefixe, texte(a["Nom de la Zone"]));
+  return el(code === "R" ? `${prefixe}-rouge` : /^B[CF]?$/.test(code) ? `${prefixe}-bleue` : prefixe, texte(a["Nom de la Zone"]));
 }
 
 /** Identifiant du porter-à-connaissance des digues du Var (CAP 3000, Grand Arénas), servi avec les zonages des PPR inondation. */

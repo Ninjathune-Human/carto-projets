@@ -12,7 +12,7 @@ import { CONTRAINTES_RISQUES } from "./risques.js";
 import { CONTRAINTES_NATURE } from "./nature.js";
 import { CONTRAINTES_POLLUTIONS } from "./pollutions.js";
 import { CONTRAINTES_BRUIT } from "./bruit.js";
-import { ficheReglement, ficheZonesPlum, reglesDeZone } from "./reglements.js";
+import { cleZone, ficheReglement, ficheZonesPlum, reglesDeZone } from "./reglements.js";
 import { chevron } from "./panneau.js";
 import { lignesParcellePlum, MENTION_PARCELLES_PLUM } from "./parcelles-plum.js";
 
@@ -241,7 +241,7 @@ export function creerFiche(conteneur, { fermer, toutLire = () => {} }) {
     const lignes = connus.flatMap((e, i) => {
       const suite = ligneElement(e);
       const fiche = e.ppr ? ficheReglement(e.ppr) : null;
-      if (fiche?.zones[e.nom]) suite.push(blocRegles(fiche, e.nom, { sens: true }));
+      if (fiche?.zones[cleZone(fiche, e)]) suite.push(blocRegles(fiche, cleZone(fiche, e), { sens: true }));
       if ((connus[i + 1] && texteType(connus[i + 1].type).contrainte) !== texteType(e.type).contrainte) suite.push(noeud("p", "fiche-ligne fiche-contrainte", texteType(e.type).contrainte));
       return suite;
     });

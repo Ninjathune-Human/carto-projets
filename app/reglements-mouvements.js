@@ -1,6 +1,14 @@
 // Fiches des PPR mouvements de terrain de Nice (hors Cimiez) et des cavités de Cimiez, rédigées à partir des
 // règlements en vigueur ; modèle et usage : app/reglements.js. Résumés des projets nouveaux (titre II) ; les
-// mesures sur les biens existants restent au règlement.
+// mesures sur les biens existants restent au règlement. Les fiches des autres communes sont dans
+// reglements-mouvements-1.js à -6.js.
+
+import { FICHES as F1 } from "./reglements-mouvements-1.js";
+import { FICHES as F2 } from "./reglements-mouvements-2.js";
+import { FICHES as F3 } from "./reglements-mouvements-3.js";
+import { FICHES as F4 } from "./reglements-mouvements-4.js";
+import { FICHES as F5 } from "./reglements-mouvements-5.js";
+import { FICHES as F6 } from "./reglements-mouvements-6.js";
 
 // Sujets des tableaux des PPR mouvements de terrain.
 const SUJETS_MVT = ["Nouveaux projets interdits", "Projets admis", "Étude géotechnique", "Stabilité et parades",
@@ -190,4 +198,4 @@ const CIMIEZ = {
 };
 
 /** Fiches des documents mouvements de terrain, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_MOUVEMENTS = [MVT_NICE, CIMIEZ];
+export const REGLEMENTS_MOUVEMENTS = [MVT_NICE, CIMIEZ, ...F1, ...F2, ...F3, ...F4, ...F5, ...F6];
