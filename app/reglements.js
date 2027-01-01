@@ -11,6 +11,7 @@ import { REGLEMENTS_INONDATION } from "./reglements-inondation.js";
 import { REGLEMENTS_MOUVEMENTS } from "./reglements-mouvements.js";
 import { REGLEMENTS_INCENDIE } from "./reglements-incendie.js";
 import { REGLEMENTS_SISMIQUE } from "./reglements-sismique.js";
+import { REGLEMENTS_AVALANCHE } from "./reglements-avalanche.js";
 import { REGLEMENT_PLUM } from "./reglements-plum.js";
 import { CONTRADICTIONS_PLUM } from "./contradictions-plum.js";
 
@@ -20,7 +21,7 @@ export const enumeration = (liste) => (liste.length > 1 ? `${liste.slice(0, -1).
 /** Référence finale d'un texte : parenthèse contenant un chiffre, par exemple « (art. 2.3) ». */
 export const REFERENCE = /\s\([^()]*\d[^()]*\)$/;
 
-const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE, ...REGLEMENTS_SISMIQUE].map((f) => [f.id, f]));
+const FICHES = new Map([...REGLEMENTS_INONDATION, ...REGLEMENTS_MOUVEMENTS, ...REGLEMENTS_INCENDIE, ...REGLEMENTS_SISMIQUE, ...REGLEMENTS_AVALANCHE].map((f) => [f.id, f]));
 
 /** Éléments d'une règle : le texte coupé aux points-virgules, majuscule en tête de chacun. */
 export const elementsRegle = (texte) => texte.split(" ; ").map((e) => e.charAt(0).toUpperCase() + e.slice(1));

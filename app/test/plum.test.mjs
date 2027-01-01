@@ -67,7 +67,7 @@ test("prescription_enjeu", () => {
   assert.deepEqual(enjeuPrescription({ couche: 95, code: "PPRIF-R" }), { enjeu: "incendie", carte: "pprif" });
   assert.deepEqual(enjeuPrescription({ couche: 96, code: "PPRMVT-B" }), { enjeu: "sols", carte: "pprmvt" });
   assert.deepEqual(enjeuPrescription({ couche: 96, code: "PPRS-B" }), { enjeu: "sismique", carte: "pprsismique" });
-  assert.deepEqual(enjeuPrescription({ couche: 95, code: "PPRA-R" }), { enjeu: "sols", carte: null });
+  assert.deepEqual(enjeuPrescription({ couche: 95, code: "PPRA-R" }), { enjeu: "sols", carte: "ppra" });
   assert.deepEqual(enjeuPrescription({ couche: 95, code: "AUTRE" }), { enjeu: "urbanisme" });
   assert.deepEqual(enjeuPrescription({ couche: 95, code: "" }), { enjeu: "urbanisme" });
   // Chaque enjeu rendu existe, chaque carte dédiée est une carte de cet enjeu.

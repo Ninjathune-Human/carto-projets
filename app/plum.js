@@ -31,7 +31,7 @@ const REPORTS = { 2: ["patrimoine", "spr"], 3: ["nuisances", "peb"], 83: ["inond
 const COUCHES_PPR = new Set([95, 96]);
 const REPORTS_PPR = {
   PPRI: ["inondation", "ppri"], PPRIF: ["incendie", "pprif"], PPRMVT: ["sols", "pprmvt"], PPRS: ["sismique", "pprsismique"],
-  PPRA: ["sols", null], // avalanches : pas de carte dédiée
+  PPRA: ["sols", "ppra"],
 };
 
 // Valeur d'attribut remise au propre : espaces réduits ; « Null » (identify) et « <Nul> » (donnée) valent vide ;

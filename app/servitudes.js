@@ -65,6 +65,9 @@ export const CONTRAINTES_SERVITUDES = {
   "pprmvt-rouge": { libelle: "Zone rouge du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt-bleue": { libelle: "Zone bleue du PPR mouvements de terrain", contrainte: TEXTE_PPR },
   "pprmvt": { libelle: "Zone du PPR mouvements de terrain", contrainte: TEXTE_PPR },
+  "ppra-rouge": { libelle: "Zone rouge du PPR avalanches", contrainte: TEXTE_PPR },
+  "ppra-bleue": { libelle: "Zone bleue du PPR avalanches", contrainte: TEXTE_PPR },
+  "ppra": { libelle: "Zone du PPR avalanches", contrainte: TEXTE_PPR },
   "pprif-rouge": { libelle: "Zone rouge du PPR incendies de forêt", contrainte: TEXTE_PPR },
   "pprif-bleue": { libelle: "Zone bleue du PPR incendies de forêt", contrainte: TEXTE_PPR },
   "pprif": { libelle: "Zone du PPR incendies de forêt", contrainte: TEXTE_PPR },
@@ -180,6 +183,11 @@ export function classerPprSismique(resultats) {
 /** PPR mouvements de terrain de la Métropole (couche 4) et cavités de Cimiez (couche 5), avec le document de chaque zone. */
 export function classerPprMouvements(resultats) {
   return classer(resultats, [4, 5], (r, a) => ({ ...zonePpr("pprmvt", a), ppr: pprDe(a) }));
+}
+
+/** PPR avalanches de la Métropole (couche 0) : rouge (R), bleue (code B, zone nommée A), sinon sans couleur (jaune J, verte V). */
+export function classerPprAvalanche(resultats) {
+  return classer(resultats, [0], (r, a) => ({ ...zonePpr("ppra", a), ppr: pprDe(a) }));
 }
 
 // Couleur d'une zone selon la première lettre d'un code (R0, B1a, b2…) : rouge (R), bleue (B), sinon sans couleur.

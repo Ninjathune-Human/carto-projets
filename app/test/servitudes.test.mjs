@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTRAINTES_SERVITUDES, classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages,
-  classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique,
+  classerPprInondation, classerPprMouvements, classerPprAvalanche, classerPprIncendie, classerPprTechnologique, classerPprSismique,
 } from "../servitudes.js";
 import { CONTRAINTES } from "../patrimoine.js";
 
@@ -14,7 +14,7 @@ test("contraintes_servitudes", () => {
     "zone-ligne", "pt1", "pt2", "canalisation-gaz", "zone-gaz", "t5", "t4", "t1",
     "captage-rapproche", "captage-eloigne", "captage",
     "ppri-rouge", "ppri-bleue", "ppri", "pac-digues-var", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
-    "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt", "pprsismique"]);
+    "ppra-rouge", "ppra-bleue", "ppra", "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt", "pprsismique"]);
   for (const cle of Object.keys(CONTRAINTES_SERVITUDES)) assert.ok(!(cle in CONTRAINTES), `type partagé : ${cle}`);
   assert.deepEqual(CONTRAINTES_SERVITUDES.pt2, {
     libelle: "Protection radioélectrique contre les obstacles (PT2)",
@@ -119,6 +119,16 @@ test("classer_ppr_mouvements_bleu_clair_fonce", () => {
     [["pprmvt-bleue", "R"], ["pprmvt-bleue", "Eb*"]]);
 });
 
+// PPR avalanches (sous-couche 0) : couleur selon le code (R rouge ; B bleu, pour la zone nommée A ; J jaune et V vert
+// sans couleur), nom = nom de la zone ; chaque zone garde son document.
+test("classer_ppr_avalanche", () => {
+  assert.deepEqual(classerPprAvalanche([
+    zone(0, "A", "B", "SD_AV_2002"), zone(0, "R", "R", "SD_AV_2002"), zone(0, "B", "J", "SD_AV_2002"), zone(0, "AMV", "J", "VA_AV_2003"),
+    zone(0, "V", "V", "SD_AV_2002"), zone(4, "R", "R"),
+  ]).map((e) => [e.type, e.nom, e.ppr]), [["ppra-rouge", "R", "SD_AV_2002"], ["ppra-bleue", "A", "SD_AV_2002"], ["ppra", "B", "SD_AV_2002"],
+    ["ppra", "AMV", "VA_AV_2003"], ["ppra", "V", "SD_AV_2002"]]);
+});
+
 // Cavités de Cimiez (sous-couche 5) lues avec la carte des mouvements de terrain ; chaque zone garde son document.
 test("classer_ppr_mouvements_cimiez", () => {
   assert.deepEqual(classerPprMouvements([zone(5, "B1", "B", "NI_MT_2005"), zone(4, "Eb", "B", "NI_MT_2020")]).map((e) => [e.type, e.nom, e.ppr]),
@@ -149,10 +159,11 @@ test("classer_ppr_technologique", () => {
 
 test("contraintes_ppr_metropole", () => {
   const types = ["ppri-rouge", "ppri-bleue", "ppri", "vallon", "pprmvt-rouge", "pprmvt-bleue", "pprmvt",
-    "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt"];
+    "ppra-rouge", "ppra-bleue", "ppra", "pprif-rouge", "pprif-bleue", "pprif", "pprt-rouge", "pprt-bleue", "pprt"];
   assert.deepEqual(types.map((t) => CONTRAINTES_SERVITUDES[t].libelle), [
     "Zone rouge du PPR inondation", "Zone bleue du PPR inondation", "Zone du PPR inondation", "Vallon du PPR inondation",
     "Zone rouge du PPR mouvements de terrain", "Zone bleue du PPR mouvements de terrain", "Zone du PPR mouvements de terrain",
+    "Zone rouge du PPR avalanches", "Zone bleue du PPR avalanches", "Zone du PPR avalanches",
     "Zone rouge du PPR incendies de forêt", "Zone bleue du PPR incendies de forêt", "Zone du PPR incendies de forêt",
     "Zone rouge du PPR technologique", "Zone bleue du PPR technologique", "Zone du PPR technologique"]);
   for (const t of types)

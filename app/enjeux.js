@@ -11,7 +11,7 @@ export const ENJEUX = [
   { id: "eau", intitule: "Ressource en eau", cartes: ["captages"] },
   { id: "inondation", intitule: "Risque inondation", cartes: ["ppri", "submersion"] },
   { id: "sismique", intitule: "Risque sismique", cartes: ["sismicite", "pprsismique"] },
-  { id: "sols", intitule: "Sols et autres risques naturels", cartes: ["argiles", "cavites", "mvt", "pprmvt", "radon"] },
+  { id: "sols", intitule: "Sols et autres risques naturels", cartes: ["argiles", "cavites", "mvt", "pprmvt", "ppra", "radon"] },
   { id: "incendie", intitule: "Risques incendie et technologique", cartes: ["pprif", "pprt", "icpe"] },
   { id: "servitudes", intitule: "Servitudes", cartes: ["aerien", "radio", "gaz", "electricite", "voiesferrees"] },
   { id: "patrimoine", intitule: "Patrimoine", cartes: ["monuments", "sites", "spr"] },

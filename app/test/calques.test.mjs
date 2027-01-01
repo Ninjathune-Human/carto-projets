@@ -8,7 +8,7 @@ import {
   URL_GEORISQUES_SERVICES, URL_GEORISQUES_API, MENTION_GEORISQUES, URL_PLUM } from "../calques.js";
 import { classerMonumentsGpu, classerSitesGpu } from "../patrimoine.js";
 import { ENJEUX } from "../enjeux.js";
-import { classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
+import { classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerPprInondation, classerPprMouvements, classerPprAvalanche, classerPprIncendie, classerPprTechnologique, classerPprSismique } from "../servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "../risques.js";
 import { classerInstallations, classerSolsPollues, classerRadon } from "../pollutions.js";
 import { texteType } from "../fiche.js";
@@ -24,7 +24,7 @@ function stockage(valeurs = {}) {
 
 test("calques_descriptions", () => {
   assert.deepEqual(CALQUES.map((c) => c.id), ["plum", "cadastre", "solaire", "natura2000", "znieff", "continuite", "tvbplum", "captages", "ppri", "submersion",
-    "sismicite", "pprsismique", "argiles", "cavites", "mvt", "pprmvt", "radon", "pprif", "pprt", "icpe", "aerien", "radio", "gaz", "electricite",
+    "sismicite", "pprsismique", "argiles", "cavites", "mvt", "pprmvt", "ppra", "radon", "pprif", "pprt", "icpe", "aerien", "radio", "gaz", "electricite",
     "voiesferrees", "monuments", "sites", "spr", "solspollues", "bruitroute", "bruitfer", "bruitindustrie", "peb"]);
   const racine = "https://cartes.nicecotedazur.org/";
   const SERV = racine + "heberge2/rest/services/Servitudes/PLU_Servitudes/MapServer";
@@ -51,6 +51,8 @@ test("calques_descriptions", () => {
   assert.equal(par.pprmvt.nom, "PPR mouvements de terrain");
   assert.deepEqual(par.ppri.services, [{ url: PPR, couches: [2, 3], seules: true }]);
   assert.deepEqual(par.pprmvt.services, [{ url: PPR, couches: [4, 5], seules: true }]);
+  assert.deepEqual([par.ppra.nom, par.ppra.services, par.ppra.vide, par.ppra.classer], ["PPR avalanches",
+    [{ url: PPR, couches: [0], seules: true }], "Aucune zone du PPR avalanches", classerPprAvalanche]);
   assert.deepEqual([par.pprif.services, par.pprt.services, par.submersion.services],
     [[{ url: PPR, couches: [6], seules: true }], [{ url: PPR, couches: [7], seules: true }], [{ url: PPR, couches: [9], seules: true }]]);
   assert.deepEqual([par.pprif.nom, par.pprt.nom, par.submersion.nom], ["PPR incendies de forêt", "PPR technologique", "Submersion marine"]);
@@ -60,7 +62,7 @@ test("calques_descriptions", () => {
   assert.equal(par.submersion.mention, "Indicatif : porter-à-connaissance de l'État, à confirmer auprès de la DDTM des Alpes-Maritimes");
   assert.deepEqual(par.pprsismique.services, [{ url: PPR, couches: [10], seules: true }]);
   assert.deepEqual([par.pprsismique.nom, par.pprsismique.vide, par.pprsismique.classer], ["PPR sismique", "Aucune zone du PPR sismique", classerPprSismique]);
-  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 10, "six cartes du service PPR, trois cartes de bruit, le zonage du PLUm");
+  assert.equal(CALQUES.filter((c) => c.services?.some((s) => s.seules)).length, 11, "sept cartes du service PPR, trois cartes de bruit, le zonage du PLUm");
   // seules : sous-couches en ids croissants (ordre du service), sinon le SDK passe en dynamicLayers, refusé par PPR
   for (const s of CALQUES.flatMap((c) => c.services).filter((s) => s.seules))
     assert.deepEqual(s.couches, [...s.couches].sort((a, b) => a - b), s.url);
@@ -73,9 +75,9 @@ test("calques_descriptions", () => {
   for (const c of CALQUES) assert.ok(!("tolerance" in c), c.id);
   assert.equal(par.monuments.mention, MENTION_UDAP);
   assert.equal(par.sites.mention, MENTION_UDAP);
-  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "pprif", "pprt", "pprsismique"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
+  for (const id of ["electricite", "radio", "gaz", "ppri", "pprmvt", "ppra", "pprif", "pprt", "pprsismique"]) assert.equal(par[id].mention, MENTION_SERVITUDE, id);
   const GPU = ["monuments", "sites", "electricite", "voiesferrees"];
-  const DDTM = ["ppri", "pprmvt", "pprif", "pprt", "submersion", "pprsismique"];
+  const DDTM = ["ppri", "pprmvt", "ppra", "pprif", "pprt", "submersion", "pprsismique"];
   const GEORISQUES = ["argiles", "cavites", "mvt", "sismicite", "icpe", "solspollues", "radon"];
   const PATRINAT = ["natura2000", "znieff"];
   for (const c of CALQUES) {
@@ -90,7 +92,7 @@ test("calques_descriptions", () => {
     assert.equal(c.opacite, 0.8, c.id);
   }
   assert.deepEqual([...ORDRE_CARTE].sort(), CALQUES.map((c) => c.id).sort());
-  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb",
+  assert.deepEqual(ORDRE_CARTE, ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "ppra", "submersion", "ppri", "pprt", "peb",
     "sites", "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"]);
 });
 

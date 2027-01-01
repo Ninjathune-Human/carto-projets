@@ -52,6 +52,7 @@ export const DISPOSITIONS = {
   "ppri-rouge": PPR, "ppri-bleue": PPR, "ppri": PPR, "vallon": PPR,
   "pac-digues-var": "Le projet respectera les prescriptions du cahier de recommandations joint au porter-à-connaissance de l'État, à confirmer auprès de la DDTM",
   "pprmvt-rouge": PPR, "pprmvt-bleue": PPR, "pprmvt": PPR,
+  "ppra-rouge": PPR, "ppra-bleue": PPR, "ppra": PPR,
   "pprif-rouge": PPR, "pprif-bleue": PPR, "pprif": PPR,
   "pprt-rouge": PPR, "pprt-bleue": PPR, "pprt": PPR,
   "pprsismique": "Le projet respectera les règles de construction parasismique du plan applicables à sa zone (B0 à B4)",

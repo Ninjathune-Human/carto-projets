@@ -7,7 +7,7 @@
 
 import { classerMonumentsGpu, classerSitesGpu, classerSpr } from "./patrimoine.js";
 import {
-  classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprSismique,
+  classerElectriciteGpu, classerVoiesFerreesGpu, classerRadio, classerGaz, classerAerien, classerCaptages, classerPprInondation, classerPprIncendie, classerPprTechnologique, classerPprMouvements, classerPprAvalanche, classerPprSismique,
 } from "./servitudes.js";
 import { classerArgiles, classerCavites, classerMouvements, classerSismicite, classerPeb, classerSubmersion } from "./risques.js";
 import { SOURCES_BRUIT, classerBruit } from "./bruit.js";
@@ -269,6 +269,8 @@ export const CALQUES = [
     "Aucun mouvement de terrain recensé à moins de 500 m", RAYON_RECENSEMENT_M),
   carteLue("pprmvt", "PPR mouvements de terrain", SOLS, PPR, [4, 5], classerPprMouvements, "Aucune zone du PPR mouvements de terrain",
     MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
+  carteLue("ppra", "PPR avalanches", SOLS, PPR, [0], classerPprAvalanche, "Aucune zone du PPR avalanches",
+    MENTION_SERVITUDE, { seules: true, attribution: ATTRIBUTION_PPR }),
   carteGeorisques("radon", "Radon", SOLS, { ...imageGeorisques("RADON", [500, 12000000]), commune: true }, "radon", classerRadon,
     "Potentiel radon faible (catégorie 1)"),
   carteLue("pprif", "PPR incendies de forêt", INCENDIE, PPR, [6], classerPprIncendie, "Aucune zone du PPR incendies de forêt",
@@ -365,7 +367,7 @@ export function typeWfs(gpu) {
 }
 
 /** Ordre de pose sur la carte, de bas en haut (cartes de bruit, opaques, tout en bas ; potentiel solaire juste au-dessus du cadastre, dont le bâti le masquerait). */
-export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "submersion", "ppri", "pprt", "peb", "sites",
+export const ORDRE_CARTE = ["bruitroute", "bruitfer", "bruitindustrie", "cadastre", "solaire", "znieff", "natura2000", "continuite", "tvbplum", "spr", "radon", "sismicite", "pprsismique", "argiles", "pprif", "pprmvt", "ppra", "submersion", "ppri", "pprt", "peb", "sites",
   "monuments", "captages", "gaz", "aerien", "electricite", "voiesferrees", "radio", "solspollues", "cavites", "mvt", "icpe", "plum"];
 
 /**
