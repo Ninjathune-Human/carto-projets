@@ -1,6 +1,10 @@
 // Fiches des PPR inondation (et du porter-à-connaissance des digues du Var) de Nice et Cagnes-sur-Mer,
 // rédigées à partir des documents en vigueur ; modèle et usage : app/reglements.js.
 // Résumés des projets nouveaux ; les mesures sur les biens existants (titres III et IV) restent au règlement.
+// Les fiches des communes de la Tinée, de la Vésubie, de Levens et de La Trinité sont dans
+// reglements-inondation-1.js et -2.js.
+import { FICHES as F1 } from "./reglements-inondation-1.js";
+import { FICHES as F2 } from "./reglements-inondation-2.js";
 
 // PPRi de la basse vallée du Var : règlement du 18 avril 2011 (titre II, chap. 1 : zones rouges ; chap. 2 :
 // zones bleues) et révision partielle du 25 juin 2013 (titre II, chap. III : Grand Arénas, zone densément
@@ -385,4 +389,4 @@ const CAGNES = {
 };
 
 /** Fiches des documents inondation, par identifiant ID_GASPAR du service PPR de la Métropole. */
-export const REGLEMENTS_INONDATION = [BVV, PAILLON, PAC_DIGUES_VAR, CAGNES];
+export const REGLEMENTS_INONDATION = [BVV, PAILLON, PAC_DIGUES_VAR, CAGNES, ...F1, ...F2];
